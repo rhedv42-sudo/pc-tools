@@ -1,11 +1,11 @@
 {
-    "version": "15.2.1",
+    "version": "15.2.2",
     "description": "PC-Tools: kostenloser Open-Source-Werkzeugkasten für Windows - Updates, Treiber, Aufräumen, Reparatur, Sicherheit, Datensicherung.",
     "homepage": "https://rhedv42-sudo.github.io/pc-tools/",
     "license": "Apache-2.0",
     "notes": "PC-Tools braucht Administratorrechte und fragt beim Start danach. Einstellungen liegen im Scoop-Ordner unter persist\\pc-tools\\Daten.",
-    "url": "https://github.com/rhedv42-sudo/pc-tools/releases/download/v15.2.1/PC-Tools-15.2.1-portabel.zip",
-    "hash": "c77cbb739c526aa8a1c831f15bf10afa459542f887e86da205f6d353bae5a519",
+    "url": "https://github.com/rhedv42-sudo/pc-tools/releases/download/v15.2.2/PC-Tools-15.2.2-portabel.zip",
+    "hash": "13057182f5c7950861395acda4e7c24b14fb17ed1ff750df409410cb115e348f",
     "extract_dir": "PC-Tools",
     "shortcuts": [
         [
