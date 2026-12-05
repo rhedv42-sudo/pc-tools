@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.1.0'
+$AppVersion = '15.2.0'
 # 14.9: Startzeit messen (Prozessstart bis Fenster sichtbar) - Ergebnis in startzeit.json und Einstellungen > Stabilität
 $Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
 $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
@@ -8679,6 +8679,90 @@ function Install-ProblemDeviceDrivers([switch]$CheckOnly) {
     } catch { $log.Add('Windows-Update-Suche nicht möglich: ' + $_.Exception.Message) }
     return $log.ToArray()
 }
+# ---------------------------------------------------------------- 15.2: Microsoft Update-Katalog als weitere Treiberquelle (nur von Microsoft signierte Pakete)
+function Find-CatalogDriver([string]$HwId) {
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
+    $u = 'https://www.catalog.update.microsoft.com/Search.aspx?q=' + [uri]::EscapeDataString($HwId)
+    $html = (Invoke-WebRequest -Uri $u -UseBasicParsing -TimeoutSec 45 -ErrorAction Stop).Content
+    $out = foreach ($m in [regex]::Matches($html, '(?s)<tr id="([0-9a-fA-F\-]{36})_R\d+".*?</tr>')) {
+        $id = $m.Groups[1].Value; $tr = $m.Value
+        $title = ([regex]::Match($tr, '(?s)id="' + $id + '_link"[^>]*>(.*?)</a>').Groups[1].Value -replace '<[^>]+>', '' -replace '\s+', ' ').Trim()
+        $cells = @([regex]::Matches($tr, '(?s)<td[^>]*>(.*?)</td>') | ForEach-Object { ($_.Groups[1].Value -replace '<[^>]+>', ' ' -replace '&nbsp;', ' ' -replace '\s+', ' ').Trim() })
+        $date = $null; foreach ($c in $cells) { if ($c -match '^(\d{1,2})/(\d{1,2})/(\d{4})$') { $date = Get-Date -Year $Matches[3] -Month $Matches[1] -Day $Matches[2] } }
+        $ver = ''; foreach ($c in $cells) { if ($c -match '^\d+(\.\d+){1,3}$') { $ver = $c } }
+        $prod = ($cells -join ' | ')
+        if (-not $title -or $title -match '(?i)arm64|\barm\b' -or $prod -match '(?i)arm64') { continue }
+        if ($prod -notmatch 'Windows 1[01]') { continue }
+        [pscustomobject]@{ Id = $id; Title = $title; Date = $date; Version = $ver; Win11 = ($prod -match 'Windows 11') }
+    }
+    return @($out | Sort-Object @{ e = { $_.Win11 }; Descending = $true }, @{ e = { $_.Date }; Descending = $true })
+}
+function Install-CatalogDriver($Entry) {
+    $body = 'updateIDs=[' + (@{ size = 0; languages = ''; uidInfo = $Entry.Id; updateID = $Entry.Id } | ConvertTo-Json -Compress) + ']'
+    $r = Invoke-WebRequest -Uri 'https://www.catalog.update.microsoft.com/DownloadDialog.aspx' -Method Post -Body $body -ContentType 'application/x-www-form-urlencoded' -UseBasicParsing -TimeoutSec 45 -ErrorAction Stop
+    $url = [regex]::Match($r.Content, "downloadInformation\[0\]\.files\[0\]\.url\s*=\s*'([^']+)'").Groups[1].Value
+    if (-not $url -or $url -notmatch '^https?://[^/]*(windowsupdate\.com|download\.microsoft\.com|delivery\.mp\.microsoft\.com)/') { throw ('Keine gültige Microsoft-Downloadadresse für ' + $Entry.Title) }
+    $url = $url -replace '^http://', 'https://'
+    $dir = Join-Path $env:TEMP ('PCTools-Katalog-' + $Entry.Id.Substring(0, 8)); Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item $dir -ItemType Directory -Force | Out-Null
+    $cab = Join-Path $dir ([IO.Path]::GetFileName(([uri]$url).AbsolutePath))
+    Invoke-WebRequest -Uri $url -OutFile $cab -UseBasicParsing -TimeoutSec 600 -ErrorAction Stop
+    $sig = Get-AuthenticodeSignature -LiteralPath $cab
+    if ($sig.Status -ne 'Valid' -or [string]$sig.SignerCertificate.Subject -notmatch 'Microsoft') { throw ('Signatur nicht von Microsoft - nicht installiert: ' + $Entry.Title) }
+    $x = Join-Path $dir 'x'; New-Item $x -ItemType Directory -Force | Out-Null
+    $null = & (Join-Path $env:windir 'System32\expand.exe') -F:* $cab $x 2>&1
+    $infs = @(Get-ChildItem -LiteralPath $x -Recurse -Filter '*.inf' -ErrorAction SilentlyContinue)
+    if (-not $infs.Count) { throw ('Im Paket ist kein Treiber (.inf): ' + $Entry.Title) }
+    $o = (& (Join-Path $env:windir 'System32\pnputil.exe') /add-driver (Join-Path $x '*.inf') /subdirs /install 2>&1 | Out-String)
+    $code = $LASTEXITCODE
+    Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+    if ($code -eq 3010) { $Script:RebootNeeded = $true }
+    return [pscustomobject]@{ Code = $code; Text = (($o -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 3) -join ' ') }
+}
+function Invoke-CatalogProblemDrivers {
+    $left = @(Get-ProblemDevices | Where-Object { $_.Code -in 1, 10, 18, 28, 31, 37, 39, 48, 52 })
+    if (-not $left.Count) { return }
+    Write-PLog ('Microsoft Update-Katalog: suche Treiber für {0} Gerät(e) über die Hardware-ID ...' -f $left.Count)
+    foreach ($d in $left) {
+        if (Test-PCancel) { return }
+        $done = $false
+        foreach ($h in @($d.HwIds | Where-Object { $_ } | Select-Object -First 4)) {
+            $q = $h
+            $hits = @(); try { $hits = @(Find-CatalogDriver $q) } catch { Write-PLog ('   Katalog nicht erreichbar: ' + $_.Exception.Message) 'WARN'; return }
+            if (-not $hits.Count) { continue }
+            $e = $hits[0]
+            Write-PLog ('   {0}: gefunden "{1}" ({2:dd.MM.yyyy}, Version {3})' -f $d.Name, $e.Title, $e.Date, $e.Version)
+            if ($Script:CheckOnly) { $done = $true; break }
+            Set-PStatus ('Katalog-Treiber: ' + $d.Name)
+            try { $r = Install-CatalogDriver $e; Write-PLog ('   installiert (Code {0}): {1}' -f $r.Code, $r.Text) $(if ($r.Code -in 0, 3010) { 'OK' } else { 'WARN' }); $done = $true; break }
+            catch { Write-PLog ('   ' + $_.Exception.Message) 'WARN' }
+        }
+        if (-not $done) { Write-PLog ('   {0}: auch im Microsoft-Katalog kein passender Treiber.' -f $d.Name) }
+    }
+    if (-not $Script:CheckOnly) { try { $null = & (Join-Path $env:windir 'System32\pnputil.exe') /scan-devices 2>&1 } catch { } }
+}
+# Klartext und nächster Schritt für ein Gerät, das trotz allem noch einen Fehler hat
+function Get-ProblemDeviceAdvice($d) {
+    $hw = $(if ($d.HwIds) { @($d.HwIds)[0] } else { $d.InstanceId })
+    $mk = ''; $md = ''; try { $cs = Get-CimInstance Win32_ComputerSystem; $mk = [string]$cs.Manufacturer; $md = [string]$cs.SystemFamily; if (-not $md) { $md = [string]$cs.Model } } catch { }
+    $what = switch -Regex ($hw) {
+        'VEN_8086&DEV_(9DE0|A370|02E0|06E0|43E0|7AE8|51E0|54E0|7E70)' { 'Intel Management Engine (ME/MEI)' }
+        'VEN_8086&DEV_(9DF9|02F9|A379|43F9)' { 'Intel Temperatur-/Signalverarbeitung (Thermal Subsystem)' }
+        'VEN_10EC&DEV_52|VEN_10EC&DEV_5|VEN_10EC&DEV_8' { 'Realtek Kartenleser' }
+        'ACPI\\(LEN|IBM)' { 'Lenovo-Systemfunktion (Hotkeys/Energie) - kommt mit dem Lenovo-Paket "Power Management" bzw. "Hotkey Features"' }
+        'ACPI\\INT33A1|ACPI\\INT3400|ACPI\\INTC10' { 'Intel Dynamic Platform and Thermal Framework (Lüfter/Temperatur)' }
+        'USB\\VID_06CB|USB\\VID_138A|USB\\VID_27C6' { 'Fingerabdruckleser' }
+        'USB\\VID_2CB7|USB\\VID_1199|USB\\VID_2C7C' { 'Mobilfunkmodem (WWAN)' }
+        default { '' }
+    }
+    $t = ('{0} (Code {1}){2}' -f $d.Name, $d.Code, $(if ($what) { ' = ' + $what } else { '' }))
+    $t += ("`n      Hardware-ID: {0}`n      Microsoft-Katalog: https://www.catalog.update.microsoft.com/Search.aspx?q={1}" -f $hw, [uri]::EscapeDataString($hw))
+    if ($mk -match 'Lenovo') { $t += ("`n      Lenovo-Treiber für {0}: https://pcsupport.lenovo.com/de/de/search?query={1}" -f $md, [uri]::EscapeDataString($md)) }
+    elseif ($mk -match 'HP|Hewlett') { $t += "`n      HP-Treiber: https://support.hp.com/de-de/drivers" }
+    elseif ($mk -match 'Dell') { $t += "`n      Dell-Treiber: https://www.dell.com/support/home/de-de" }
+    $t += "`n      Brauchst du das Gerät nicht (z.B. kein Mobilfunk/Fingerabdruck), kannst du es auf der Seite Treiber unter den Geräten mit Problem mit 'Als harmlos ausblenden' ausblenden."
+    return $t
+}
 # Engine-Schritt (Teil "ProblemDrivers"): erst Windows Update gezielt, dann - wenn noch Probleme - das Treiberpaket des Herstellers (installiert nur passende, neuere Treiber)
 function Invoke-ProblemDriversStep([bool]$AllowPack = $true) {
     foreach ($l in @(Install-ProblemDeviceDrivers -CheckOnly:([bool]$Script:CheckOnly))) { Write-PLog $l }
@@ -8686,9 +8770,11 @@ function Invoke-ProblemDriversStep([bool]$AllowPack = $true) {
     $left = @(Get-ProblemDevices | Where-Object { $_.Code -in 1, 10, 18, 28, 31, 37, 39, 48, 52 })
     if (-not $left.Count) { Write-PLog 'Alle Geräte haben jetzt einen funktionierenden Treiber.' 'OK'; return }
     $mk = ''; try { $mk = [string](Get-CimInstance Win32_ComputerSystem).Manufacturer } catch { }
+    if ($mk -notmatch 'Lenovo|HP|Hewlett|Dell') { try { Invoke-CatalogProblemDrivers } catch { Write-PLog ('Microsoft-Katalog: ' + $_.Exception.Message) 'WARN' }; $left = @(Get-ProblemDevices | Where-Object { $_.Code -in 1, 10, 18, 28, 31, 37, 39, 48, 52 }); if (-not $left.Count) { Write-PLog 'Alle Geräte haben jetzt einen funktionierenden Treiber.' 'OK'; return } }
     if ($mk -notmatch 'Lenovo|HP|Hewlett|Dell') { Write-PLog ('Noch {0} Gerät(e) ohne passenden Treiber. Für "{1}" gibt es kein automatisches Hersteller-Paket - Treiber bitte beim Hersteller laden (Seite Treiber zeigt die Hardware-ID).' -f $left.Count, $mk) 'WARN'; return }
     Write-PLog ('Noch {0} Gerät(e) ohne passenden Treiber - lade das Treiberpaket des Herstellers (installiert nur passende, neuere Treiber) ...' -f $left.Count)
     try { Invoke-OemDriverPack } catch { Write-PLog ('Hersteller-Treiberpaket: ' + $_.Exception.Message) 'WARN' }
+    if (@(Get-ProblemDevices | Where-Object { $_.Code -in 1, 10, 18, 28, 31, 37, 39, 48, 52 }).Count) { try { Invoke-CatalogProblemDrivers } catch { Write-PLog ('Microsoft-Katalog: ' + $_.Exception.Message) 'WARN' } }
     $left2 = @(Get-ProblemDevices | Where-Object { $_.Code -in 1, 10, 18, 28, 31, 37, 39, 48, 52 })
     if ($left2.Count) { Write-PLog ('Weiterhin ohne Treiber: {0}. Bitte einmal neu starten und erneut prüfen; sonst den Treiber auf der Herstellerseite suchen.' -f ((@($left2 | ForEach-Object { '{0} (Code {1})' -f $_.Name, $_.Code })) -join ', ')) 'WARN' }
     else { Write-PLog 'Alle Geräte haben jetzt einen funktionierenden Treiber.' 'OK' }
@@ -8856,7 +8942,7 @@ function Invoke-DriverRepairJob {
     }
     $left = @(); try { $left = @(Get-ProblemDevices) } catch { }
     Write-PLog ('===== Reparatur fertig nach {0:N0} Minuten: {1} Gerät(e) sofort repariert, {2} neu eingerichtet, noch mit Fehler: {3}' -f ((Get-Date) - $t0).TotalMinutes, $fixed, $removed, $left.Count) $(if ($left.Count) { 'WARN' } else { 'OK' })
-    foreach ($d in $left) { Write-PLog ('   noch offen: {0} (Code {1}) - Hardware-ID {2}' -f $d.Name, $d.Code, $(if ($d.HwIds) { @($d.HwIds)[0] } else { $d.InstanceId })) 'WARN' }
+    foreach ($d in $left) { Write-PLog ('   noch offen: ' + (Get-ProblemDeviceAdvice $d)) 'WARN' }
     if ($left.Count -or $removed) { Write-PLog 'Bitte einmal neu starten - manche Geräte werden erst danach fertig eingerichtet (PC-Tools startet nicht von selbst neu).' 'WARN' }
 }
 
@@ -22612,6 +22698,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.2: Neu oben auf der Seite Treiber: "Treiber-Problem beheben" - repariert alle Geräte mit Fehler bis zum Ende und nutzt jetzt zusätzlich den Microsoft Update-Katalog (Treiber über die Hardware-ID, nur von Microsoft signiert). Bleibt ein Gerät übrig, nennt PC-Tools, was es ist, die Hardware-ID und direkte Links zum Treiber.',
     'Version 15.1: BitLocker - TPM-Problem beheben mit einem Klick: Erkennt PC-Tools, dass der Windows-Firmwareschutz (System Guard Secure Launch) das Firmware-Mess-Protokoll verdeckt (z.B. ThinkPad T490/X390), schaltet es ihn aus, prüft nach dem Neustart das Protokoll, richtet den TPM-Schutz ein und bietet danach an, das Start-Passwort zu entfernen. Klappt es nicht, wird alles zurückgedreht.',
     'Version 15.0: BitLocker ausgebaut (Seite Sicherheit > BitLocker > Zustand und Diagnose): verständliche Erklärung, wenn der TPM-Chip wegen eines fehlerhaften Firmware-Mess-Protokolls nicht genutzt werden kann (z.B. ThinkPad T490/X390); Diagnose-Paket für Microsoft und Hersteller (ohne Schlüssel); Anzeige und Einspielen der Secure-Boot-Zertifikate 2023 über den offiziellen Windows-Weg; Hinweis auf BitLocker-Wiederherstellungen der letzten 30 Tage; wo der Schlüssel gesichert ist; Hinweise zu unverschlüsselten Laufwerken, AES 128 und Hardware-Verschlüsselung; Test, welche Tasten beim Start-Passwort (US-Tastatur) zu drücken sind; TPM-Schutz wird auch nach großen Windows-Updates erneut angeboten.',
     'Version 14.9: PC-Tools startet deutlich schneller: Das Startbild erscheint sofort, das Fenster ist in etwa der Hälfte der Zeit da (im Test 11,7 statt 24,7 Sekunden). Was nicht sofort gebraucht wird (Virenschutz-Status, Ampel, Programmliste, Tuning, Netzwerk-Doku), lädt im Hintergrund nach oder erst beim Öffnen der Seite. Die Startzeit wird in startzeit.json im Datenordner festgehalten. Neu: Vor BIOS- und Firmware-Updates (Hersteller-Tool oder Windows Update) setzt PC-Tools BitLocker bei TPM-Schutz bis zum nächsten Neustart aus - so kommt nach dem Update keine Wiederherstellungsabfrage. Behoben: Schrittleiste im Einrichtungs-Assistenten mit abgewählten Schritten.',
@@ -24018,6 +24105,7 @@ $pageNetSec = New-Page 'Netzwerk-Sicherheit' 'Findet Schwachstellen in deinem He
 function Add-PageTop([string]$Page, [string]$Xaml) { $i = $Page.IndexOf("    </Grid>`n"); if ($i -lt 0) { $i = $Page.IndexOf("    </Grid>`r`n") }; $j = $Page.IndexOf("`n", $i) + 1; return $Page.Insert($j, $Xaml + "`n") }
 $ucGrid = { param($n, $h) '<DataGrid x:Name="{0}" Height="{1}" SelectionMode="Extended"><DataGrid.RowStyle><Style TargetType="DataGridRow" BasedOn="{{StaticResource {{x:Type DataGridRow}}}}"><Style.Triggers><DataTrigger Binding="{{Binding Hot}}" Value="True"><Setter Property="Foreground" Value="#B45309"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger></Style.Triggers></Style></DataGrid.RowStyle><DataGrid.Columns>' -f $n, $h }
 $drvTop = ('<WrapPanel Margin="0,0,0,6">' + (New-StatTile 'DrvS0' 'Treiber installiert' '#2D7FF9') + (New-StatTile 'DrvS1' 'Geräte mit Problem' '#DC2626') + (New-StatTile 'DrvS2' 'Hersteller-Treiber älter als 3 Jahre' '#EA580C') + (New-StatTile 'DrvS3' 'Updates verfügbar' '#7C3AED') + (New-StatTile 'DrvS4' 'letzte Treibersicherung' '#0F766E') + '</WrapPanel>') +
+    '<Border Background="#FEF2F2" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="12" Padding="16,12" Margin="0,0,4,14"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="Treiber-Problem beheben" FontSize="15" FontWeight="SemiBold" Foreground="#991B1B"/><TextBlock Text="Repariert alle Geräte mit Fehler bis zum Ende, ohne Rückfragen: Gerät neu starten, neu einrichten, passenden Treiber aus Windows Update, vom Hersteller-Paket und zusätzlich aus dem Microsoft Update-Katalog (nur von Microsoft signiert) installieren, Hardware neu erkennen. Bleibt etwas übrig, steht im Protokoll genau, was das Gerät ist und wo es den Treiber gibt." Foreground="#475569" FontSize="12" TextWrapping="Wrap" Margin="0,4,12,0"/><TextBlock x:Name="DrvFixState" Text="" Foreground="#991B1B" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,12,0"/></StackPanel><Button x:Name="BtnDrvFixAll" Grid.Column="1" Content="Treiber-Problem beheben" VerticalAlignment="Center" Padding="18,10"/></Grid></Border>' +
     (New-Card 'Update-Center: alle verfügbaren Treiber-Updates' @(
         (New-Hint 'Sammelt in einem Durchgang alles, was es für diesen PC an neueren Treibern gibt: Grafik direkt bei NVIDIA und Intel, Intel WLAN und Bluetooth direkt bei Intel und alle (auch optionalen) Treiber aus Windows Update - mit installierter und neuer Version. Markieren und installieren.'),
         '<WrapPanel><Button x:Name="BtnUcDrvScan" Content="Nach Treiber-Updates suchen"/><Button x:Name="BtnUcDrvInstall" Content="Markierte installieren" Style="{StaticResource Sec}"/><Button x:Name="BtnUcDrvAll" Content="Alle installieren" Style="{StaticResource Sec}"/><CheckBox x:Name="UcDrvBackup" Content="Vorher alle Treiber sichern" IsChecked="True" VerticalAlignment="Center" Margin="8,0,0,8"/></WrapPanel>',
@@ -31874,6 +31962,7 @@ $window.Add_Closing({
 # Treiber
 $ui.BtnDrvAll.Add_Click({ Start-Run -Parts $(if ($ui.Update_DriverBackup.IsChecked) { @('DriverBackup', 'DriverOptimize') } else { @('DriverOptimize') }) })
 $ui.BtnDrvRepair.Add_Click({ Start-Run -Parts @('DriverRepair') })
+$ui.BtnDrvFixAll.Add_Click({ Start-Run -Parts @('DriverRepair') })
 function Update-DrvCoverage {
     try {
         $c = Get-DriverCoverage
@@ -34259,6 +34348,7 @@ $DrvBackupDir = Join-Path $DataDir 'Treiber-Sicherung'
 function Update-DrvStats {
     $all = @($script:DrvAll)
     $ui.DrvS0.Text = [string]$all.Count; $ui.DrvS1.Text = [string]@($all | Where-Object { $_.Code -and $_.Code -ne 22 -and -not $_.Harmless }).Count; $ui.DrvS2.Text = [string]@($all | Where-Object { $_.Age -ge 3 -and -not $_.Inbox }).Count
+    try { $pd = @($all | Where-Object { $_.Code -and $_.Code -ne 22 -and -not $_.Harmless }); $ui.DrvFixState.Text = $(if ($pd.Count) { 'Betroffen: ' + ((@($pd | Select-Object -First 4 | ForEach-Object { '{0} (Code {1})' -f $_.Name, $_.Code })) -join ', ') } else { 'Aktuell hat kein Gerät ein Problem.' }) } catch { }
     $b = @(Get-ChildItem $DrvBackupDir -Directory -ErrorAction SilentlyContinue | Sort-Object CreationTime -Descending)[0]
     $ui.DrvS4.Text = if ($b) { $b.CreationTime.ToString('dd.MM.') } else { 'nie' }
 }
