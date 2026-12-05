@@ -1,4 +1,4 @@
-<#
+﻿<#
     Baut die fünf Download-Pakete und version.json aus dem Quellcode (lokal oder in GitHub Actions).
     Aufruf:  pwsh ./build/Build-Packages.ps1 [-Out dist]
     Nimmt PCPflege.ps1 aus dem Projektordner (in der Release-Pipeline vorher durch die signierte Fassung ersetzt).
@@ -16,7 +16,7 @@ $stage = Join-Path $Out 'stage'
 function New-Pkg([string]$Name, [bool]$Portable, [bool]$Lite) {
     $d = Join-Path $stage $Name; $pt = Join-Path $d 'PC-Tools'
     New-Item -ItemType Directory -Path (Join-Path $pt 'Zubehoer') -Force | Out-Null
-    Copy-Item PCPflege.ps1, PCPflege.ico, Komplett-Reparatur.cmd -Destination $pt
+    Copy-Item PCPflege.ps1, PCPflege.ico, Komplett-Reparatur.cmd, PCToolsClassic.ps1 -Destination $pt
     if (Test-Path (Join-Path $Out 'PC-Tools.exe')) { Copy-Item (Join-Path $Out 'PC-Tools.exe') -Destination $pt }
     if (Test-Path lang) { New-Item -ItemType Directory -Path (Join-Path $pt 'lang') -Force | Out-Null; Copy-Item lang/*.json -Destination (Join-Path $pt 'lang') }
     Copy-Item Zubehoer/* -Destination (Join-Path $pt 'Zubehoer') -Recurse

@@ -43,10 +43,17 @@ static class Program {
             MessageBox.Show("PCPflege.ps1 wurde nicht gefunden.\n\nBitte PC-Tools neu installieren: https://github.com/rhedv42-sudo/pc-tools/releases\n\nPCPflege.ps1 was not found - please reinstall PC-Tools.", "PC-Tools", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return 2;
         }
+        // Windows 7, 8 und 8.1: die normale Version braucht Windows 10/11 - automatisch PC-Tools Classic starten (läuft mit PowerShell 2.0)
+        bool classic = Environment.OSVersion.Version.Major < 10;
+        if (classic) {
+            string cl = Path.Combine(Path.GetDirectoryName(script), "PCToolsClassic.ps1");
+            if (File.Exists(cl)) script = cl;
+            else { MessageBox.Show("Dieses Windows ist zu alt für PC-Tools.\n\nPC-Tools Classic (für Windows 7/8/8.1) fehlt - bitte PC-Tools neu installieren: https://github.com/rhedv42-sudo/pc-tools/releases", "PC-Tools", MessageBoxButtons.OK, MessageBoxIcon.Warning); return 2; }
+        }
         string sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
         string ps = Path.Combine(sys, @"WindowsPowerShell\v1.0\powershell.exe");
         if (!File.Exists(ps)) ps = "powershell.exe";
-        var a = new StringBuilder("-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ");
+        var a = new StringBuilder("-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden " + (classic ? "-STA " : "") + "-File ");
         a.Append(Quote(script));
         foreach (var x in args) { a.Append(' '); a.Append(Quote(x)); }
         string conhost = Path.Combine(sys, "conhost.exe");

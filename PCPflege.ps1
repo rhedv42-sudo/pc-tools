@@ -11,7 +11,12 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.6'
+$AppVersion = '15.7'
+# Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
+if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
+    $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
+    if (Test-Path -LiteralPath $cl) { Start-Process powershell.exe -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $cl + '"'); exit }
+}
 # 14.9: Startzeit messen (Prozessstart bis Fenster sichtbar) - Ergebnis in startzeit.json und Einstellungen > Stabilität
 $Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
 $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
@@ -22823,6 +22828,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.7: Neu: PC-Tools Classic für Windows 7, 8 und 8.1 - wird automatisch erkannt und gestartet (Installer, Startdatei und Programm). Schlank und ohne Zusatzinstallation (PowerShell 2.0): Übersicht mit Sicherheitswarnung, Aufräumen, Autostart (umkehrbar), Geräte mit Treiberproblem samt Katalog-Suche, Datensicherung auf USB/NAS, Systemprüfung und Umstiegs-Check für Windows 10/11.',
     'Version 15.6: Neu: "Arbeitsmaschine" - die Ein-Klick-Optimierung stellt jetzt auch alles auf maximale Leistung (Energieplan Maximale Leistung, CPU 100 % mit Turbo, kein Stromsparen bei SSD/NVMe, PCIe, USB und WLAN, keine Hintergrund-Drosselung, Lenovo-Kühlung auf Leistung, plus Startbeschleunigung). Abwählbar bei "Dabei", einzeln auf der Seite Optimieren, mit Rückgängig. "Fehler automatisch beheben" ist für neue Installationen jetzt standardmäßig an.',
     'Version 15.5.2: Behoben: Windows Hello Gesichtserkennung meldete nicht an, wenn die Richtlinie "erweiterter Täuschungsschutz" gesetzt ist und die Infrarot-Kamera diesen nicht unterstützt (z.B. ThinkPad T490). "Systemstart beschleunigen" erkennt das und entfernt die Richtlinie (umkehrbar).',
     'Version 15.5.1: "Systemstart beschleunigen" kann jetzt mehr (Erkenntnisse aus der Startaufzeichnung am ThinkPad T490): Windows-Schnellstart, Sperrbildschirm überspringen, keine Autostart-Wartezeit nach der Anmeldung, schnelleres Herunterfahren, Intel Graphics Command Center und Telemetrie verzögert, Angebot für Windows Hello Gesichtserkennung bei Infrarot-Kamera. Alles weiter mit Rückgängig.',

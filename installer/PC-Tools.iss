@@ -66,6 +66,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SrcDir}\dist\PC-Tools.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SrcDir}\PCPflege.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SrcDir}\PCPflege.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SrcDir}\PCToolsClassic.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SrcDir}\PCPflege.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SrcDir}\Komplett-Reparatur.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SrcDir}\Zubehoer\*"; DestDir: "{app}\Zubehoer"; Flags: ignoreversion recursesubdirs
@@ -73,11 +74,15 @@ Source: "{#SrcDir}\lang\*.json"; DestDir: "{app}\lang"; Flags: ignoreversion ski
 Source: "{#SrcDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\PC-Tools"; Filename: "{app}\PC-Tools.exe"; IconFilename: "{app}\PCPflege.ico"; AppUserModelID: "RHEDV.PCPflege"
-Name: "{autodesktop}\PC-Tools"; Filename: "{app}\PC-Tools.exe"; IconFilename: "{app}\PCPflege.ico"; AppUserModelID: "RHEDV.PCPflege"; Tasks: desktopicon
+Name: "{autoprograms}\PC-Tools"; Filename: "{app}\PC-Tools.exe"; IconFilename: "{app}\PCPflege.ico"; AppUserModelID: "RHEDV.PCPflege"; MinVersion: 10.0
+Name: "{autodesktop}\PC-Tools"; Filename: "{app}\PC-Tools.exe"; IconFilename: "{app}\PCPflege.ico"; AppUserModelID: "RHEDV.PCPflege"; Tasks: desktopicon; MinVersion: 10.0
+; Windows 7/8/8.1: PC-Tools Classic direkt mit PowerShell starten (braucht kein .NET 4)
+Name: "{autoprograms}\PC-Tools Classic"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File ""{app}\PCToolsClassic.ps1"""; IconFilename: "{app}\PCPflege.ico"; OnlyBelowVersion: 10.0
+Name: "{autodesktop}\PC-Tools Classic"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File ""{app}\PCToolsClassic.ps1"""; IconFilename: "{app}\PCPflege.ico"; Tasks: desktopicon; OnlyBelowVersion: 10.0
 
 [Run]
-Filename: "{app}\PC-Tools.exe"; Description: "{cm:LaunchProgram,PC-Tools}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\PC-Tools.exe"; Description: "{cm:LaunchProgram,PC-Tools}"; Flags: nowait postinstall skipifsilent; MinVersion: 10.0
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File ""{app}\PCToolsClassic.ps1"""; Description: "{cm:LaunchProgram,PC-Tools Classic}"; Flags: nowait postinstall skipifsilent runhidden; OnlyBelowVersion: 10.0
 
 [UninstallRun]
 ; geplante Aufgaben von PC-Tools entfernen
