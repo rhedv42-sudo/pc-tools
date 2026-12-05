@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.2.4'
+$AppVersion = '15.2.5'
 # 14.9: Startzeit messen (Prozessstart bis Fenster sichtbar) - Ergebnis in startzeit.json und Einstellungen > Stabilität
 $Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
 $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
@@ -4431,6 +4431,14 @@ function Test-BlTcgLogBroken {
     try { $fb = Read-BlFallback; if ($fb -and [string]$fb.Error -match '0x8007000D|unzulässig|invalid data') { return $true } } catch { }
     return $null
 }
+# 15.2.5: Größe der Secure-Boot-Listen. Viele BIOS (u.a. ThinkPad T490/X390, Dell Inspiron) haben nur ca. 32 KB für das Mess-Protokoll -
+# ist die Sperrliste (dbx) größer, bricht das Protokoll ab, und BitLocker kann den TPM-Chip nicht nutzen (0x8007000D).
+function Get-SecureBootVarSizes {
+    $r = [ordered]@{ Total = 0 }
+    foreach ($v in 'PK', 'KEK', 'db', 'dbx') { try { $n = (Get-SecureBootUEFI $v -ErrorAction Stop).Bytes.Length } catch { $n = 0 }; $r[$v] = $n; $r.Total += $n }
+    try { $r.dbxDefault = (Get-SecureBootUEFI dbxDefault -ErrorAction Stop).Bytes.Length } catch { $r.dbxDefault = 0 }
+    return [pscustomobject]$r
+}
 function Get-SecureBootCertState {
     $r = [ordered]@{ SecureBoot = $null; Db2023 = $null; Kek2023 = $null; Status = ''; Text = '' }
     try { $r.SecureBoot = [bool](Confirm-SecureBootUEFI -ErrorAction Stop) } catch { $r.Text = 'Secure Boot nicht verfügbar (altes BIOS oder keine Rechte)'; return [pscustomobject]$r }
@@ -4477,7 +4485,9 @@ function Get-BlHealthReport {
     else {
         $tb = Test-BlTcgLogBroken
         $sl = Test-SecureLaunchRunning; $fw = Test-SrtmLogHasFirmware
-        if (($tb -eq $true -or $fw -eq $false) -and $sl -and $fw -eq $false -and -not $st.HasTpm) { $L.Add([pscustomobject]@{ Level = 'Gelb'; Fix = 'SecureLaunch'; Text = 'Ursache gefunden: Der Windows-Firmwareschutz (System Guard Secure Launch über Intel TXT) läuft, und dabei gibt die Firmware ihr Mess-Protokoll nicht an Windows weiter - deshalb kann BitLocker den TPM-Chip nicht nutzen. Lösung mit einem Klick: "TPM-Problem beheben" schaltet den Firmwareschutz aus, prüft nach dem Neustart das Protokoll und richtet dann den TPM-Schutz ein (Start-Passwort bleibt zur Sicherheit, bis alles klappt). Umkehrbar.' }) }
+        $sbz = $null; if ($tb -eq $true -or $fw -eq $false) { try { $sbz = Get-SecureBootVarSizes } catch { } }
+        if ($sbz -and $sbz.Total -gt 30000 -and -not $st.HasTpm) { $L.Add([pscustomobject]@{ Level = 'Gelb'; Fix = 'LogFull'; Text = ('Ursache gefunden: Die Secure-Boot-Listen sind zusammen {0:N0} KB groß (Sperrliste dbx allein {1:N0} KB). Das BIOS hat für sein Mess-Protokoll nur etwa 32 KB Platz - es läuft beim Start über, die Firmware-Messungen fehlen, und Windows kann den TPM-Chip nicht für BitLocker nutzen (Fehler 0x8007000D). Das lässt sich in Windows nicht reparieren; nur ein BIOS-Update des Herstellers mit größerem Speicher behebt es. Die Sperrliste zu verkleinern würde den Schutz gegen Bootkits schwächen - das macht PC-Tools bewusst nicht. Sichere Lösung: beim Start-Passwort bleiben. PC-Tools prüft nach jedem BIOS-Update erneut. Fürs Melden beim Hersteller: "Diagnose-Paket erstellen".' -f ($sbz.Total / 1KB), ($sbz.dbx / 1KB)) }) }
+        elseif (($tb -eq $true -or $fw -eq $false) -and $sl -and $fw -eq $false -and -not $st.HasTpm) { $L.Add([pscustomobject]@{ Level = 'Gelb'; Fix = 'SecureLaunch'; Text = 'Ursache gefunden: Der Windows-Firmwareschutz (System Guard Secure Launch über Intel TXT) läuft, und dabei gibt die Firmware ihr Mess-Protokoll nicht an Windows weiter - deshalb kann BitLocker den TPM-Chip nicht nutzen. Lösung mit einem Klick: "TPM-Problem beheben" schaltet den Firmwareschutz aus, prüft nach dem Neustart das Protokoll und richtet dann den TPM-Schutz ein (Start-Passwort bleibt zur Sicherheit, bis alles klappt). Umkehrbar.' }) }
         elseif ($tb -eq $true) { & $add 'Gelb' 'Mess-Protokoll der Firmware passt nicht zu den TPM-Werten: Windows kann den BitLocker-Schlüssel nicht an den TPM-Chip binden (Fehler 0x8007000D "Die Daten sind unzulässig"). Das ist ein Firmware-/Windows-Fehler, bekannt u.a. bei ThinkPad T490 und X390 (BIOS 2026, auch Windows 11 25H2). Sichere Lösung: Start-Passwort. PC-Tools meldet sich bei neuem BIOS oder großem Windows-Update. Für Microsoft/Lenovo: "Diagnose-Paket erstellen".' }
         elseif ($tb -eq $false) { & $add 'OK' 'TPM-Mess-Protokoll in Ordnung.' }
     }
@@ -7335,7 +7345,7 @@ function Get-DevHarmIds { @((Get-ItemProperty 'HKLM:\SOFTWARE\PCPflege' -Name De
 function Set-DevHarm([string]$Id, [bool]$On) {
     $l = [System.Collections.Generic.List[string]]::new(); foreach ($x in (Get-DevHarmIds)) { if ($x -ne $Id) { $l.Add($x) } }
     if ($On) { $l.Add($Id) }
-    New-Item 'HKLM:\SOFTWARE\PCPflege' -Force -ErrorAction SilentlyContinue | Out-Null
+    if (-not (Test-Path 'HKLM:\SOFTWARE\PCPflege')) { New-Item 'HKLM:\SOFTWARE\PCPflege' -Force -ErrorAction SilentlyContinue | Out-Null }
     New-ItemProperty 'HKLM:\SOFTWARE\PCPflege' -Name DevIgnore -PropertyType MultiString -Value ([string[]]$l.ToArray()) -Force | Out-Null
 }
 function Get-UsbDevInfo([string]$Id) {
@@ -8785,12 +8795,37 @@ function Get-ProblemDeviceAdvice($d) {
     return $t
 }
 # Engine-Schritt (Teil "ProblemDrivers"): erst Windows Update gezielt, dann - wenn noch Probleme - das Treiberpaket des Herstellers (installiert nur passende, neuere Treiber)
+function Get-DevProblemStatus([string]$Id) {
+    try { $v = (Get-PnpDeviceProperty -InstanceId $Id -KeyName 'DEVPKEY_Device_ProblemStatus' -ErrorAction Stop).Data; if ($null -ne $v) { return [uint32]([int64]$v -band 0xFFFFFFFF) } } catch { }
+    return $null
+}
+function Hide-WindowsBlockedDevices($Devs) {
+    $keep = [System.Collections.Generic.List[object]]::new()
+    foreach ($d in @($Devs)) {
+        $ps = $null; $drv = ''
+        if ($d.Code -eq 48) { $ps = Get-DevProblemStatus $d.InstanceId; try { $drv = [string](Get-PnpDeviceProperty -InstanceId $d.InstanceId -KeyName 'DEVPKEY_Device_DriverVersion' -ErrorAction Stop).Data } catch { } }
+        if ($d.Code -eq 48 -and $ps -eq 0xC0000022 -and $drv) {
+            Write-PLog ('{0}: Treiber {1} ist installiert, aber Windows verweigert ihm den Start (Code 48, Zugriff verweigert 0xC0000022). Das ist eine Sperre von Windows selbst (häufig auf Insider-Builds) - ein anderer Download ändert daran nichts. PC-Tools blendet das Gerät aus (rückgängig auf der Seite Treiber, Geräte mit Problem). Für die Grundfunktionen des PCs wird es nicht gebraucht; mit einem späteren Windows-Update verschwindet die Sperre meist.' -f $d.Name, $drv) 'WARN'
+            try {
+                $k = 'HKLM:\SOFTWARE\PCPflege'; if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }
+                $l = @(@((Get-ItemProperty $k -Name DevIgnore -ErrorAction SilentlyContinue).DevIgnore) | Where-Object { $_ -and $_ -ne $d.InstanceId }) + @($d.InstanceId)
+                New-ItemProperty $k -Name DevIgnore -PropertyType MultiString -Value ([string[]]$l) -Force | Out-Null
+            } catch { Write-PLog ('   Ausblenden nicht möglich: ' + $_.Exception.Message) 'WARN' }
+            continue
+        }
+        $keep.Add($d)
+    }
+    return $keep.ToArray()
+}
 function Invoke-ProblemDriversStep([bool]$AllowPack = $true) {
     foreach ($l in @(Install-ProblemDeviceDrivers -CheckOnly:([bool]$Script:CheckOnly))) { Write-PLog $l }
     if ($Script:CheckOnly -or -not $AllowPack) { return }
     $left = @(Get-ProblemDevices | Where-Object { $_.Code -in 1, 10, 18, 28, 31, 37, 39, 48, 52 })
     if (-not $left.Count) { Write-PLog 'Alle Geräte haben jetzt einen funktionierenden Treiber.' 'OK'; return }
     # erst der Microsoft-Katalog (schnell, nur das passende Paket), dann das große Hersteller-Paket
+    # 15.2.5: Geräte, die Windows trotz installiertem Treiber blockiert (Code 48 + Zugriff verweigert) - dafür hilft kein Download
+    $left = @(Hide-WindowsBlockedDevices $left)
+    if (-not $left.Count) { Write-PLog 'Alle übrigen Geräte haben einen funktionierenden Treiber.' 'OK'; return }
     $catN = 0; try { $catN = [int](@(Invoke-CatalogProblemDrivers)[-1]) } catch { Write-PLog ('Microsoft-Katalog: ' + $_.Exception.Message) 'WARN' }
     $left = @(Get-ProblemDevices | Where-Object { $_.Code -in 1, 10, 18, 28, 31, 37, 39, 48, 52 })
     if (-not $left.Count) { Write-PLog 'Alle Geräte haben jetzt einen funktionierenden Treiber.' 'OK'; return }
@@ -22727,6 +22762,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.2.5: Neu: BitLocker erkennt, wenn das BIOS zu wenig Platz für sein Mess-Protokoll hat (zu große Secure-Boot-Sperrliste, u.a. ThinkPad T490/X390) und erklärt es klar, statt sinnlose Reparaturen anzubieten. Treiber-Problem beheben erkennt Geräte, die Windows selbst sperrt (Code 48, Zugriff verweigert), lädt dafür nichts mehr herunter und blendet sie aus. Behoben: Ausblenden eines Geräts konnte andere PC-Tools-Einstellungen in der Registrierung löschen.',
     'Version 15.2.4: Verbessert: Nach einem Treiber aus dem Microsoft-Katalog meldet PC-Tools klar "wird nach dem Neustart aktiv" statt "noch offen"; Umlaute in den Meldungen von pnputil werden richtig angezeigt.',
     'Version 15.2.3: Behoben: Treiber aus dem Microsoft Update-Katalog wurden nicht erkannt (Seite in deutscher Sprache) - jetzt wird z.B. der neue Intel-Management-Engine-Treiber gefunden und installiert. Danach reicht ein Neustart; das große Hersteller-Paket wird nur noch geladen, wenn der Katalog nichts hat, und nicht immer wieder für dieselben Geräte.',
     'Version 15.2.2: Verbessert: Treiber-Problem beheben sucht im Microsoft Update-Katalog jetzt auch nur nach Hersteller- und Geräte-Kennung (z.B. PCI\VEN_8086&DEV_9DE0) - so werden z.B. neuere Intel-Management-Engine-Treiber gefunden. Code 48 (Treiber von Windows gesperrt) wird verständlich erklärt.',
