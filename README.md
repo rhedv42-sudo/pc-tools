@@ -31,16 +31,28 @@ Kostenloses, quelloffenes Wartungs- und Diagnosewerkzeug für Windows 10/11 und 
 - **Einrichten:** neue PCs, Apps entfernen, Tuning, nicht genutzte Programme entfernen u.v.m.
 
 Alle Änderungen werden vorher angezeigt bzw. bestätigt, Wichtiges wird gesichert (Wiederherstellungspunkt,
-Registry-Sicherung, Papierkorb). Es gibt keine Telemetrie – siehe [DATENSCHUTZ.md](DATENSCHUTZ.md).
+Registry-Sicherung, Papierkorb). Ausnahme sind bewusst die Ein-Klick-Knöpfe wie „Alles automatisch“ und die
+Treiber-Optimierung: Sie arbeiten ohne Rückfrage, legen aber vorher einen Wiederherstellungspunkt an und starten nie von selbst neu. Es gibt keine Telemetrie – siehe [DATENSCHUTZ.md](DATENSCHUTZ.md).
 
 Die Sicherheits- und Netzwerkprüfungen dienen dem **Finden und Beheben** von Schwachstellen im eigenen Netz –
 PC-Tools ist kein Angriffswerkzeug: [ZWECK.md](ZWECK.md).
 
 ## Download und Installation
 
-1. Neueste `PC-Tools-<Version>.zip` aus den [Releases](../../releases) laden und entpacken.
-2. `PCPflege.cmd` doppelklicken (fragt nach Administratorrechten).
+Ausführlich mit Bildern: **[Erste Schritte](https://rhedv42-sudo.github.io/pc-tools/erste-schritte.html)**.
+
+1. **[PC-Tools-Setup.exe](https://github.com/rhedv42-sudo/pc-tools/releases/latest/download/PC-Tools-Setup.exe)** laden und starten
+   (oder `PC-Tools-<Version>.zip` aus den [Releases](../../releases) entpacken und `PCPflege.cmd` doppelklicken).
+2. Windows-Hinweis „Der Computer wurde durch Windows geschützt“: *Weitere Informationen* → *Trotzdem ausführen* (noch nicht signiert, siehe [CODE-SIGNING.md](CODE-SIGNING.md)).
 3. Beim ersten Start Lite oder Vollversion wählen.
+
+Über die Kommandozeile mit [Scoop](https://scoop.sh) (eigener Bucket in diesem Repository):
+
+```powershell
+scoop bucket add pc-tools https://github.com/rhedv42-sudo/pc-tools
+scoop install pc-tools/pc-tools
+```
+winget und Chocolatey: Pakete sind vorbereitet (`packaging/`), die Aufnahme ist beantragt bzw. in Vorbereitung.
 
 Portabel (USB-Stick): `PC-Tools-<Version>-portabel.zip` entpacken und `PC-Tools starten.cmd` starten –
 Einstellungen und Protokolle bleiben im Ordner `Daten` auf dem Stick.

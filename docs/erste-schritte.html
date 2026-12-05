@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Erste Schritte mit PC-Tools – Schritt für Schritt</title>
+<meta name="description" content="PC-Tools in 10 Minuten einrichten: herunterladen, SmartScreen-Hinweis, erster Start, Alles automatisch, Zeitplan, Treiber mit einem Klick, Taskleiste aufräumen, Hilfe holen.">
+<link rel="canonical" href="https://rhedv42-sudo.github.io/pc-tools/erste-schritte.html">
+<meta property="og:title" content="Erste Schritte mit PC-Tools">
+<meta property="og:description" content="PC-Tools in 10 Minuten einrichten – Schritt für Schritt erklärt.">
+<meta property="og:image" content="https://rhedv42-sudo.github.io/pc-tools/img/og.jpg">
+<meta property="og:url" content="https://rhedv42-sudo.github.io/pc-tools/erste-schritte.html">
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--text:#1f2a44;--muted:#5b6880;--line:#e2e7f0;--blue:#1c4fa6;--blue2:#2d7ff9;--green:#16a34a;--chip:#e8eef9}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1420;--card:#171e2d;--text:#e6ebf5;--muted:#9aa5b8;--line:#263044;--blue:#5b8def;--blue2:#7aa7ff;--chip:#1f2a40}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.55}
+a{color:var(--blue2)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+header{background:linear-gradient(135deg,#163e84,#1c4fa6 55%,#2d7ff9);color:#fff}
+nav{display:flex;align-items:center;justify-content:space-between;padding:16px 0;gap:12px;flex-wrap:wrap}
+nav .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px}
+nav .links a{color:#e6efff;text-decoration:none;margin-left:18px;font-size:15px}
+.hero{display:grid;grid-template-columns:1.2fr 1fr;gap:36px;align-items:center;padding:36px 0 64px}
+.hero h1{font-size:44px;line-height:1.1;margin:0 0 16px}
+.hero p{font-size:18px;color:#dbe6ff;margin:0 0 24px}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:14px 22px;border-radius:12px;font-weight:600;font-size:16px;text-decoration:none}
+.btn.main{background:#22c55e;color:#06210f}.btn.main:hover{background:#2fd56b}
+.btn.sec{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.3)}
+.btns{display:flex;gap:12px;flex-wrap:wrap}
+.small{font-size:13px;color:#c9d7f5;margin-top:12px}
+.mock{background:#f4f6fa;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.35);padding:18px;color:#1f2a44}
+.mock .bar{display:flex;gap:6px;margin-bottom:12px}.mock .bar i{width:10px;height:10px;border-radius:50%;background:#cbd3e1;display:block}
+.mock .score{display:flex;align-items:center;gap:16px;background:#fff;border-radius:12px;padding:16px;margin-bottom:10px}
+.mock .light{width:56px;height:56px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 6px #dcfce7}
+.mock .big{font-size:30px;font-weight:700}.mock .lbl{font-size:13px;color:#5b6880}
+.mock .row{display:flex;gap:8px}.mock .row div{flex:1;background:#fff;border-radius:10px;padding:10px;font-size:13px}
+.mock .fix{margin-top:10px;background:#1c4fa6;color:#fff;border-radius:10px;padding:12px;text-align:center;font-weight:600}
+section{padding:56px 0}
+h2{font-size:30px;margin:0 0 8px}.lead{color:var(--muted);margin:0 0 28px;font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.card h3{margin:6px 0 6px;font-size:18px}.card p{margin:0;color:var(--muted);font-size:15px}
+.ico{font-size:26px}
+.steps{counter-reset:s;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.steps .card:before{counter-increment:s;content:counter(s);display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--blue);color:#fff;font-weight:700;margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips span{background:var(--chip);border-radius:999px;padding:6px 12px;font-size:14px}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:10px}
+details summary{cursor:pointer}details p{color:var(--muted);margin:10px 0 0}
+.cta{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px;display:flex;gap:20px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-size:14px}
+footer a{margin-right:16px}
+.hero .shotwrap{position:relative}
+.hero .shotwrap img{width:100%;height:auto;border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.45);display:block;cursor:zoom-in}
+.hero .shotwrap .tag{position:absolute;left:-14px;bottom:-14px;background:#22c55e;color:#06210f;font-weight:700;border-radius:999px;padding:8px 14px;font-size:14px;box-shadow:0 8px 20px rgba(0,0,0,.3)}
+.trust{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:18px;font-size:14px;color:#dbe6ff}.trust span:before{content:"✔ ";color:#86efac}
+.feat{display:grid;grid-template-columns:1.25fr 1fr;gap:40px;align-items:center;margin:0 0 64px}
+.feat.rev{grid-template-columns:1fr 1.25fr}.feat.rev figure{order:2}
+.feat img{width:100%;height:auto;border-radius:14px;border:1px solid var(--line);box-shadow:0 18px 44px rgba(15,23,42,.16);display:block;cursor:zoom-in;background:#fff}
+.feat .kick{display:inline-block;background:var(--chip);color:var(--blue2);font-weight:700;font-size:13px;border-radius:999px;padding:4px 12px;margin-bottom:10px}
+.feat h3{font-size:26px;line-height:1.2;margin:0 0 10px}.feat p{color:var(--muted);font-size:16.5px;margin:0 0 12px}
+.feat ul{margin:0;padding:0;list-style:none}.feat li{padding:5px 0 5px 28px;position:relative;font-size:15.5px}
+.feat li:before{content:"";position:absolute;left:0;top:8px;width:18px;height:18px;border-radius:50%;background:#16a34a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/12px no-repeat}
+.feat figcaption{font-size:13px;color:var(--muted);margin-top:8px;text-align:center}
+.gal{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.gal button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px;cursor:zoom-in;color:var(--text);font:inherit;font-size:13px;text-align:center}
+.gal img{width:100%;height:120px;object-fit:cover;object-position:top;border-radius:8px;display:block;margin-bottom:6px}
+.why{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+.why .card b{display:block;font-size:17px;margin-bottom:4px}
+.note{font-size:13px;color:var(--muted);margin-top:10px}
+dialog.lb{border:0;padding:0;background:transparent;max-width:96vw;max-height:94vh}
+dialog.lb::backdrop{background:rgba(8,12,22,.85)}
+dialog.lb img{max-width:96vw;max-height:86vh;display:block;border-radius:10px}
+dialog.lb p{color:#fff;text-align:center;margin:10px 0 0;font-size:15px}
+dialog.lb .x{position:fixed;top:14px;right:18px;background:#fff;color:#111;border:0;border-radius:999px;width:40px;height:40px;font-size:22px;cursor:pointer}
+@media (max-width:860px){.feat,.feat.rev{grid-template-columns:1fr;gap:18px;margin-bottom:44px}.feat.rev figure{order:0}.gal{grid-template-columns:repeat(2,1fr)}.why{grid-template-columns:1fr}.hero .shotwrap .tag{left:8px}}
+@media (max-width:860px){.hero{grid-template-columns:1fr}.hero h1{font-size:34px}.grid,.steps{grid-template-columns:1fr}nav .links{display:none}}
+</style>
+<style>
+.page{padding:40px 0 64px}.page h1{font-size:38px;margin:0 0 10px}.page .lead{font-size:18px}
+ol.big{counter-reset:n;list-style:none;padding:0;margin:0}
+ol.big>li{counter-increment:n;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 20px 20px 72px;margin:0 0 14px;position:relative}
+ol.big>li:before{content:counter(n);position:absolute;left:20px;top:18px;width:36px;height:36px;border-radius:50%;background:var(--blue);color:#fff;font-weight:700;display:grid;place-items:center}
+ol.big h3{margin:0 0 6px;font-size:19px}ol.big p{margin:0 0 8px;color:var(--muted)}ol.big p:last-child{margin-bottom:0}
+ol.big img{max-width:100%;height:auto;border-radius:10px;border:1px solid var(--line);margin-top:8px;cursor:zoom-in}
+kbd{background:var(--chip);border-radius:6px;padding:1px 7px;font-family:inherit;font-size:.95em}
+.hint{background:var(--chip);border-radius:12px;padding:14px 16px;margin:18px 0}
+header.small nav{padding:14px 0}
+</style>
+</head>
+<body>
+<header class="small"><div class="wrap"><nav>
+ <a href="./" style="color:#fff;text-decoration:none"><div class="logo"><svg width="30" height="30" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#fff" opacity=".18"/><rect x="12" y="16" width="40" height="26" rx="3" fill="#fff"/><circle cx="32" cy="29" r="7" fill="#22C55E"/><rect x="24" y="46" width="16" height="4" fill="#fff"/></svg>PC-Tools</div></a>
+ <div class="links"><a href="./">Startseite</a><a href="./#vergleich">Vergleich</a><a href="./#faq">Fragen</a><a href="https://github.com/rhedv42-sudo/pc-tools/releases/latest">Download</a></div>
+</nav></div></header>
+<main class="wrap page">
+ <h1>Erste Schritte mit PC-Tools</h1>
+ <p class="lead">In etwa 10 Minuten ist dein PC eingerichtet und pflegt sich danach von selbst. Keine Anmeldung, kein Konto, kein Abo.</p>
+ <ol class="big">
+  <li><h3>Herunterladen</h3>
+   <p>Lade das Installationsprogramm direkt herunter: <a href="https://github.com/rhedv42-sudo/pc-tools/releases/latest/download/PC-Tools-Setup.exe"><b>PC-Tools-Setup.exe</b></a>. Ohne Installation (z.B. für einen USB-Stick) gibt es auf der <a href="https://github.com/rhedv42-sudo/pc-tools/releases/latest">Download-Seite</a> die Datei <b>PC-Tools-…-portabel.zip</b>.</p>
+   <p>Profis installieren auch über die Kommandozeile – siehe unten.</p></li>
+  <li><h3>Windows-Hinweis „Der Computer wurde durch Windows geschützt“</h3>
+   <p>PC-Tools ist noch nicht digital signiert, darum warnt Windows SmartScreen bei neuen Programmen. Klicke auf <b>Weitere Informationen</b> und dann auf <b>Trotzdem ausführen</b>. Der komplette Quelltext ist offen auf <a href="https://github.com/rhedv42-sudo/pc-tools">GitHub</a> einsehbar; die Prüfsumme (SHA256) jeder Version steht in den <a href="https://github.com/rhedv42-sudo/pc-tools/releases/latest">Release-Notizen</a>.</p></li>
+  <li><h3>Installieren und starten</h3>
+   <p>Sprache wählen, <b>Weiter</b> klicken, fertig. PC-Tools startet danach und fragt einmal nach <b>Administratorrechten</b> – die braucht es für Updates und Reparaturen.</p></li>
+  <li><h3>Lite oder Voll wählen</h3>
+   <p><b>Lite</b> zeigt nur die wichtigsten Seiten – ideal für Eltern und Großeltern. <b>Voll</b> zeigt alle Werkzeuge. Du kannst jederzeit unter <i>Einstellungen</i> wechseln. Für ganz Einfaches gibt es zusätzlich den <b>Einfach-Modus</b> mit Ampel und zwei großen Knöpfen.</p>
+   <img src="img/einfach-klein.webp" data-full="img/einfach.webp" alt="Einfach-Modus von PC-Tools mit Ampel und zwei großen Knöpfen" loading="lazy" width="500" height="312"></li>
+  <li><h3>Einmal „Alles automatisch“ drücken</h3>
+   <p>Auf der <b>Übersicht</b> den grünen Knopf <b>Alles automatisch</b> klicken. PC-Tools legt einen Wiederherstellungspunkt an, installiert Windows-, Programm- und Treiber-Updates, räumt auf und behebt, was die Ampel bemängelt. Das dauert beim ersten Mal 15 bis 60 Minuten – du kannst nebenher weiterarbeiten.</p>
+   <img src="img/uebersicht-klein.webp" data-full="img/uebersicht.webp" alt="Übersicht von PC-Tools mit Zustands-Score und grüner Ampel" loading="lazy" width="500" height="312"></li>
+  <li><h3>Zeitplan prüfen</h3>
+   <p>Seite <b>Zeitplan</b>: Standard ist einmal pro Woche (Sonntag 3 Uhr, der PC wird dafür aufgeweckt). Passt das nicht, Tag und Uhrzeit ändern und <b>Speichern</b>. Ab jetzt pflegt sich der PC von selbst.</p></li>
+  <li><h3>Treiber mit einem Klick</h3>
+   <p>Seite <b>Treiber</b> → <b>Treiber-Optimierung mit einem Klick</b>: holt alle Treiber aus Windows Update, vom Hersteller-Tool (Dell, HP, Lenovo, Fujitsu) samt BIOS sowie Grafiktreiber direkt von NVIDIA und Intel – ohne Rückfragen und ohne automatischen Neustart. Bei Problemen: <b>Alle Treiber reparieren</b>.</p></li>
+  <li><h3>Taskleiste und Autostart aufräumen</h3>
+   <p>Seite <b>Tuning</b> → <b>Taskleiste aufräumen</b>: unnötige Symbole unten rechts, Copilot-, Widgets- und Chat-Knopf sowie überflüssige Autostarts verschwinden – alles mit <b>Rückgängig</b> umkehrbar.</p></li>
+  <li><h3>BitLocker-Schlüssel sichern (Laptops)</h3>
+   <p>Seite <b>Sicherheit</b> → BitLocker: PC-Tools zeigt, ob deine Festplatte verschlüsselt ist, und speichert den Wiederherstellungsschlüssel als PDF – ohne ihn kommst du nach einem BIOS-Update oder Hardware-Tausch nicht mehr an deine Daten.</p>
+   <img src="img/bitlocker-klein.webp" data-full="img/bitlocker.webp" alt="BitLocker-Assistent von PC-Tools" loading="lazy" width="500" height="312"></li>
+  <li><h3>Hilfe holen</h3>
+   <p>Klemmt etwas, drückst du <b>Hilfe holen</b>: PC-Tools erstellt einen verständlichen Bericht für die Person, die dir hilft. Wer für Familie und Freunde zuständig ist, sieht unter <b>Meine PCs</b> alle Geräte auf einen Blick – auf Wunsch auch auf dem Handy.</p>
+   <img src="img/hilfe-klein.webp" data-full="img/hilfe.webp" alt="Hilfe holen in PC-Tools" loading="lazy" width="500" height="312"></li>
+ </ol>
+ <div class="hint"><b>Tipp:</b> Mit <kbd>Strg</kbd>+<kbd>K</kbd> findest du jede Funktion über die Suche. Neue Versionen installiert PC-Tools von selbst; was neu ist, zeigt es nach jedem Update.</div>
+ <h2>Für Profis: Installation über die Kommandozeile</h2>
+ <p>Scoop (eigener Bucket, sofort verfügbar):</p>
+ <pre style="background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto">scoop bucket add pc-tools https://github.com/rhedv42-sudo/pc-tools
+scoop install pc-tools/pc-tools</pre>
+ <p>winget und Chocolatey: in Vorbereitung.</p>
+ <p style="margin-top:28px"><a class="btn main" href="https://github.com/rhedv42-sudo/pc-tools/releases/latest/download/PC-Tools-Setup.exe">⬇ PC-Tools kostenlos herunterladen</a></p>
+</main>
+<footer><div class="wrap"><a href="./">Startseite</a><a href="https://github.com/rhedv42-sudo/pc-tools">GitHub</a><a href="https://github.com/rhedv42-sudo/pc-tools/blob/main/DATENSCHUTZ.md">Datenschutz</a><p>PC-Tools by RH – René Hütt. Open Source unter Apache 2.0. Windows ist eine Marke von Microsoft; PC-Tools ist kein Microsoft-Produkt.</p></div></footer>
+<dialog class="lb" id="lb"><button class="x" type="button" aria-label="Schließen">×</button><img alt=""><p></p></dialog>
+<script>
+(function(){var d=document.getElementById('lb');if(!d||!d.showModal)return;var im=d.querySelector('img'),cp=d.querySelector('p');
+document.addEventListener('click',function(e){var t=e.target.closest('[data-full]');if(t){im.src=t.getAttribute('data-full');im.alt=t.getAttribute('alt')||'';cp.textContent=t.getAttribute('alt')||'';d.showModal();return}
+if(d.open&&(e.target===d||e.target.classList.contains('x')||e.target===im))d.close()});})();
+</script>
+</body>
+</html>

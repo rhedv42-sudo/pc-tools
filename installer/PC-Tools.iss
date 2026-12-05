@@ -121,7 +121,8 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then begin
-    if MsgBox(SetupMessage(msgUninstalledAll) + #13#10#13#10 + 'Einstellungen, Protokolle und Sicherungen von PC-Tools ebenfalls löschen? / Also delete PC-Tools settings, logs and backups?', mbConfirmation, MB_YESNO) = IDYES then
+    { Bei stiller Deinstallation (winget, Chocolatey) nicht fragen und Einstellungen behalten }
+    if (not UninstallSilent()) and (MsgBox(SetupMessage(msgUninstalledAll) + #13#10#13#10 + 'Einstellungen, Protokolle und Sicherungen von PC-Tools ebenfalls löschen? / Also delete PC-Tools settings, logs and backups?', mbConfirmation, MB_YESNO) = IDYES) then
       DelTree(ExpandConstant('{app}'), True, True, True);
   end;
 end;

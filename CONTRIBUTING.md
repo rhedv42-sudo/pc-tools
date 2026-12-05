@@ -6,6 +6,8 @@ Schön, dass du helfen möchtest! PC-Tools ist ein kostenloses Open-Source-Proje
 - **Fehler melden:** [Neues Issue → „Fehler melden“](https://github.com/rhedv42-sudo/pc-tools/issues/new/choose) – mit PC-Tools- und Windows-Version und den letzten Protokollzeilen.
 - **Ideen und Fragen:** in den [Diskussionen](https://github.com/rhedv42-sudo/pc-tools/discussions).
 - **Übersetzungen verbessern:** direkt in PC-Tools über „Übersetzungsfehler melden“ oder per Issue „Übersetzungsfehler“. Die Sprachdateien liegen unter `lang/`.
+- **Muttersprachler gesucht:** Alle 11 Übersetzungen sind bisher maschinell erstellt. Wer eine Sprache prüfen möchte: Datei `lang/<code>.json` öffnen (links Deutsch, rechts die Übersetzung), Fehler korrigieren und als Pull-Request schicken – oder einfach eine Liste der Fehler als Issue „Übersetzungsfehler“. Wer eine ganze Sprache geprüft hat, wird in der Datei unter `meta.reviewed` genannt (wenn gewünscht) und die Sprache in PC-Tools als „von der Community geprüft“ angezeigt.
+- **Barrierefreiheit testen:** Wer mit Bildschirmleser (Sprachausgabe, NVDA, JAWS) oder nur mit Tastatur arbeitet: Rückmeldungen, wo etwas nicht vorgelesen wird oder nicht erreichbar ist, sind sehr willkommen.
 - **Weitersagen:** Ein ★ auf GitHub hilft anderen, PC-Tools zu finden.
 
 ## Code beitragen

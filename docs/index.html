@@ -85,6 +85,7 @@ dialog.lb p{color:#fff;text-align:center;margin:10px 0 0;font-size:15px}
 dialog.lb .x{position:fixed;top:14px;right:18px;background:#fff;color:#111;border:0;border-radius:999px;width:40px;height:40px;font-size:22px;cursor:pointer}
 @media (max-width:860px){.feat,.feat.rev{grid-template-columns:1fr;gap:18px;margin-bottom:44px}.feat.rev figure{order:0}.gal{grid-template-columns:repeat(2,1fr)}.why{grid-template-columns:1fr}.hero .shotwrap .tag{left:8px}}
 @media (max-width:860px){.hero{grid-template-columns:1fr}.hero h1{font-size:34px}.grid,.steps{grid-template-columns:1fr}nav .links{display:none}}
+.cmp{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:15px;min-width:720px}.cmp th,.cmp td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.cmp thead th{background:var(--chip)}.cmp th:nth-child(2),.cmp td:nth-child(2){background:rgba(34,197,94,.08);font-weight:600}.cmp td.y:before{content:"✔ ";color:#16a34a}.cmp td.n:before{content:"✘ ";color:#dc2626}
 </style>
 </head>
 <body>
@@ -92,7 +93,7 @@ dialog.lb .x{position:fixed;top:14px;right:18px;background:#fff;color:#111;borde
  <div class="wrap">
   <nav>
    <div class="logo"><svg width="30" height="30" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#fff" opacity=".18"/><rect x="12" y="16" width="40" height="26" rx="3" fill="#fff"/><circle cx="32" cy="29" r="7" fill="#22C55E"/><rect x="24" y="46" width="16" height="4" fill="#fff"/></svg>PC-Tools</div>
-   <div class="links"><a href="#bilder">So sieht es aus</a><a href="#funktionen">Funktionen</a><a href="#start">Installation</a><a href="#app">Meine PCs &amp; App</a><a href="#faq">Fragen</a><a href="#neu">Neuigkeiten</a><a href="https://github.com/rhedv42-sudo/pc-tools">GitHub</a></div>
+   <div class="links"><a href="#bilder">So sieht es aus</a><a href="#funktionen">Funktionen</a><a href="erste-schritte.html">Erste Schritte</a><a href="#vergleich">Vergleich</a><a href="#app">Meine PCs &amp; App</a><a href="#faq">Fragen</a><a href="#neu">Neuigkeiten</a><a href="https://github.com/rhedv42-sudo/pc-tools">GitHub</a></div>
   </nav>
   <div class="hero">
    <div>
@@ -151,9 +152,29 @@ dialog.lb .x{position:fixed;top:14px;right:18px;background:#fff;color:#111;borde
  </div>
 </div></section>
 
+<section id="vergleich" style="padding-top:0"><div class="wrap">
+ <h2>PC-Tools im Vergleich</h2>
+ <p class="lead">Ehrlich verglichen mit bekannten Werkzeugen – jedes hat seine Stärken.</p>
+ <div style="overflow-x:auto"><table class="cmp">
+  <thead><tr><th></th><th>PC-Tools</th><th>CCleaner Free</th><th>Microsoft PC Manager</th><th>WinUtil (Chris Titus)</th></tr></thead>
+  <tbody>
+   <tr><td>Preis</td><td class="y">kostenlos</td><td>kostenlos, Pro kostenpflichtig</td><td class="y">kostenlos</td><td class="y">kostenlos</td></tr>
+   <tr><td>Quelltext offen (Open Source)</td><td class="y">ja (Apache 2.0)</td><td class="n">nein</td><td class="n">nein</td><td class="y">ja (MIT)</td></tr>
+   <tr><td>Deutsche Oberfläche</td><td class="y">ja (+ 11 Sprachen)</td><td class="y">ja</td><td class="y">ja</td><td class="n">nein (Englisch)</td></tr>
+   <tr><td>Treiber- und BIOS-Updates</td><td class="y">ja (Windows Update, Dell/HP/Lenovo/Fujitsu, NVIDIA, Intel)</td><td>nur Pro</td><td class="n">nein</td><td class="n">nein</td></tr>
+   <tr><td>Datensicherung und Systemabbild</td><td class="y">ja</td><td class="n">nein</td><td class="n">nein</td><td class="n">nein</td></tr>
+   <tr><td>Fernhilfe und „Meine PCs“ für Familien-Helfer</td><td class="y">ja (auch Android-App)</td><td class="n">nein</td><td class="n">nein</td><td class="n">nein</td></tr>
+   <tr><td>Einfach-Modus für Einsteiger</td><td class="y">ja (Ampel + 2 Knöpfe)</td><td>–</td><td>schlicht aufgebaut</td><td class="n">nein</td></tr>
+   <tr><td>Linux-Version</td><td class="y">ja</td><td class="n">nein</td><td class="n">nein</td><td class="n">nein</td></tr>
+   <tr><td>Digital signiert</td><td class="n">noch nicht (SmartScreen-Hinweis)</td><td class="y">ja</td><td class="y">ja</td><td>–</td></tr>
+   <tr><td>Stärke der anderen</td><td>jung, aktiv entwickelt</td><td>sehr verbreitet, lange erprobt</td><td>von Microsoft, schlank</td><td>riesige Community, viele Profi-Tweaks</td></tr>
+  </tbody></table></div>
+ <p class="note">Stand: Dezember 2026, nach bestem Wissen – die Angaben zu anderen Programmen können sich ändern. Fehler gefunden? Bitte als <a href="https://github.com/rhedv42-sudo/pc-tools/issues">Issue</a> melden. Alle Namen sind Marken ihrer jeweiligen Inhaber.</p>
+</div></section>
+
 <section id="start" style="padding-top:0"><div class="wrap">
  <h2>In drei Schritten startklar</h2>
- <p class="lead">Keine Anmeldung, kein Konto, kein Abo.</p>
+ <p class="lead">Keine Anmeldung, kein Konto, kein Abo. Ausführlich mit Bildern: <a href="erste-schritte.html">Erste Schritte</a>.</p>
  <div class="steps">
   <div class="card"><h3>Herunterladen</h3><p>Auf der <a href="https://github.com/rhedv42-sudo/pc-tools/releases/latest">Download-Seite</a> die Datei <b>PC-Tools-Setup-….exe</b> laden (oder die portable ZIP ohne Installation).</p></div>
   <div class="card"><h3>Installieren</h3><p>Setup starten. Zeigt Windows „Der Computer wurde durch Windows geschützt“: auf <b>Weitere Informationen</b> und <b>Trotzdem ausführen</b> klicken (siehe Fragen unten).</p></div>

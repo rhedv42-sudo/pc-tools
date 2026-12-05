@@ -42,6 +42,14 @@
 - Daten unter C:\ProgramData\PCPflege; Zugangsdaten verschlüsselt mit Windows DPAPI.
 - Änderungen werden angezeigt bzw. bestätigt; vorher Wiederherstellungspunkt, Registry-Sicherung oder Papierkorb.
 
+## Neu in 14.7 und 14.8
+
+- Treiber-Optimierung mit einem Klick (ohne Rückfragen, Wiederherstellungspunkt, kein automatischer Neustart) und „Alle Treiber reparieren“; Quellen: Windows Update, Dell Command | Update, HP Image Assistant, Lenovo Thin Installer, Fujitsu DeskUpdate, NVIDIA, Intel; optional Snappy Driver Installer Origin für Offline-Treiber.
+- Taskleiste aufräumen, Dienste optimieren (sichere Liste, umkehrbar), schnellsten DNS-Server finden, Leistungstest (WinSAT) mit Vorher-nachher-Vergleich, leere Ordner entfernen, Kindersicherung mit Microsoft Family, Windows-10-ESU-Hinweis mit Windows-11-Check, freiwilliger Fehlerbericht ohne persönliche Daten.
+- KI-Assistent ist standardmäßig aus und lässt sich in den Einstellungen einschalten.
+- Erste Schritte: https://rhedv42-sudo.github.io/pc-tools/erste-schritte.html
+- Installation per Scoop: `scoop bucket add pc-tools https://github.com/rhedv42-sudo/pc-tools` und `scoop install pc-tools/pc-tools`
+
 ## Bilder
 
 - Übersicht: https://rhedv42-sudo.github.io/pc-tools/img/uebersicht.webp

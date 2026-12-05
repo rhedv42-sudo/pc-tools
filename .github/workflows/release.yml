@@ -84,7 +84,7 @@ jobs:
 
             Neuigkeiten stehen im Programm unter Hilfe > Neuigkeiten.
 
-            **Code signing policy:** Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Details: [CODE-SIGNING.md](https://github.com/rhedv42-sudo/pc-tools/blob/main/CODE-SIGNING.md) · [Datenschutz / Privacy](https://github.com/rhedv42-sudo/pc-tools/blob/main/DATENSCHUTZ.md)
+            **Signatur:** Die Dateien sind noch nicht digital signiert - Windows SmartScreen kann deshalb warnen. Prüfsumme (SHA256) und Stand der Code-Signatur: [CODE-SIGNING.md](https://github.com/rhedv42-sudo/pc-tools/blob/main/CODE-SIGNING.md).
           files: |
             dist/*.zip
             dist/*.exe
@@ -123,3 +123,28 @@ jobs:
           files: |
             linux/dist/*.tar.gz
             linux/dist/*.deb
+
+  # ---- Paket-Beschreibungen für winget, Scoop (eigener Bucket) und Chocolatey mit den echten Prüfsummen erzeugen und in main ablegen
+  manifests:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Prüfsummen holen und Beschreibungen schreiben
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v='${{ needs.release.outputs.version }}'
+          mkdir -p /tmp/rel && cd /tmp/rel
+          gh release download "v$v" -R '${{ github.repository }}' -p "PC-Tools-Setup-$v.exe" -p "PC-Tools-$v-portabel.zip"
+          s1=$(sha256sum "PC-Tools-Setup-$v.exe" | cut -d' ' -f1); s2=$(sha256sum "PC-Tools-$v-portabel.zip" | cut -d' ' -f1)
+          cd "$GITHUB_WORKSPACE"
+          python3 build/Update-PackageManifests.py "$v" "$s1" "$s2" "$(date -u +%F)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add bucket packaging
+          if git diff --cached --quiet; then echo 'nichts zu tun'; exit 0; fi
+          git commit -m "Paket-Beschreibungen für v$v (winget, Scoop, Chocolatey)"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done

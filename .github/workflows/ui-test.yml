@@ -1,0 +1,74 @@
+name: Oberflächentest (Windows)
+
+# Startet PC-Tools auf einem echten Windows (GitHub-Runner), öffnet jede Seite einmal,
+# macht von jeder Seite ein Bildschirmfoto und prüft, ob dabei Fehler aufgetreten sind.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['PCPflege.ps1', 'lang/**', '.github/workflows/ui-test.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  ui:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: PC-Tools starten und alle Seiten öffnen
+        shell: powershell
+        run: |
+          $data = Join-Path $env:RUNNER_TEMP 'pctools-daten'; $out = Join-Path $env:RUNNER_TEMP 'uitest'
+          New-Item $data, $out -ItemType Directory -Force | Out-Null
+          $ver = (Select-String -Path PCPflege.ps1 -Pattern "^\`$AppVersion = '([^']+)'").Matches[0].Groups[1].Value
+          # Erststart-Fenster überspringen: Ausgabe gewählt, aktuelle Version schon gesehen
+          Set-Content (Join-Path $data 'edition.txt') 'Voll' -Encoding ASCII
+          @{ Version = $ver; Seen = (Get-Date).ToString('s') } | ConvertTo-Json | Set-Content (Join-Path $data 'gesehen.json') -Encoding UTF8
+          $env:PCPFLEGE_DATA = $data; $env:PCTOOLS_UITEST = $out
+          $p = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', (Join-Path $PWD 'PCPflege.ps1')) -PassThru
+          if (-not $p.WaitForExit(20 * 60 * 1000)) { Write-Host '::error::PC-Tools hat sich nach 20 Minuten nicht beendet (hängt ein Dialog?)'; try { $p.Kill() } catch { } }
+          $res = Join-Path $out 'ergebnis.json'
+          $fail = 0
+          if (-not (Test-Path $res)) { Write-Host '::error::Kein Ergebnis - die Oberfläche ist nicht bis zum Ende gekommen.'; $fail++ }
+          else {
+            $j = Get-Content $res -Raw | ConvertFrom-Json
+            $bad = @($j.Tabs | Where-Object { -not $_.Ok })
+            Write-Host ("::notice::{0} Seiten geöffnet in {1} Sekunden, {2} ohne Bildschirmfoto" -f @($j.Tabs).Count, $j.Seconds, $bad.Count)
+            foreach ($b in $bad) { Write-Host ("::warning::Seite {0}: {1}" -f $b.Tab, $b.Error) }
+            if (@($j.Tabs).Count -lt 20) { Write-Host '::error::Zu wenige Seiten geöffnet.'; $fail++ }
+          }
+          $gl = Join-Path $data 'Logs\Oberflaeche-Fehler.log'
+          if (Test-Path $gl) {
+            $lines = @(Get-Content $gl -Encoding UTF8 | Where-Object { $_ -match '^\d{4}-\d\d-\d\d' })
+            Write-Host ("::warning::{0} abgefangene Fehler in der Oberfläche (Details im Protokoll unten und im Zweig ci-screens)" -f $lines.Count)
+            Get-Content $gl -Encoding UTF8 | Select-Object -First 200 | ForEach-Object { Write-Host $_ }
+            Copy-Item $gl (Join-Path $out 'Oberflaeche-Fehler.log')
+          } else { Write-Host '::notice::Keine Fehler in der Oberfläche protokolliert.' }
+          if (Test-Path (Join-Path $out 'test-fehler.txt')) { Get-Content (Join-Path $out 'test-fehler.txt') | ForEach-Object { Write-Host "::warning::$_" } }
+          "UITEST_OUT=$out" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($fail) { exit 1 }
+      - name: Bildschirmfotos aufheben
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oberflaechentest
+          path: ${{ env.UITEST_OUT }}
+      - name: Ausgewählte Bildschirmfotos und Ergebnis in Zweig ci-screens ablegen
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -n "$UITEST_OUT" ] || exit 0; d=$(cygpath -u "$UITEST_OUT"); [ -d "$d" ] || exit 0
+          R=${{ github.repository }}
+          gh api -X POST repos/$R/git/refs -f ref=refs/heads/ci-screens -f sha=${{ github.sha }} >/dev/null 2>&1 || true
+          for f in "$d"/ergebnis.json "$d"/Oberflaeche-Fehler.log "$d"/*TabOverview.png "$d"/*TabDrv.png "$d"/*TabTune.png "$d"/*TabNet.png "$d"/*TabSettings.png "$d"/*TabHwTest.png; do
+            [ -f "$f" ] || continue
+            dest="ui-$(basename "$f")"
+            old=$(gh api "repos/$R/contents/$dest?ref=ci-screens" --jq .sha 2>/dev/null || true)
+            base64 -w0 "$f" > /tmp/b64
+            if [ -n "$old" ]; then a=(-f sha="$old"); else a=(); fi
+            gh api -X PUT "repos/$R/contents/$dest" -f message="Oberflächentest $dest" -f branch=ci-screens "${a[@]}" -F content=@/tmp/b64 >/dev/null && echo "::notice::abgelegt $dest" || echo "::warning::nicht abgelegt $dest"
+          done

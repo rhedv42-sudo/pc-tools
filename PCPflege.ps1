@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '14.7.0'
+$AppVersion = '14.8.0'
 $DefaultUpdateSource = 'github:rhedv42-sudo/pc-tools@stable'
 # Portabel (USB-Stick): Datei portable.txt neben dem Skript -> Einstellungen/Protokolle im Ordner Daten auf dem Stick
 $Script:IsPortable = [bool]($PSScriptRoot -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'portable.txt')))
@@ -22464,6 +22464,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 14.8: Neu: Dienste optimieren (Seite Tuning, sichere Liste, umkehrbar). Neu: Schnellsten DNS-Server finden und einstellen (Seite Netzwerk). Neu: Alle WLAN-Profile mit Kennwörtern für den neuen PC sichern. Neu: Leistungstest für Prozessor, Arbeitsspeicher und SSD mit Vorher-nachher-Vergleich (Seite Hardware-Test). Neu: Leere Ordner finden und in den Papierkorb verschieben (Seite Speicherplatz). Neu: Kindersicherung mit Microsoft Family einrichten (Seite Sicherheit). Neu: Hinweis für Windows-10-PCs zu den erweiterten Sicherheitsupdates (ESU, bis 12.10.2027) mit Windows-11-Check. Neu: Treiber ohne Internet mit Snappy Driver Installer Origin (optional, Seite Treiber). Neu: Fehler melden - freiwillig, ohne persönliche Daten, du siehst alles vorher (Seite Einstellungen). Verbessert: Bildschirmleser lesen jetzt alle Knöpfe und Felder vor.',
     'Version 14.7: Neu auf der Seite Treiber: Treiber-Optimierung mit einem Klick - ohne Rückfragen: Wiederherstellungspunkt, Treiber sichern, alte Treiberpakete entfernen, alle Treiber aus Windows Update, Hersteller-Tool (Dell, HP, Lenovo und neu Fujitsu DeskUpdate - wird automatisch installiert) mit BIOS und Firmware, Grafik direkt von NVIDIA und Intel, Intel WLAN und Bluetooth, Geräte ohne Treiber, Hardware neu erkennen. Neu: Alle Treiber reparieren - startet Geräte mit Fehler neu, richtet sie neu ein, sucht passende Treiber, startet Ton- und Bluetooth-Dienste neu und räumt alte Geister-Geräte auf. Neu: Anzeige, welche Treiberquellen es für deinen PC gibt (auch ASUS, Acer, MSI, Surface, Framework u.a.), Hinweis bei Firmen-Richtlinien und WSUS. Neu auf der Seite Tuning: Taskleiste aufräumen - unnötige Symbole unten rechts in den Überlauf, Copilot-, Widgets-, Chat- und Taskansicht-Knopf weg, überflüssige Autostarts aus, alles umkehrbar. Der KI-Assistent ist ab dieser Version ausgeschaltet und lässt sich unter Einstellungen > KI-Assistent wieder einschalten.',
     'Version 14.6.2: Nach einigen Pflegeläufen fragt PC-Tools einmal freundlich, ob du das Projekt mit einem Stern auf GitHub unterstützen möchtest - mit "Später" und "Nicht mehr fragen", nie im Einfach-Modus. Es wird dabei nichts übertragen.',
     'Version 14.6.1: Aufträge aus der Android-App gehen jetzt auch mit einem Home-Assistant-Benutzer ohne Administratorrechte - PC-Tools liest dafür zusätzlich den Helfer input_text.pctools_auftrag. Aufträge ohne Zeitangabe werden abgelehnt.',
@@ -22873,7 +22874,9 @@ $pageNet = New-Page 'Netzwerk' 'Verbindung prüfen und verbessern: Geschwindigke
         '<WrapPanel><Button x:Name="BtnSpeed" Content="Test starten"/></WrapPanel>')) +
     (New-Card 'DNS-Server' @(
         '<TextBlock Text="Der DNS-Server übersetzt Namen wie google.de in Adressen. Ein schneller oder filternder DNS macht das Surfen flotter und sperrt auf Wunsch Schadseiten oder Werbung - für alle Programme." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>',
-        ('<WrapPanel>{0}<TextBox x:Name="DnsCustom" Width="260" Padding="4,3" Margin="0,0,10,8" ToolTip="Eigene DNS-Server, mit Komma getrennt"/><Button x:Name="BtnDnsApply" Content="Übernehmen" Padding="14,6"/></WrapPanel>' -f (New-Combo 'DnsChoice' @($DnsProviders.Keys + @('Eigene (rechts eintragen)')) 420)))) +
+        ('<WrapPanel>{0}<TextBox x:Name="DnsCustom" Width="260" Padding="4,3" Margin="0,0,10,8" ToolTip="Eigene DNS-Server, mit Komma getrennt"/><Button x:Name="BtnDnsApply" Content="Übernehmen" Padding="14,6"/></WrapPanel>' -f (New-Combo 'DnsChoice' @($DnsProviders.Keys + @('Eigene (rechts eintragen)')) 420)),
+        '<WrapPanel Margin="0,4,0,0"><Button x:Name="BtnDnsBench" Content="Schnellsten DNS-Server finden" Style="{StaticResource Sec}"/></WrapPanel>',
+        '<TextBlock x:Name="DnsBenchInfo" Text="" FontFamily="Consolas" FontSize="12" Foreground="#1F2A44" TextWrapping="Wrap" Margin="0,4,0,0"/>')) +
     (New-Card 'WLAN in der Umgebung' @(
         '<TextBlock x:Name="WifiAdvice" Text="" Foreground="#1F2A44" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6"/>',
         (New-White (New-DataGrid 'WifiGrid' @('Netz|Ssid|*', 'Signal|SignalText|80|Signal', 'Kanal|Channel|70', 'Band|Band|100', 'Sicherheit|Auth|170', 'Sender|Count|70') 'Height="220"')),
@@ -22883,7 +22886,7 @@ $pageNet = New-Page 'Netzwerk' 'Verbindung prüfen und verbessern: Geschwindigke
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnConnRefresh" Content="Aktualisieren" Style="{StaticResource Sec}"/><Button x:Name="BtnConnResolve" Content="Namen auflösen" Style="{StaticResource Sec}"/><Button x:Name="BtnConnBlock" Content="Gewähltes Programm in der Firewall sperren" Style="{StaticResource Sec}"/></WrapPanel>')) +
     (New-Card 'Gespeicherte WLAN-Kennwörter' @(
         (New-White (New-DataGrid 'WpwGrid' @('WLAN|Ssid|*', 'Kennwort|Show|260', 'Sicherheit|Auth|200') 'Height="200"')),
-        '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnWpwLoad" Content="Anzeigen" Style="{StaticResource Sec}"/><Button x:Name="BtnWpwCopy" Content="Kennwort kopieren" Style="{StaticResource Sec}"/><Button x:Name="BtnWpwForget" Content="Netz vergessen" Style="{StaticResource Sec}"/></WrapPanel>')) +
+        '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnWpwLoad" Content="Anzeigen" Style="{StaticResource Sec}"/><Button x:Name="BtnWpwCopy" Content="Kennwort kopieren" Style="{StaticResource Sec}"/><Button x:Name="BtnWpwForget" Content="Netz vergessen" Style="{StaticResource Sec}"/><Button x:Name="BtnWpwExport" Content="Alle sichern (für neuen PC) ..." Style="{StaticResource Sec}"/></WrapPanel>')) +
     (New-Card 'Diagnose' @(
         '<WrapPanel><TextBox x:Name="NetHost" Width="260" Text="google.de" Padding="4,3" Margin="0,0,10,8"/><Button x:Name="BtnNetPing" Content="Ping" Style="{StaticResource Sec}"/><Button x:Name="BtnNetTrace" Content="Route verfolgen" Style="{StaticResource Sec}"/><Button x:Name="BtnNetNs" Content="DNS-Abfrage" Style="{StaticResource Sec}"/><Button x:Name="BtnNetPort" Content="Port 443 prüfen" Style="{StaticResource Sec}"/></WrapPanel>',
         '<TextBox x:Name="NetOut" Height="180" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" Padding="6" TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto"/>')))
@@ -23392,6 +23395,15 @@ $pageTune = @"
   <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
     <StackPanel>
       <StackPanel x:Name="TweakPanel"/>
+      <Border Background="White" CornerRadius="10" Padding="18,12" Margin="0,0,0,14" BorderBrush="#E2E7F0" BorderThickness="1">
+        <StackPanel>
+          <TextBlock Text="Dienste optimieren" FontSize="15" FontWeight="SemiBold" Foreground="#1F2A44"/>
+          <TextBlock Text="Nur eine kurze, sichere Liste: Telemetrie, Vorführmodus und Fernzugriff auf die Registrierung werden abgeschaltet, selten gebrauchte Dienste (Fax, Karten, Xbox, Standort ...) starten nur noch bei Bedarf statt bei jedem Windows-Start. Nichts, was Windows Update, Drucken, Netzwerk, Ton oder Sicherheit braucht. Eine Rückfrage vorher, alles umkehrbar." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,8"/>
+          <WrapPanel><Button x:Name="BtnSvcScan" Content="Prüfen" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8"/><Button x:Name="BtnSvcApply" Content="Empfehlung anwenden" Padding="14,7" Margin="0,0,8,8"/><Button x:Name="BtnSvcUndo" Content="Rückgängig" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8" IsEnabled="False"/></WrapPanel>
+          <TextBlock x:Name="SvcInfo" Text="Auf &quot;Prüfen&quot; klicken." FontWeight="SemiBold" Foreground="#1F2A44" TextWrapping="Wrap" Margin="0,0,0,6"/>
+          $(New-White (New-DataGrid 'SvcGrid' @('Dienst|Display|*', 'Jetzt|Now|150', 'Empfohlen|Want|100', 'Status|State|110', 'Warum|Why|*') 'Height="220"'))
+        </StackPanel>
+      </Border>
       <Border Background="White" CornerRadius="10" Padding="18,12" Margin="0,0,0,14" BorderBrush="#E2E7F0" BorderThickness="1">
         <StackPanel>
           <TextBlock Text="Taskleiste aufräumen" FontSize="15" FontWeight="SemiBold" Foreground="#1F2A44"/>
@@ -25531,6 +25543,34 @@ $pageNetDoc = New-Page 'Netzwerk dokumentieren' 'Erstellt eine vollständige Dok
         '<TextBlock Text="Schwachstellen und Hinweise" FontWeight="SemiBold" Margin="0,12,0,4"/>',
         (New-White (New-DataGrid 'NdocFindGrid' @('Stufe|Sev|80|SevNo', 'Gerät|Device|200', 'Befund|Title|*', 'Maßnahme|Fix|*') 'Height="300"')),
         (New-Hint 'Gerätenamen, die in den Netzwerk-Werkzeugen vergeben wurden, werden übernommen. Neue Geräte seit der letzten Erfassung sind markiert. Der Bericht enthält keine Kennwörter.'))))
+# ---------------------------------------------------------------- 14.8: neue Karten (Treiber offline, Leistungstest, Leere Ordner, Kindersicherung, Windows 10, Fehlerbericht, Bedienungshilfen)
+$pageDrv = Add-PageCards $pageDrv (New-Card 'Treiber ohne Internet / Selbstbau-PC (Snappy Driver Installer Origin)' @(
+    (New-Hint 'Für Selbstbau-PCs, sehr alte Geräte oder PCs ohne Internet: Snappy Driver Installer Origin (SDIO, kostenlos, Open Source) bringt riesige Treiber-Sammlungen mit, die sich einmal laden (z.B. auf einen USB-Stick) und danach offline nutzen lassen. Wichtig: Diese Treiber sind nicht immer von Microsoft geprüft - darum ist SDIO nur ein zusätzliches Werkzeug und nicht Teil der Ein-Klick-Optimierung. PC-Tools legt vor dem Start einen Wiederherstellungspunkt an. In SDIO nur Treiber für Geräte mit Problem oder deutlich veraltete Treiber anhaken.'),
+    '<WrapPanel><Button x:Name="BtnSdio" Content="SDIO installieren und öffnen" Style="{StaticResource Sec}"/><Button x:Name="BtnSdioWeb" Content="Webseite von SDIO" Style="{StaticResource Sec}"/></WrapPanel>',
+    '<TextBlock x:Name="SdioInfo" Text="" Foreground="#475569" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>'))
+$pageHwTest = Add-PageCards $pageHwTest (New-Card 'Leistungstest (Prozessor, Arbeitsspeicher, SSD) mit Vorher-nachher-Vergleich' @(
+    (New-Hint 'Misst mit dem Windows-eigenen Werkzeug WinSAT: Punktzahl für Prozessor, Arbeitsspeicher, Grafik und Datenträger (bis 9,9) sowie Lese-Tempo der SSD und Arbeitsspeicher-Durchsatz in MB/s. Jedes Ergebnis wird gespeichert - so siehst du, ob Pflege, Treiber oder neue Hardware etwas gebracht haben. Dauer: 3 bis 6 Minuten, bitte in der Zeit nichts anderes tun und den Laptop ans Netzteil hängen.'),
+    '<WrapPanel><Button x:Name="BtnBench" Content="Leistungstest starten"/><Button x:Name="BtnBenchClear" Content="Verlauf löschen" Style="{StaticResource Sec}"/></WrapPanel>',
+    '<TextBlock x:Name="BenchInfo" Text="Noch kein Test." Foreground="#1F2A44" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,6"/>',
+    (New-White (New-DataGrid 'BenchGrid' @('Datum|Date|130', 'Prozessor|Cpu|80', 'Arbeitsspeicher|Mem|110', 'Grafik|Gfx|70', 'Datenträger|Disk|90', 'SSD lesen MB/s|DiskMb|110', 'RAM MB/s|MemMb|90', 'Gesamt|Base|70') 'Height="180"'))))
+$pageSpace = Add-PageCards $pageSpace (New-Card 'Leere Ordner finden und entfernen' @(
+    (New-Hint 'Sucht in Desktop, Dokumente, Downloads, Bilder, Musik und Videos (oder einem Ordner deiner Wahl) nach Ordnern ohne eine einzige Datei - auch nicht in Unterordnern. Versteckte, System- und verknüpfte Ordner werden nie angefasst. Entfernte Ordner landen im Papierkorb.'),
+    '<WrapPanel><Button x:Name="BtnEmptyScan" Content="Eigene Ordner durchsuchen"/><Button x:Name="BtnEmptyPick" Content="Anderen Ordner durchsuchen ..." Style="{StaticResource Sec}"/><Button x:Name="BtnEmptyDel" Content="Markierte in den Papierkorb" Style="{StaticResource Sec}" IsEnabled="False"/><Button x:Name="BtnEmptyAll" Content="Alle markieren" Style="{StaticResource Sec}"/></WrapPanel>',
+    '<TextBlock x:Name="EmptyInfo" Text="" Foreground="#1F2A44" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,6"/>',
+    (New-White (New-DataGrid 'EmptyGrid' @('Ordner|Path|*', 'Unterordner|Subs|90', 'Geändert|Date|110') 'Height="220" SelectionMode="Extended"'))))
+$pageSecurity = Add-PageCards $pageSecurity (New-Card 'Kindersicherung (Microsoft Family)' @(
+    (New-Hint 'So richtest du Kindersicherung ein: 1. Für jedes Kind ein eigenes Microsoft-Konto als Familienmitglied anlegen (Knopf "Familie öffnen"). 2. Das Kind meldet sich am PC mit seinem Konto an - nie als Administrator. 3. Unter family.microsoft.com Bildschirmzeit, Altersfreigaben für Apps und Spiele, Webfilter (nur in Microsoft Edge) und Ausgabenlimits einstellen. 4. Zusätzlich hilft ein filternder DNS-Server (Cloudflare Familie) gegen Erwachsenen- und Schadseiten - für alle Browser.'),
+    '<WrapPanel><Button x:Name="BtnFamWeb" Content="Familie öffnen (family.microsoft.com)"/><Button x:Name="BtnFamSettings" Content="Windows: Familie und andere Benutzer" Style="{StaticResource Sec}"/><Button x:Name="BtnFamDns" Content="Familien-DNS einstellen ..." Style="{StaticResource Sec}"/><Button x:Name="BtnFamAcc" Content="Konten prüfen" Style="{StaticResource Sec}"/></WrapPanel>',
+    '<TextBlock x:Name="FamInfo" Text="" Foreground="#1F2A44" TextWrapping="Wrap" Margin="0,6,0,0"/>'))
+$pageOverview = Add-PageCards $pageOverview ('<Border x:Name="W10Card" Visibility="Collapsed" Background="#FFF7ED" BorderBrush="#FDBA74" BorderThickness="1" CornerRadius="12" Padding="20,16" Margin="0,0,4,14"><StackPanel>' +
+    '<TextBlock Text="Windows 10: Sicherheitsupdates nur noch über ESU" FontSize="16" FontWeight="SemiBold" Foreground="#9A3412"/>' +
+    '<TextBlock x:Name="W10Text" Text="" Foreground="#1F2A44" TextWrapping="Wrap" Margin="0,6,0,8"/>' +
+    '<WrapPanel><Button x:Name="BtnW10Upd" Content="Windows Update öffnen"/><Button x:Name="BtnW10Check" Content="Ist der PC fit für Windows 11?" Style="{StaticResource Sec}"/><Button x:Name="BtnW10Esu" Content="ESU bei Microsoft" Style="{StaticResource Sec}"/><Button x:Name="BtnW10Media" Content="Windows 11 installieren ..." Style="{StaticResource Sec}"/></WrapPanel>' +
+    '<TextBlock x:Name="W10Check" Text="" Foreground="#475569" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/></StackPanel></Border>')
+$pageSettings = Add-PageCards $pageSettings (New-Card 'Fehler melden und Bedienungshilfen' @(
+    (New-Hint 'Fehler melden ist freiwillig: PC-Tools stellt einen kurzen Bericht zusammen (Version, Windows-Version, die letzten Fehlermeldungen von PC-Tools). Benutzernamen, Computername, IP-Adressen, Kennwörter und Schlüssel werden vorher entfernt. Du siehst den Bericht, kannst ihn ändern und entscheidest selbst, ob du ihn auf GitHub einfügst - PC-Tools sendet nichts von selbst.'),
+    '<WrapPanel><Button x:Name="BtnBugReport" Content="Fehler melden (freiwillig) ..."/><Button x:Name="BtnA11yInfo" Content="Bedienungshilfen" Style="{StaticResource Sec}"/></WrapPanel>',
+    '<TextBlock x:Name="A11yState" Text="" Foreground="#475569" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>'))
 $xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -45274,6 +45314,483 @@ if ($ui.Settings_ServerMode) {
     })
 }
 try { Update-SrvModeUi } catch { }
+# =====================================================================
+# 14.8: Dienste-Optimierung, DNS-Vergleich, WLAN-Export, Leistungstest, Leere Ordner, Kindersicherung, Windows 10, SDIO, Fehlerbericht, Bedienungshilfen, Oberflächentest
+# =====================================================================
+# ---- Dienste-Optimierung: nur eine kurze, sichere Liste; Ziel meist "Manuell" (startet bei Bedarf von selbst)
+$SvcPlan = @(
+    @{ Name = 'DiagTrack';        Want = 'Disabled'; Why = 'Telemetrie an Microsoft (Benutzererfahrung und Telemetrie)' }
+    @{ Name = 'dmwappushservice'; Want = 'Manual';   Why = 'Weiterleitung von Telemetrie-/Push-Nachrichten' }
+    @{ Name = 'RetailDemo';       Want = 'Disabled'; Why = 'Vorführmodus für Ausstellungsgeräte im Laden' }
+    @{ Name = 'MapsBroker';       Want = 'Manual';   Why = 'Offline-Karten - startet bei Bedarf' }
+    @{ Name = 'Fax';              Want = 'Manual';   Why = 'Faxdienst - startet bei Bedarf' }
+    @{ Name = 'WMPNetworkSvc';    Want = 'Manual';   Why = 'Medienfreigabe des Windows Media Players' }
+    @{ Name = 'TrkWks';           Want = 'Manual';   Why = 'Verknüpfungsverfolgung über Netzwerkfreigaben' }
+    @{ Name = 'PcaSvc';           Want = 'Manual';   Why = 'Programmkompatibilitäts-Assistent - startet bei Bedarf' }
+    @{ Name = 'RemoteRegistry';   Want = 'Disabled'; Why = 'Fernzugriff auf die Registrierung (Sicherheitsrisiko)' }
+    @{ Name = 'XblAuthManager';   Want = 'Manual';   Why = 'Xbox-Anmeldung - startet bei Bedarf' }
+    @{ Name = 'XblGameSave';      Want = 'Manual';   Why = 'Xbox-Spielstände - startet bei Bedarf' }
+    @{ Name = 'XboxNetApiSvc';    Want = 'Manual';   Why = 'Xbox-Netzwerk - startet bei Bedarf' }
+    @{ Name = 'lfsvc';            Want = 'Manual';   Why = 'Standortdienst - startet bei Bedarf' }
+    @{ Name = 'WerSvc';           Want = 'Manual';   Why = 'Fehlerberichterstattung - startet bei Bedarf' }
+)
+$SvcUndoFile = Join-Path $DataDir 'dienste-rueckgaengig.json'
+function Get-SvcStartText([string]$Name) {
+    $k = 'HKLM:\SYSTEM\CurrentControlSet\Services\' + $Name
+    $p = Get-ItemProperty -LiteralPath $k -ErrorAction SilentlyContinue
+    if (-not $p) { return $null }
+    $st = [int]$p.Start; $del = [int]$p.DelayedAutostart
+    switch ($st) { 2 { if ($del -eq 1) { 'Automatisch (verzögert)' } else { 'Automatisch' } } 3 { 'Manuell' } 4 { 'Deaktiviert' } default { 'System (' + $st + ')' } }
+}
+function Get-SvcRows {
+    $de = @{ Disabled = 'Deaktiviert'; Manual = 'Manuell' }
+    foreach ($s in $SvcPlan) {
+        $now = Get-SvcStartText $s.Name
+        if (-not $now) { continue }
+        $disp = $s.Name; try { $disp = [string](Get-Service -Name $s.Name -ErrorAction Stop).DisplayName } catch { }
+        $change = ($now -like 'Automatisch*') -or ($s.Want -eq 'Disabled' -and $now -ne 'Deaktiviert')
+        [pscustomobject]@{ Name = $s.Name; Display = $disp; Now = $now; Want = $de[$s.Want]; WantKey = $s.Want; Why = $s.Why; Change = $change; State = $(if ($change) { 'wird geändert' } else { 'passt schon' }) }
+    }
+}
+function Update-SvcGrid { $script:SvcRows = @(Get-SvcRows); Set-GridItems $ui.SvcGrid $script:SvcRows; $n = @($script:SvcRows | Where-Object { $_.Change }).Count; $ui.SvcInfo.Text = $(if ($n) { '{0} von {1} Diensten lassen sich entlasten.' -f $n, $script:SvcRows.Count } else { 'Alle Dienste dieser Liste sind schon optimal eingestellt.' }); $ui.BtnSvcUndo.IsEnabled = (Test-Path -LiteralPath $SvcUndoFile) }
+function Invoke-SvcOptimize {
+    if (-not $script:SvcRows) { Update-SvcGrid }
+    $chg = @($script:SvcRows | Where-Object { $_.Change })
+    if (-not $chg.Count) { $ui.SvcInfo.Text = 'Nichts zu tun.'; return }
+    $q = "Diese Dienste umstellen?`n`n" + ((@($chg | ForEach-Object { '  - {0}: {1} -> {2}' -f $_.Display, $_.Now, $_.Want })) -join "`n") + "`n`n'Manuell' heißt: Windows startet den Dienst, sobald er gebraucht wird. Alles lässt sich mit 'Rückgängig' wiederherstellen."
+    if (-not (Confirm-Ui $q)) { return }
+    $undo = @(); $err = @()
+    foreach ($r in $chg) {
+        $k = 'HKLM:\SYSTEM\CurrentControlSet\Services\' + $r.Name
+        $p = Get-ItemProperty -LiteralPath $k -ErrorAction SilentlyContinue
+        try {
+            Set-Service -Name $r.Name -StartupType $r.WantKey -ErrorAction Stop
+            $undo += [pscustomobject]@{ Name = $r.Name; Start = [int]$p.Start; Delayed = $(if ($null -ne $p.DelayedAutostart) { [int]$p.DelayedAutostart } else { $null }) }
+            if ($r.WantKey -eq 'Disabled') { try { Stop-Service -Name $r.Name -ErrorAction Stop } catch { } }
+        } catch { $err += ('{0}: {1}' -f $r.Display, $_.Exception.Message) }
+    }
+    if ($undo.Count) {
+        $old = @(); try { if (Test-Path -LiteralPath $SvcUndoFile) { $old = @(Get-Content -LiteralPath $SvcUndoFile -Raw -Encoding UTF8 | ConvertFrom-Json) } } catch { }
+        # ältere Rückgängig-Einträge behalten (ursprünglicher Zustand zählt)
+        $all = @($old) + @($undo | Where-Object { $n = $_.Name; -not @($old | Where-Object { $_.Name -eq $n }).Count })
+        ConvertTo-Json -InputObject @($all) -Depth 3 | Set-Content -LiteralPath $SvcUndoFile -Encoding UTF8
+    }
+    Update-SvcGrid
+    $ui.StatusText.Text = 'Dienste: {0} umgestellt.' -f $undo.Count
+    if ($err) { Show-UiError ("Nicht alles ging:`n" + ($err -join "`n")) }
+}
+function Undo-SvcOptimize {
+    if (-not (Test-Path -LiteralPath $SvcUndoFile)) { return }
+    $n = 0
+    foreach ($u in @(Get-Content -LiteralPath $SvcUndoFile -Raw -Encoding UTF8 | ConvertFrom-Json)) {
+        $k = 'HKLM:\SYSTEM\CurrentControlSet\Services\' + [string]$u.Name
+        try {
+            Set-ItemProperty -LiteralPath $k -Name Start -Value ([int]$u.Start) -Type DWord -ErrorAction Stop
+            if ($null -ne $u.Delayed) { Set-ItemProperty -LiteralPath $k -Name DelayedAutostart -Value ([int]$u.Delayed) -Type DWord -ErrorAction SilentlyContinue }
+            if ([int]$u.Start -eq 2) { try { Start-Service -Name ([string]$u.Name) -ErrorAction Stop } catch { } }
+            $n++
+        } catch { }
+    }
+    Remove-Item -LiteralPath $SvcUndoFile -Force -ErrorAction SilentlyContinue
+    Update-SvcGrid; $ui.StatusText.Text = 'Dienste: {0} zurückgesetzt.' -f $n
+}
+
+# ---- DNS-Vergleich: misst jeden DNS-Server mit echten Namensauflösungen (Median in ms)
+function Measure-DnsServers([object[]]$List, [string[]]$Names) {
+    $out = foreach ($e in $List) {
+        $times = [System.Collections.Generic.List[double]]::new(); $fail = 0
+        foreach ($round in 1..2) {
+            foreach ($n in $Names) {
+                $sw = [Diagnostics.Stopwatch]::StartNew()
+                try { $null = Resolve-DnsName -Name $n -Server $e.Ip -Type A -DnsOnly -NoHostsFile -QuickTimeout -ErrorAction Stop; $sw.Stop(); $times.Add($sw.Elapsed.TotalMilliseconds) } catch { $fail++ }
+            }
+        }
+        $med = if ($times.Count) { ($times | Sort-Object)[[int][math]::Floor($times.Count / 2)] } else { 99999 }
+        [pscustomobject]@{ Label = $e.Label; Ip = $e.Ip; Ms = [math]::Round($med, 1); Fail = $fail; Ok = ($times.Count -gt 0 -and $fail -le 2) }
+    }
+    return , @($out | Sort-Object @{ e = { -not $_.Ok } }, Ms)
+}
+function Start-DnsBench {
+    $list = [System.Collections.Generic.List[object]]::new()
+    $cur = @(); try { $cur = @(Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { @(Get-DnsClientServerAddress -InterfaceIndex $_.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses } | Where-Object { $_ } | Select-Object -Unique) } catch { }
+    foreach ($c in $cur) { $list.Add([pscustomobject]@{ Label = 'Aktuell: ' + $c; Ip = $c }) }
+    foreach ($k in $DnsProviders.Keys) { $v = @($DnsProviders[$k]); if ($v.Count -and ($cur -notcontains $v[0])) { $list.Add([pscustomobject]@{ Label = $k; Ip = $v[0] }) } }
+    $names = @('wikipedia.org', 'microsoft.com', 'amazon.de', 'spiegel.de', 'github.com', 'web.de', 'zdf.de', 'ebay.de')
+    $ui.BtnDnsBench.IsEnabled = $false; $ui.DnsBenchInfo.Text = ('Messe {0} DNS-Server mit je {1} Abfragen ...' -f $list.Count, ($names.Count * 2))
+    Invoke-Bg -Script { param($l, $n) Measure-DnsServers $l $n } -Arguments (@(, $list.ToArray()) + @(, $names)) -Functions @('Measure-DnsServers') -Done {
+        param($r, $err)
+        $ui.BtnDnsBench.IsEnabled = $true
+        if ($err) { $ui.DnsBenchInfo.Text = 'DNS-Vergleich nicht möglich: ' + $err.Message; return }
+        $res = @(@($r | Where-Object { $_ }) | ForEach-Object { $_ } | Where-Object { $_.Label })
+        if (-not $res.Count) { $ui.DnsBenchInfo.Text = 'Keine Antworten erhalten.'; return }
+        $ui.DnsBenchInfo.Text = 'Ergebnis (Median, kleiner = schneller):' + "`n" + ((@($res | ForEach-Object { '  {0,7} ms  {1}{2}' -f $(if ($_.Ok) { $_.Ms } else { '-' }), $_.Label, $(if ($_.Fail) { ' (' + $_.Fail + ' ohne Antwort)' } else { '' }) })) -join "`n")
+        $best = @($res | Where-Object { $_.Ok -and $_.Label -notlike 'Aktuell:*' })[0]
+        $curBest = @($res | Where-Object { $_.Ok -and $_.Label -like 'Aktuell:*' })[0]
+        if ($best -and (-not $curBest -or $best.Ms -lt ($curBest.Ms * 0.8))) {
+            if (Confirm-Ui ("Am schnellsten: {0} ({1} ms){2}.`n`nJetzt für alle aktiven Netzwerkadapter einstellen? Zurück geht es jederzeit mit 'Automatisch (vom Router)'." -f $best.Label, $best.Ms, $(if ($curBest) { ', bisher ' + $curBest.Ms + ' ms' } else { '' }))) {
+                $i = 0; foreach ($k in $DnsProviders.Keys) { if ($k -eq $best.Label) { $ui.DnsChoice.SelectedIndex = $i }; $i++ }
+                Set-NetDns
+            }
+        } elseif ($curBest) { $ui.DnsBenchInfo.Text += "`n`nDein aktueller DNS-Server ist schon schnell genug - nichts zu ändern." }
+    }
+}
+# ---- WLAN-Profile mit Kennwörtern exportieren (für neuen PC / Umzug)
+function Export-WifiProfiles {
+    $d = Select-FolderPath 'Ordner für die WLAN-Sicherung (die Dateien enthalten die Kennwörter im Klartext - sicher aufbewahren!)'
+    if (-not $d) { return }
+    $dir = Join-Path $d ('WLAN-Profile_{0}_{1:yyyy-MM-dd}' -f $env:COMPUTERNAME, (Get-Date))
+    New-Item $dir -ItemType Directory -Force | Out-Null
+    $null = & netsh.exe wlan export profile key=clear folder="$dir" 2>&1
+    $rows = @(Get-WifiPasswords)
+    $rows | Select-Object @{ n = 'WLAN'; e = { $_.Ssid } }, @{ n = 'Kennwort'; e = { $_.Key } }, @{ n = 'Sicherheit'; e = { $_.Auth } } | Export-Csv -LiteralPath (Join-Path $dir 'WLAN-Kennwoerter.csv') -NoTypeInformation -Delimiter ';' -Encoding UTF8
+    $txt = "So spielst du die WLAN-Profile auf einem anderen PC ein (als Administrator):`r`n  netsh wlan add profile filename=""<Datei>.xml"" user=all`r`nOder in PC-Tools: Seite PC-Umzug."
+    Set-Content -LiteralPath (Join-Path $dir 'LIESMICH.txt') -Value $txt -Encoding UTF8
+    $ui.StatusText.Text = ('{0} WLAN-Profile gesichert: {1}' -f $rows.Count, $dir)
+    Start-Process explorer.exe ('"{0}"' -f $dir)
+}
+function Select-FolderPath([string]$Desc) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = $Desc
+    if ($f.ShowDialog() -eq 'OK') { return $f.SelectedPath }; return ''
+}
+
+# ---- Leistungstest (WinSAT)
+$BenchFile = Join-Path $DataDir 'leistungstest.json'
+function Invoke-BenchRun {
+    $ws = Join-Path $env:windir 'System32\winsat.exe'
+    if (-not (Test-Path -LiteralPath $ws)) { throw 'WinSAT fehlt auf diesem Windows (z.B. Server-Ausgabe) - Leistungstest nicht möglich.' }
+    $o1 = (& $ws formal -restart clean 2>&1 | Out-String)
+    $s = Get-CimInstance Win32_WinSAT -ErrorAction Stop | Select-Object -First 1
+    $o2 = (& $ws disk -seq -read -drive ($env:SystemDrive.TrimEnd(':')) 2>&1 | Out-String)
+    $o3 = (& $ws mem 2>&1 | Out-String)
+    $num = { param($t, $rx) if ($t -match $rx) { [math]::Round([double]($Matches[1] -replace ',', '.'), 0) } else { $null } }
+    [pscustomobject]@{
+        Date = (Get-Date).ToString('dd.MM.yyyy HH:mm'); Cpu = [double]$s.CPUScore; Mem = [double]$s.MemoryScore; Gfx = [double]$s.GraphicsScore; Disk = [double]$s.DiskScore; Base = [double]$s.WinSPRLevel
+        DiskMb = (& $num $o2 '(?i)Sequential.*?Read\s+([\d\.,]+)\s*MB/s'); MemMb = (& $num $o3 '(?i)Memory Performance\s+([\d\.,]+)\s*MB/s')
+        Note = $(if ([int]$s.WinSATAssessmentState -ne 1) { 'WinSAT meldet ein unvollständiges Ergebnis' } else { '' })
+        Raw = (($o1 + $o2 + $o3) -split "`n" | Where-Object { $_ -match '(?i)error|fehler|battery|akku' } | Select-Object -First 3) -join ' '
+    }
+}
+function Get-BenchHistory { try { @(Get-Content -LiteralPath $BenchFile -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json) } catch { @() } }
+function Show-BenchHistory {
+    $h = @(Get-BenchHistory)
+    $arr = @($h | Select-Object -Last 30); [array]::Reverse($arr); Set-GridItems $ui.BenchGrid $arr
+    if ($h.Count -ge 2) {
+        $a = $h[-2]; $b = $h[-1]
+        $pct = { param($x, $y) if ($x -and $y -and [double]$x -gt 0) { '{0:+0;-0;0} %' -f ((([double]$y / [double]$x) - 1) * 100) } else { '-' } }
+        $ui.BenchInfo.Text = ('Letzter Test {0} im Vergleich zum Test davor ({1}): Prozessor {2}, Arbeitsspeicher {3}, Datenträger {4}, SSD-Lesetempo {5}' -f $b.Date, $a.Date, (& $pct $a.Cpu $b.Cpu), (& $pct $a.Mem $b.Mem), (& $pct $a.Disk $b.Disk), (& $pct $a.DiskMb $b.DiskMb))
+    } elseif ($h.Count -eq 1) { $ui.BenchInfo.Text = 'Erster Test gespeichert. Nach der nächsten Pflege oder einem Hardware-Tausch erneut messen - dann siehst du hier den Vergleich.' }
+}
+function Start-Bench {
+    $ui.BtnBench.IsEnabled = $false; $ui.BenchInfo.Text = 'Leistungstest läuft (3-6 Minuten) - bitte nichts anderes tun ...'
+    Invoke-Bg -Script { Invoke-BenchRun } -Functions @('Invoke-BenchRun') -Done {
+        param($r, $err)
+        $ui.BtnBench.IsEnabled = $true
+        if ($err) { $ui.BenchInfo.Text = 'Leistungstest nicht möglich: ' + $err.Message; return }
+        $x = @($r | Where-Object { $_ -and $_.Date })[-1]
+        if (-not $x) { $ui.BenchInfo.Text = 'Kein Ergebnis erhalten.'; return }
+        $h = @(Get-BenchHistory) + @($x | Select-Object Date, Cpu, Mem, Gfx, Disk, Base, DiskMb, MemMb, Note)
+        try { ConvertTo-Json -InputObject @($h | Select-Object -Last 50) -Depth 3 | Set-Content -LiteralPath $BenchFile -Encoding UTF8 } catch { }
+        Show-BenchHistory
+        if ($x.Note -or $x.Raw) { $ui.BenchInfo.Text += "`nHinweis: " + (($x.Note, $x.Raw | Where-Object { $_ }) -join ' - ') }
+    }
+}
+
+# ---- Leere Ordner
+function Find-EmptyFolders([string[]]$Roots, [int]$Max = 3000) {
+    $res = [System.Collections.Generic.List[object]]::new()
+    $skipAttr = [IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::System -bor [IO.FileAttributes]::ReparsePoint
+    $isEmpty = $null
+    $isEmpty = {
+        param([IO.DirectoryInfo]$d, [ref]$subs)
+        try {
+            if (@($d.EnumerateFiles('*', [IO.SearchOption]::TopDirectoryOnly) | Select-Object -First 1).Count) { return $false }
+            foreach ($c in $d.EnumerateDirectories()) {
+                if ($c.Attributes -band $skipAttr) { return $false }
+                $subs.Value++
+                if (-not (& $isEmpty $c $subs)) { return $false }
+            }
+            return $true
+        } catch { return $false }
+    }
+    $walk = $null
+    $walk = {
+        param([IO.DirectoryInfo]$d, [int]$depth)
+        if ($res.Count -ge $Max -or $depth -gt 25) { return }
+        $kids = @(); try { $kids = @($d.EnumerateDirectories()) } catch { return }
+        foreach ($c in $kids) {
+            if ($c.Attributes -band $skipAttr) { continue }
+            $n = 0
+            if (& $isEmpty $c ([ref]$n)) { $res.Add([pscustomobject]@{ Path = $c.FullName; Subs = $n; Date = $c.LastWriteTime.ToString('dd.MM.yyyy') }) }
+            else { & $walk $c ($depth + 1) }
+        }
+    }
+    foreach ($r in $Roots) { if ($r -and (Test-Path -LiteralPath $r)) { & $walk ([IO.DirectoryInfo]$r) 0 } }
+    return , $res.ToArray()
+}
+function Start-EmptyScan([string[]]$Roots) {
+    $ui.EmptyInfo.Text = 'Suche läuft ...'; $ui.BtnEmptyDel.IsEnabled = $false
+    Invoke-Bg -Script { param($r) Find-EmptyFolders $r } -Arguments @(, $Roots) -Functions @('Find-EmptyFolders') -Done {
+        param($r, $err)
+        if ($err) { $ui.EmptyInfo.Text = 'Suche nicht möglich: ' + $err.Message; return }
+        $rows = @(@($r) | ForEach-Object { $_ } | Where-Object { $_ -and $_.Path })
+        Set-GridItems $ui.EmptyGrid $rows
+        $ui.EmptyInfo.Text = $(if ($rows.Count) { '{0} leere Ordner gefunden. Markieren (Strg/Umschalt + Klick oder "Alle markieren") und in den Papierkorb verschieben.' -f $rows.Count } else { 'Keine leeren Ordner gefunden - schön aufgeräumt.' })
+        $ui.BtnEmptyDel.IsEnabled = [bool]$rows.Count
+    }
+}
+function Remove-EmptySelected {
+    $sel = @($ui.EmptyGrid.SelectedItems | ForEach-Object { $_ })
+    if (-not $sel.Count) { $ui.EmptyInfo.Text = 'Bitte zuerst Ordner markieren.'; return }
+    if (-not (Confirm-Ui ('{0} leere Ordner in den Papierkorb verschieben?' -f $sel.Count))) { return }
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    $n = 0
+    foreach ($s in $sel) {
+        try {
+            $d = [IO.DirectoryInfo]$s.Path
+            if (-not $d.Exists -or @($d.EnumerateFiles('*', [IO.SearchOption]::AllDirectories) | Select-Object -First 1).Count) { continue }
+            [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($d.FullName, 'OnlyErrorDialogs', 'SendToRecycleBin'); $n++
+        } catch { }
+    }
+    $left = @($ui.EmptyGrid.ItemsSource | ForEach-Object { $_ } | Where-Object { Test-Path -LiteralPath $_.Path })
+    Set-GridItems $ui.EmptyGrid $left
+    $ui.EmptyInfo.Text = '{0} Ordner im Papierkorb, {1} verbleiben in der Liste.' -f $n, $left.Count
+}
+
+# ---- Kindersicherung: Konten prüfen
+function Get-FamilyAccountText {
+    $adm = @(); try { $adm = @(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop | ForEach-Object { ([string]$_.Name -split '\\')[-1] }) } catch { }
+    $rows = foreach ($u in @(Get-LocalUser -ErrorAction Stop | Where-Object { $_.Enabled })) {
+        $ms = [string]$u.PrincipalSource -eq 'MicrosoftAccount'
+        $isAdm = $adm -contains [string]$u.Name
+        '{0}: {1}, {2}' -f $u.Name, $(if ($ms) { 'Microsoft-Konto' } else { 'lokales Konto' }), $(if ($isAdm) { 'Administrator' } else { 'Standardbenutzer' })
+    }
+    $t = 'Aktive Konten auf diesem PC:' + "`n" + (($rows | ForEach-Object { '  - ' + $_ }) -join "`n")
+    $t += "`n`nFür Kinder: Microsoft-Konto als Familienmitglied UND Standardbenutzer. Lokale Konten lassen sich mit Microsoft Family nicht überwachen."
+    return $t
+}
+
+# ---- Windows 10: Hinweis und Windows-11-Check
+function Get-Win10State {
+    $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+    $b = [int]$os.BuildNumber
+    if ($b -ge 22000 -or [string]$os.Caption -match 'Server') { return $null }
+    $dv = ''; try { $dv = [string](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).DisplayVersion } catch { }
+    $last = $null; try { $last = @(Get-HotFix -ErrorAction Stop | Where-Object { $_.InstalledOn } | Sort-Object InstalledOn -Descending)[0].InstalledOn } catch { }
+    $days = if ($last) { [int]((Get-Date) - [datetime]$last).TotalDays } else { -1 }
+    [pscustomobject]@{ Build = $b; Version = $dv; LastDays = $days; Last = $(if ($last) { ([datetime]$last).ToString('dd.MM.yyyy') } else { 'unbekannt' }) }
+}
+function Get-Win11Readiness {
+    $r = [System.Collections.Generic.List[string]]::new(); $ok = $true
+    $tpm = $null; try { $tpm = Get-CimInstance -Namespace 'root\cimv2\Security\MicrosoftTpm' -ClassName Win32_Tpm -ErrorAction Stop } catch { }
+    if ($tpm -and [string]$tpm.SpecVersion -match '^2\.0') { $r.Add('TPM 2.0: ja') } else { $ok = $false; $r.Add('TPM 2.0: nein oder ausgeschaltet (im BIOS "TPM", "PTT" oder "fTPM" einschalten)') }
+    $sb = $null; try { $sb = Confirm-SecureBootUEFI -ErrorAction Stop } catch { }
+    if ($sb -eq $true) { $r.Add('Sicherer Start: an') } elseif ($sb -eq $false) { $r.Add('Sicherer Start: möglich, aber aus (im BIOS einschalten)') } else { $ok = $false; $r.Add('Sicherer Start: nicht möglich (altes BIOS statt UEFI - mit MBR2GPT umstellbar)') }
+    $cs = Get-CimInstance Win32_ComputerSystem; $ram = [math]::Round([double]$cs.TotalPhysicalMemory / 1GB, 1)
+    if ($ram -ge 3.8) { $r.Add(('Arbeitsspeicher: {0} GB - reicht' -f $ram)) } else { $ok = $false; $r.Add(('Arbeitsspeicher: {0} GB - mindestens 4 GB nötig' -f $ram)) }
+    $sys = Get-CimInstance Win32_LogicalDisk -Filter ("DeviceID='{0}'" -f $env:SystemDrive)
+    if ([double]$sys.Size -ge 60GB) { $r.Add(('Systemlaufwerk: {0:N0} GB - reicht' -f ([double]$sys.Size / 1GB))) } else { $ok = $false; $r.Add('Systemlaufwerk: kleiner als 64 GB') }
+    $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+    $r.Add(('Prozessor: {0} - ob er auf der Liste von Microsoft steht, zeigt die PC-Integritätsprüfung von Microsoft (Intel ab 8. Generation, AMD ab Ryzen 2000).' -f ([string]$cpu.Name).Trim()))
+    return ($(if ($ok) { 'Die Grundvoraussetzungen für Windows 11 sind erfüllt.' } else { 'Nicht alle Voraussetzungen für Windows 11 sind erfüllt:' }) + "`n" + (($r | ForEach-Object { '  - ' + $_ }) -join "`n"))
+}
+function Update-Win10Card {
+    $st = $null; try { $st = Get-Win10State } catch { }
+    if (-not $st) { $ui.W10Card.Visibility = 'Collapsed'; return }
+    $ui.W10Card.Visibility = 'Visible'
+    $t = ('Dieser PC läuft mit Windows 10 {0} (Build {1}). Der normale Support endete am 14.10.2025. Sicherheitsupdates gibt es nur noch über das Programm "Erweiterte Sicherheitsupdates" (ESU) - für Privatleute verlängert bis 12.10.2027. Anmelden in Windows Update mit einem Microsoft-Konto: kostenlos über die Windows-Sicherung oder 1.000 Rewards-Punkte, sonst einmalig rund 30 US-Dollar.' -f $st.Version, $st.Build)
+    if ($st.Version -and $st.Version -ne '22H2') { $t += "`n`nWichtig: ESU gibt es nur für Version 22H2 - bitte zuerst über Windows Update auf 22H2 aktualisieren." }
+    if ($st.LastDays -gt 45) { $t += ("`n`nAchtung: Das letzte Update wurde am {0} installiert ({1} Tage her). Vermutlich ist der PC nicht für ESU angemeldet - in Windows Update auf ""Jetzt registrieren"" klicken." -f $st.Last, $st.LastDays) }
+    elseif ($st.LastDays -ge 0) { $t += ("`n`nLetztes Update am {0} - der PC bekommt offenbar noch Updates." -f $st.Last) }
+    $t += "`n`nDauerhafte Lösung: auf Windows 11 wechseln (kostenlos, wenn der PC die Voraussetzungen erfüllt)."
+    $ui.W10Text.Text = $t
+}
+
+# ---- Snappy Driver Installer Origin (optional, nicht in der Ein-Klick-Optimierung)
+function Install-SdioTool {
+    $out = [System.Collections.Generic.List[string]]::new()
+    try { Checkpoint-Computer -Description ('PC-Tools vor SDIO {0:dd.MM.yyyy HH:mm}' -f (Get-Date)) -RestorePointType MODIFY_SETTINGS -ErrorAction Stop; $out.Add('Wiederherstellungspunkt angelegt.') } catch { $out.Add('Wiederherstellungspunkt nicht möglich: ' + $_.Exception.Message) }
+    $find = { @(foreach ($b in @((Join-Path $env:ProgramFiles 'WinGet\Packages'), (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'))) { if (Test-Path -LiteralPath $b) { Get-ChildItem -LiteralPath $b -Directory -Filter 'GlennDelahoy.SnappyDriverInstallerOrigin*' -ErrorAction SilentlyContinue | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Recurse -Filter 'SDIO*.exe' -ErrorAction SilentlyContinue } } }) | Sort-Object { $_.Name -notmatch 'x64' }, LastWriteTime -Descending | Select-Object -First 1 }
+    $exe = & $find
+    if (-not $exe) {
+        $wg = Get-WingetPath
+        if (-not $wg) { throw 'winget fehlt - SDIO bitte von glenn.delahoy.com/snappy-driver-installer-origin laden.' }
+        $null = & $wg install --id GlennDelahoy.SnappyDriverInstallerOrigin -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1
+        $exe = & $find
+    }
+    if (-not $exe) { throw 'SDIO wurde nicht gefunden - bitte von glenn.delahoy.com/snappy-driver-installer-origin laden.' }
+    $out.Add('SDIO: ' + $exe.FullName)
+    return [pscustomobject]@{ Exe = $exe.FullName; Text = ($out -join ' ') }
+}
+
+# ---- Freiwilliger Fehlerbericht
+function Get-BugReportText {
+    $os = $null; try { $os = Get-CimInstance Win32_OperatingSystem } catch { }
+    $dv = ''; try { $dv = [string](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').DisplayVersion } catch { }
+    $l = [System.Collections.Generic.List[string]]::new()
+    $l.Add('### Was ist passiert? (bitte kurz beschreiben)'); $l.Add(''); $l.Add(''); $l.Add('### Technische Angaben (von PC-Tools erstellt, ohne persönliche Daten)')
+    $l.Add(('- PC-Tools {0}{1}{2}' -f $AppVersion, $(if ($Script:IsLite) { ' Lite' } else { '' }), $(if ($Script:IsPortable) { ' (portabel)' } else { '' })))
+    if ($os) { $l.Add(('- {0} {1}, Build {2}.{3}' -f $os.Caption, $dv, $os.BuildNumber, $(try { (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').UBR } catch { '?' }))) }
+    $l.Add(('- PowerShell {0}, Sprache {1}' -f $PSVersionTable.PSVersion, $script:UiLang))
+    $l.Add(''); $l.Add('### Letzte Fehler der Oberfläche'); $l.Add('```')
+    try { if (Test-Path -LiteralPath $script:GuiErrLog) { Get-Content -LiteralPath $script:GuiErrLog -Tail 25 -Encoding UTF8 | ForEach-Object { $l.Add($_) } } else { $l.Add('(keine)') } } catch { $l.Add('(nicht lesbar)') }
+    $l.Add('```'); $l.Add('### Warnungen aus dem letzten Lauf'); $l.Add('```')
+    try {
+        $lg = Get-ChildItem -LiteralPath (Join-Path $DataDir 'Logs') -Filter 'PCPflege_*.log' -ErrorAction Stop | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($lg) { @(Get-Content -LiteralPath $lg.FullName -Encoding UTF8 | Where-Object { $_ -match '\b(WARN|FEHLER|ERROR)\b' } | Select-Object -Last 20) | ForEach-Object { $l.Add($_) } } else { $l.Add('(kein Lauf)') }
+    } catch { $l.Add('(kein Lauf)') }
+    $l.Add('```')
+    $t = Protect-AiText ($l -join "`r`n")
+    # Computername, Benutzername, IP- und MAC-Adressen entfernen
+    foreach ($w in @($env:COMPUTERNAME, $env:USERNAME, $env:USERDOMAIN) | Where-Object { $_ -and $_.Length -ge 3 }) { $t = [regex]::Replace($t, [regex]::Escape($w), '<entfernt>', 'IgnoreCase') }
+    $t = [regex]::Replace($t, '\b(?:\d{1,3}\.){3}\d{1,3}\b', '<IP>')
+    $t = [regex]::Replace($t, '\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b', '<MAC>')
+    $t = [regex]::Replace($t, '[\w\.\-+]+@[\w\-]+\.[\w\.\-]+', '<E-Mail>')
+    return $t
+}
+function Show-BugReport {
+    $x = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PC-Tools - Fehler melden" Width="760" Height="620" WindowStartupLocation="CenterOwner" FontFamily="Segoe UI" FontSize="13" Background="#F4F6FA">
+  <Grid Margin="18"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <TextBlock TextWrapping="Wrap" Foreground="#1F2A44" Margin="0,0,0,10">Das ist der Bericht, den du auf GitHub einfügen kannst. Persönliche Angaben (Benutzer- und Computername, IP-, MAC- und E-Mail-Adressen, Kennwörter, Schlüssel) sind entfernt. Bitte oben kurz beschreiben, was passiert ist, und alles prüfen. PC-Tools sendet nichts von selbst.</TextBlock>
+    <TextBox x:Name="Rep" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Padding="6"/>
+    <WrapPanel Grid.Row="2" HorizontalAlignment="Right" Margin="0,12,0,0">
+      <Button x:Name="Go" Content="Kopieren und GitHub öffnen" Padding="14,7" Margin="0,0,8,0"/>
+      <Button x:Name="Copy" Content="Nur kopieren" Padding="14,7" Margin="0,0,8,0"/>
+      <Button x:Name="Close" Content="Abbrechen" Padding="14,7" IsCancel="True"/>
+    </WrapPanel>
+  </Grid>
+</Window>
+'@
+    $w = [Windows.Markup.XamlReader]::Parse($x); try { $w.Owner = $window } catch { }
+    $w.FindName('Rep').Text = Get-BugReportText
+    $w.FindName('Copy').Add_Click({ try { [Windows.Clipboard]::SetText([string]$w.FindName('Rep').Text) } catch { }; $w.Close(); $ui.StatusText.Text = 'Fehlerbericht kopiert.' })
+    $w.FindName('Go').Add_Click({
+        try { [Windows.Clipboard]::SetText([string]$w.FindName('Rep').Text) } catch { }
+        $u = '{0}/issues/new?template=fehler.yml&title={1}' -f (Get-GitHubWebUrl), [uri]::EscapeDataString('Fehler in PC-Tools ' + $AppVersion)
+        try { Start-Process $u } catch { }
+        $w.Close()
+        [Windows.MessageBox]::Show((T ('Der Bericht ist in der Zwischenablage. Auf GitHub in das große Textfeld klicken und mit Strg+V einfügen. Für GitHub brauchst du ein kostenloses Konto.')), (T ('PC-Tools')), 'OK', 'Information') | Out-Null
+    })
+    $w.FindName('Close').Add_Click({ $w.Close() })
+    [void]$w.ShowDialog()
+}
+
+# ---- Bedienungshilfen: Namen für Bildschirmleser ergänzen, hoher Kontrast erkennen
+function Set-A11yNames($Root) {
+    $n = 0
+    $stack = [System.Collections.Generic.Stack[object]]::new(); $stack.Push($Root)
+    while ($stack.Count) {
+        $o = $stack.Pop()
+        if ($o -is [Windows.DependencyObject]) {
+            foreach ($c in [Windows.LogicalTreeHelper]::GetChildren($o)) { if ($c -is [Windows.DependencyObject]) { $stack.Push($c) } }
+            if ($o -is [Windows.Controls.Control]) {
+                $cur = [Windows.Automation.AutomationProperties]::GetName($o)
+                if (-not $cur) {
+                    $nm = ''
+                    if ($o -is [Windows.Controls.ContentControl] -and $o.Content -is [string]) { $nm = [string]$o.Content }
+                    elseif ($o.ToolTip -is [string]) { $nm = [string]$o.ToolTip }
+                    elseif ($o -is [Windows.Controls.ContentControl] -and $o.Content -is [Windows.Controls.TextBlock]) { $nm = [string]$o.Content.Text }
+                    if ($nm -and $nm -notmatch '^[-]+$') { [Windows.Automation.AutomationProperties]::SetName($o, $nm); $n++ }
+                }
+                if ($o.ToolTip -is [string] -and -not [Windows.Automation.AutomationProperties]::GetHelpText($o)) { [Windows.Automation.AutomationProperties]::SetHelpText($o, [string]$o.ToolTip) }
+            }
+        }
+    }
+    return $n
+}
+function Update-A11yState {
+    $hc = $false; try { $hc = [Windows.SystemParameters]::HighContrast } catch { }
+    $dpi = 96; try { $dpi = [int]([Windows.Media.VisualTreeHelper]::GetDpi($window).PixelsPerInchX) } catch { }
+    $ui.A11yState.Text = ('Bedienungshilfen: Alle Knöpfe und Felder haben Namen für Bildschirmleser (z.B. Sprachausgabe, NVDA). Tastatur: Tab/Umschalt+Tab wechselt zwischen Feldern, Leertaste/Eingabe klickt, Strg+K öffnet die Suche, die Windows-Skalierung (Einstellungen > Anzeige) vergrößert alles. Hoher Kontrast: {0}. Bildschirm-Skalierung: {1} %.' -f $(if ($hc) { 'an' } else { 'aus' }), [math]::Round($dpi / 96 * 100))
+}
+# ---- 14.8: Knöpfe
+try {
+    $ui.BtnSvcScan.Add_Click({ Update-SvcGrid })
+    $ui.BtnSvcApply.Add_Click({ try { Invoke-SvcOptimize } catch { Show-UiError ('Dienste: ' + $_.Exception.Message) } })
+    $ui.BtnSvcUndo.Add_Click({ try { Undo-SvcOptimize } catch { Show-UiError ('Rückgängig: ' + $_.Exception.Message) } })
+    $ui.BtnDnsBench.Add_Click({ Start-DnsBench })
+    $ui.BtnWpwExport.Add_Click({ try { Export-WifiProfiles } catch { Show-UiError ('WLAN-Sicherung: ' + $_.Exception.Message) } })
+    $ui.BtnBench.Add_Click({ Start-Bench })
+    $ui.BtnBenchClear.Add_Click({ if (Confirm-Ui 'Verlauf der Leistungstests löschen?') { Remove-Item -LiteralPath $BenchFile -Force -ErrorAction SilentlyContinue; Set-GridItems $ui.BenchGrid @(); $ui.BenchInfo.Text = 'Verlauf gelöscht.' } })
+    $ui.BtnEmptyScan.Add_Click({ Start-EmptyScan (@('Desktop', 'MyDocuments', 'MyPictures', 'MyMusic', 'MyVideos' | ForEach-Object { [Environment]::GetFolderPath($_) }) + @((Join-Path $env:USERPROFILE 'Downloads'))) })
+    $ui.BtnEmptyPick.Add_Click({ $d = Select-FolderPath 'Ordner nach leeren Unterordnern durchsuchen'; if ($d) { Start-EmptyScan @($d) } })
+    $ui.BtnEmptyAll.Add_Click({ try { $ui.EmptyGrid.SelectAll() } catch { } })
+    $ui.BtnEmptyDel.Add_Click({ try { Remove-EmptySelected } catch { Show-UiError ('Leere Ordner: ' + $_.Exception.Message) } })
+    $ui.BtnFamWeb.Add_Click({ Start-Process 'https://family.microsoft.com' })
+    $ui.BtnFamSettings.Add_Click({ Start-Process 'ms-settings:family-group' })
+    $ui.BtnFamDns.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabNet; $i = 0; foreach ($k in $DnsProviders.Keys) { if ($k -like 'Cloudflare Familie*') { $ui.DnsChoice.SelectedIndex = $i }; $i++ }; $ui.StatusText.Text = 'Cloudflare Familie ist ausgewählt - zum Einstellen bei DNS-Server auf "Übernehmen" klicken.' })
+    $ui.BtnFamAcc.Add_Click({ try { $ui.FamInfo.Text = Get-FamilyAccountText } catch { $ui.FamInfo.Text = 'Konten nicht lesbar: ' + $_.Exception.Message } })
+    $ui.BtnW10Upd.Add_Click({ Start-Process 'ms-settings:windowsupdate' })
+    $ui.BtnW10Esu.Add_Click({ Start-Process 'https://www.microsoft.com/de-de/windows/extended-security-updates' })
+    $ui.BtnW10Check.Add_Click({ try { $ui.W10Check.Text = Get-Win11Readiness } catch { $ui.W10Check.Text = 'Prüfung nicht möglich: ' + $_.Exception.Message } })
+    $ui.BtnW10Media.Add_Click({ try { $ui.Tabs.SelectedItem = $ui.TabMedia } catch { } })
+    $ui.BtnSdioWeb.Add_Click({ Start-Process 'https://www.glenn.delahoy.com/snappy-driver-installer-origin/' })
+    $ui.BtnSdio.Add_Click({
+        if (-not (Confirm-Ui "Snappy Driver Installer Origin installieren (über winget) und öffnen?`n`nPC-Tools legt vorher einen Wiederherstellungspunkt an. In SDIO selbst wird nichts automatisch installiert - du wählst dort die Treiber aus.")) { return }
+        $ui.BtnSdio.IsEnabled = $false; $ui.SdioInfo.Text = 'Wiederherstellungspunkt und Installation laufen ...'
+        Invoke-Bg -Script { Install-SdioTool } -Functions @('Install-SdioTool', 'Get-WingetPath') -Done {
+            param($r, $err)
+            $ui.BtnSdio.IsEnabled = $true
+            if ($err) { $ui.SdioInfo.Text = 'SDIO: ' + $err.Message; return }
+            $x = @($r | Where-Object { $_ -and $_.Exe })[-1]
+            if (-not $x) { $ui.SdioInfo.Text = 'SDIO nicht gefunden.'; return }
+            $ui.SdioInfo.Text = $x.Text + ' - wird geöffnet. Tipp: in SDIO oben "Nur fehlende Treiber" bzw. "Not installed" wählen.'
+            try { Start-Process -FilePath $x.Exe -WorkingDirectory (Split-Path $x.Exe) } catch { $ui.SdioInfo.Text = 'Start nicht möglich: ' + $_.Exception.Message }
+        }
+    })
+    $ui.BtnBugReport.Add_Click({ try { Show-BugReport } catch { Show-UiError ('Fehlerbericht: ' + $_.Exception.Message) } })
+    $ui.BtnA11yInfo.Add_Click({ Start-Process 'ms-settings:easeofaccess' })
+} catch { try { Add-Content -LiteralPath $script:GuiErrLog -Value ('{0:yyyy-MM-dd HH:mm:ss}  v{1}  14.8-Knöpfe: {2}' -f (Get-Date), $AppVersion, $_.Exception.ToString()) -Encoding UTF8 } catch { } }
+try { if (Test-Path -LiteralPath $SvcUndoFile) { $ui.BtnSvcUndo.IsEnabled = $true } } catch { }
+try { Update-Win10Card; if ($ui.W10Card.Visibility -eq 'Visible') { $ui.StatusText.Text = 'Hinweis: Windows 10 - Sicherheitsupdates nur noch über ESU. Details auf der Übersicht.' } } catch { }
+try { if (Test-Path -LiteralPath $BenchFile) { Show-BenchHistory } } catch { }
+$window.Add_ContentRendered({ try { $null = Set-A11yNames $window; Update-A11yState } catch { } })
+$ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s) { try { $null = Set-A11yNames $s.SelectedItem } catch { } } })
+Add-SearchEntry 'Dienste optimieren' 'Tuning' 'dienste services optimieren telemetrie xbox fax deaktivieren manuell' '&#xE912;' { $ui.Tabs.SelectedItem = $ui.TabTune }
+Add-SearchEntry 'Schnellsten DNS-Server finden' 'Netzwerk' 'dns vergleich benchmark schnell server cloudflare quad9 google' '&#xE774;' { $ui.Tabs.SelectedItem = $ui.TabNet }
+Add-SearchEntry 'WLAN-Kennwörter exportieren' 'Netzwerk' 'wlan wifi kennwort passwort export sichern umzug' '&#xE701;' { $ui.Tabs.SelectedItem = $ui.TabNet }
+Add-SearchEntry 'Leistungstest (Benchmark)' 'Hardware-Test' 'leistung benchmark winsat cpu ram ssd schnell test vergleich' '&#xE9D9;' { $ui.Tabs.SelectedItem = $ui.TabHwTest }
+Add-SearchEntry 'Leere Ordner entfernen' 'Speicherplatz' 'leere ordner aufräumen entfernen' '&#xE8B7;' { $ui.Tabs.SelectedItem = $ui.TabSpace }
+Add-SearchEntry 'Kindersicherung einrichten' 'Sicherheit' 'kinder kindersicherung jugendschutz family bildschirmzeit filter' '&#xE716;' { $ui.Tabs.SelectedItem = $ui.TabSecurity }
+Add-SearchEntry 'Windows 10 Supportende und ESU' 'Übersicht' 'windows 10 esu support ende sicherheitsupdates windows 11 upgrade' '&#xE7BA;' { $ui.Tabs.SelectedItem = $ui.TabOverview }
+Add-SearchEntry 'Treiber offline (Snappy Driver Installer)' 'Treiber' 'sdio snappy treiber offline selbstbau' '&#xE7F8;' { $ui.Tabs.SelectedItem = $ui.TabDrv }
+Add-SearchEntry 'Fehler melden' 'Einstellungen' 'fehler melden bug bericht github problem' '&#xEBE8;' { Show-BugReport }
+
+# ---- 14.8: Oberflächentest für GitHub Actions (nur mit Umgebungsvariable PCTOOLS_UITEST = Ausgabeordner)
+if ($env:PCTOOLS_UITEST) {
+    $script:UiTestDir = $env:PCTOOLS_UITEST
+    try { New-Item $script:UiTestDir -ItemType Directory -Force | Out-Null } catch { }
+    $script:UiTestTabs = @($ui.Tabs.Items | Where-Object { [string]$_.Tag -ne 'H' })
+    $script:UiTestIdx = -1; $script:UiTestRes = [System.Collections.Generic.List[object]]::new(); $script:UiTestT0 = Get-Date
+    $script:UiTestTimer = New-Object Windows.Threading.DispatcherTimer; $script:UiTestTimer.Interval = [TimeSpan]::FromMilliseconds(3000)
+    $script:UiTestTimer.Add_Tick({
+        try {
+            if ($script:UiTestIdx -ge 0) {
+                $tab = $script:UiTestTabs[$script:UiTestIdx]; $nm = [string]$tab.Name; $err = ''
+                $png = Join-Path $script:UiTestDir ('{0:00}-{1}.png' -f $script:UiTestIdx, $nm)
+                try {
+                    $window.UpdateLayout()
+                    $el = $window.Content; $wd = [int][math]::Max(1, $el.ActualWidth); $ht = [int][math]::Max(1, $el.ActualHeight)
+                    $bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap $wd, $ht, 96, 96, ([Windows.Media.PixelFormats]::Pbgra32)
+                    $bmp.Render($el)
+                    $enc = New-Object Windows.Media.Imaging.PngBitmapEncoder; $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bmp))
+                    $fs = [IO.File]::Create($png); try { $enc.Save($fs) } finally { $fs.Close() }
+                } catch { $err = $_.Exception.Message }
+                $script:UiTestRes.Add([pscustomobject]@{ Tab = $nm; Ok = (-not $err); Error = $err })
+            }
+            $script:UiTestIdx++
+            if ($script:UiTestIdx -ge $script:UiTestTabs.Count -or ((Get-Date) - $script:UiTestT0).TotalMinutes -gt 12) {
+                $script:UiTestTimer.Stop()
+                [pscustomobject]@{ Version = $AppVersion; Tabs = $script:UiTestRes.ToArray(); Seconds = [int]((Get-Date) - $script:UiTestT0).TotalSeconds } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $script:UiTestDir 'ergebnis.json') -Encoding UTF8
+                [Environment]::Exit(0)
+            }
+            $ui.Tabs.SelectedItem = $script:UiTestTabs[$script:UiTestIdx]
+        } catch { try { Add-Content -LiteralPath (Join-Path $script:UiTestDir 'test-fehler.txt') -Value $_.Exception.ToString() } catch { } }
+    })
+    $window.Add_ContentRendered({ $script:UiTestTimer.Start() })
+}
 $timer.Start(); $bgTimer.Start(); $dkTimer.Start(); $liveTimer.Start()
 Set-SplashStatus 'Fast fertig ...'
 [void]$window.ShowDialog()
