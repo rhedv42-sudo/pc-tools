@@ -46,6 +46,7 @@ scoop = {
 }
 os.makedirs(os.path.join(root, 'bucket'), exist_ok=True)
 open(os.path.join(root, 'bucket', 'pc-tools.json'), 'w', encoding='utf-8', newline='\n').write(json.dumps(scoop, ensure_ascii=False, indent=4) + '\n')
+os.makedirs(os.path.join(root, 'packaging', 'scoop'), exist_ok=True)
 shutil.copy(os.path.join(root, 'bucket', 'pc-tools.json'), os.path.join(root, 'packaging', 'scoop', 'pc-tools.json'))
 
 # ---- Chocolatey (Hochladen macht der Paket-Betreuer mit seinem eigenen API-Schlüssel)
