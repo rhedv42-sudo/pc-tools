@@ -1,0 +1,43 @@
+﻿{
+    "Version":  "14.8.0",
+    "Zeit":  "2026-12-05T13:01:53",
+    "GesamtMs":  24666,
+    "Schritte":  [
+                     {
+                         "Schritt":  "Skript eingelesen (PowerShell gestartet und Programmdatei übersetzt)",
+                         "Ms":  2284
+                     },
+                     {
+                         "Schritt":  "Vorbereitung (Rechte, Einstellungen)",
+                         "Ms":  3812
+                     },
+                     {
+                         "Schritt":  "Startbild angezeigt",
+                         "Ms":  3955
+                     },
+                     {
+                         "Schritt":  "Grundlagen geladen",
+                         "Ms":  4247
+                     },
+                     {
+                         "Schritt":  "Seiten zusammengesetzt",
+                         "Ms":  5555
+                     },
+                     {
+                         "Schritt":  "Sprache geladen",
+                         "Ms":  5589
+                     },
+                     {
+                         "Schritt":  "Oberfläche erzeugt (XAML)",
+                         "Ms":  7669
+                     },
+                     {
+                         "Schritt":  "Knöpfe verbunden und Daten geladen",
+                         "Ms":  21291
+                     },
+                     {
+                         "Schritt":  "Fenster sichtbar",
+                         "Ms":  24666
+                     }
+                 ]
+}
