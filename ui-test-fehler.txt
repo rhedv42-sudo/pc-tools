@@ -1,0 +1,8 @@
+System.Management.Automation.SetValueInvocationException: Exception setting "TextDecorations": "Cannot convert the "System.Windows.TextDecoration" value of type "System.Windows.TextDecoration" to type "System.Windows.TextDecorationCollection"." ---> System.Management.Automation.PSInvalidCastException: Cannot convert the "System.Windows.TextDecoration" value of type "System.Windows.TextDecoration" to type "System.Windows.TextDecorationCollection".
+   at System.Management.Automation.LanguagePrimitives.ConvertCheckingForCustomConverter.Convert(Object valueToConvert, Type resultType, Boolean recursion, PSObject originalValueToConvert, IFormatProvider formatProvider, TypeTable backupTable)
+   at CallSite.Target(Closure , CallSite , Object , Object )
+   --- End of inner exception stack trace ---
+   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)
+   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)
+   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)
+   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)
