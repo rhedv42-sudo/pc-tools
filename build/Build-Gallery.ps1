@@ -1,6 +1,6 @@
 ﻿# Baut die Seite docs/bildschirmfotos.html aus echten Bildschirmfotos des Oberflächentests (PC-Tools und PC-Tools Classic)
-# Aufruf (GitHub Actions): Build-Gallery.ps1 -UiDir <Ordner mit NN-TabX.png> -ClassicDir <Ordner mit NN-Name.png> [-UiVideo x.mp4] [-ClassicVideo y.mp4]
-param([string]$UiDir, [string]$ClassicDir, [string]$UiVideo = '', [string]$ClassicVideo = '', [string]$Ffmpeg = 'ffmpeg')
+# Aufruf (GitHub Actions): Build-Gallery.ps1 -UiDir <Ordner mit NN-TabX.png> -ClassicDir <Ordner mit NN-Name.png> - die Rundgang-Videos entstehen aus den Bildern
+param([string]$UiDir, [string]$ClassicDir, [string]$Ffmpeg = 'ffmpeg')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $out = Join-Path (Join-Path $root 'docs') 'screens'
@@ -33,32 +33,35 @@ function Convert-Webp([string]$png, [string]$name) {
     & $Ffmpeg -hide_banner -loglevel error -y -i $png -c:v libwebp -quality 82 $full
     & $Ffmpeg -hide_banner -loglevel error -y -i $png -vf 'scale=640:-2' -c:v libwebp -quality 78 $small
 }
-function Convert-Video([string]$in, [string]$name) {
-    if (-not $in -or -not (Test-Path $in)) { return $false }
+function New-Slideshow([string[]]$Pngs, [string]$name, [double]$Sec = 3) {
+    # Rundgang-Video aus den Bildschirmfotos: jede Seite $Sec Sekunden, einheitlich 1280x800
+    $Pngs = @($Pngs | Where-Object { $_ -and (Test-Path $_) }); if (-not $Pngs.Count) { return $false }
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ('pct-show-' + $name); New-Item $tmp -ItemType Directory -Force | Out-Null
+    Get-ChildItem $tmp -Filter '*.png' -ErrorAction SilentlyContinue | Remove-Item -Force
+    for ($i = 0; $i -lt $Pngs.Count; $i++) { Copy-Item $Pngs[$i] (Join-Path $tmp ('{0:000}.png' -f $i)) }
     $mp4 = Join-Path $out ($name + '.mp4')
-    # doppelte Geschwindigkeit, 1280 breit, ohne Ton, für Webseiten optimiert
-    & $Ffmpeg -hide_banner -loglevel error -y -i $in -an -vf "setpts=0.5*PTS,scale=min(1280\,iw):-2,fps=15" -c:v libx264 -preset slow -crf 30 -pix_fmt yuv420p -movflags +faststart $mp4
-    & $Ffmpeg -hide_banner -loglevel error -y -ss 5 -i $mp4 -frames:v 1 -c:v libwebp -quality 80 (Join-Path $out ($name + '-vorschau.webp'))
+    & $Ffmpeg -hide_banner -loglevel error -y -framerate (1 / $Sec).ToString([Globalization.CultureInfo]::InvariantCulture) -i (Join-Path $tmp '%03d.png') -vf 'scale=1280:800:force_original_aspect_ratio=decrease,pad=1280:800:(ow-iw)/2:(oh-ih)/2:color=0x12151C,fps=10,format=yuv420p' -an -c:v libx264 -preset slow -crf 28 -movflags +faststart $mp4
+    & $Ffmpeg -hide_banner -loglevel error -y -i $Pngs[0] -vf 'scale=1280:800:force_original_aspect_ratio=decrease,pad=1280:800:(ow-iw)/2:(oh-ih)/2:color=0x12151C' -c:v libwebp -quality 80 (Join-Path $out ($name + '-vorschau.webp'))
     return (Test-Path $mp4)
 }
 function ConvertTo-Html5([string]$t) { [Net.WebUtility]::HtmlEncode($t) }
 
-$ui = @(); $cl = @()
+$ui = @(); $cl = @(); $uiPng = @(); $clPng = @()
 foreach ($f in @(Get-ChildItem $UiDir -Filter '*.png' -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^\d+-(Tab\w+)\.png$' } | Sort-Object Name)) {
     $tab = ([regex]::Match($f.Name, '^\d+-(Tab\w+)\.png$')).Groups[1].Value
     $t = $(if ($info.ContainsKey($tab)) { $info[$tab] } else { @(($tab -replace '^Tab', ''), '') })
-    Convert-Webp $f.FullName $tab
+    Convert-Webp $f.FullName $tab; $uiPng += $f.FullName
     $ui += New-Object PSObject -Property @{ Name = $tab; Title = $t[0]; Desc = $t[1]; Items = @($details[$tab]) }
 }
 foreach ($f in @(Get-ChildItem $ClassicDir -Filter '*.png' -ErrorAction SilentlyContinue | Sort-Object Name)) {
     $key = ([regex]::Match($f.Name, '^\d+-(.+)\.png$')).Groups[1].Value; if (-not $key) { continue }
     $t = $(if ($classicInfo.Contains($key)) { $classicInfo[$key] } else { @($key, '') })
     $n = 'classic-' + ($t[0].ToLower().Replace([string][char]0xFC, 'ue').Replace([string][char]0xE4, 'ae').Replace([string][char]0xF6, 'oe') -replace '[^a-z]', '')
-    Convert-Webp $f.FullName $n
+    Convert-Webp $f.FullName $n; $clPng += $f.FullName
     $cl += New-Object PSObject -Property @{ Name = $n; Title = $t[0]; Desc = $t[1]; Items = @() }
 }
-$uv = Convert-Video $UiVideo 'rundgang-pctools'
-$cv = Convert-Video $ClassicVideo 'rundgang-classic'
+$uv = New-Slideshow $uiPng 'rundgang-pctools' 3
+$cv = New-Slideshow $clPng 'rundgang-classic' 4
 
 function Get-Cards($items) {
     ($items | ForEach-Object {
@@ -99,7 +102,7 @@ footer{margin:40px 0 30px;color:var(--mute);font-size:13px}
 <main class="wrap">
 <section id="pctools"><h2>PC-Tools $ver – Windows 10 und 11</h2>
 <p class="lead">Der komplette Werkzeugkasten: Pflege, Updates, Treiber, Sicherheit, BitLocker, Sicherung, Netzwerk, Hardware-Tests und Fernhilfe – mit Ein-Klick-Optimierung und Ampel.</p>
-$(if ($uv) { '<video controls preload="none" poster="screens/rundgang-pctools-vorschau.webp" src="screens/rundgang-pctools.mp4"></video><p class="note">Rundgang durch alle Seiten (doppelte Geschwindigkeit, ohne Ton).</p>' })
+$(if ($uv) { '<video controls preload="none" poster="screens/rundgang-pctools-vorschau.webp" src="screens/rundgang-pctools.mp4"></video><p class="note">Rundgang durch alle Seiten – jede Seite drei Sekunden, ohne Ton.</p>' })
 <div class="grid">
 $(Get-Cards $ui)
 </div>
@@ -107,7 +110,7 @@ $(Get-Cards $ui)
 </section>
 <section id="classic"><h2>PC-Tools Classic $cver – Windows 7, 8 und 8.1</h2>
 <p class="lead">Die schlanke Version für ältere PCs. Sie startet automatisch, wenn PC-Tools ein Windows älter als 10 erkennt – ohne Zusatzinstallation, mit dem PowerShell 2.0 aus Windows 7. Schwerpunkt: aufräumen, aktualisieren, sichern und sicher umsteigen.</p>
-$(if ($cv) { '<video controls preload="none" poster="screens/rundgang-classic-vorschau.webp" src="screens/rundgang-classic.mp4"></video><p class="note">Rundgang durch PC-Tools Classic.</p>' })
+$(if ($cv) { '<video controls preload="none" poster="screens/rundgang-classic-vorschau.webp" src="screens/rundgang-classic.mp4"></video><p class="note">Rundgang durch alle Seiten von PC-Tools Classic, ohne Ton.</p>' })
 <div class="grid">
 $(Get-Cards $cl)
 </div>

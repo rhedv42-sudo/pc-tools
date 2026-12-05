@@ -1,7 +1,7 @@
 name: Bildschirmfotos und Videos (Homepage)
 
 # Erstellt echte Bildschirmfotos aller Seiten von PC-Tools und PC-Tools Classic,
-# nimmt dabei je ein kurzes Rundgang-Video auf und baut daraus docs/bildschirmfotos.html.
+# macht daraus je ein kurzes Rundgang-Video und baut docs/bildschirmfotos.html.
 # Bringt außerdem die Neuigkeiten auf der Startseite auf den Stand von $ManualNews.
 # Läuft nach jeder Veröffentlichung (release.yml) und auf Knopfdruck.
 on:
@@ -43,12 +43,6 @@ jobs:
         shell: powershell
         run: |
           $ff = $env:FFMPEG; $tmp = $env:RUNNER_TEMP
-          function Start-Rec([string]$file) {
-            $psi = New-Object Diagnostics.ProcessStartInfo $ff, ('-hide_banner -loglevel error -y -f gdigrab -framerate 8 -i desktop -c:v libx264 -preset ultrafast -crf 23 -pix_fmt yuv420p "{0}"' -f $file)
-            $psi.UseShellExecute = $false; $psi.RedirectStandardInput = $true; $psi.CreateNoWindow = $true
-            [Diagnostics.Process]::Start($psi)
-          }
-          function Stop-Rec($r) { try { $r.StandardInput.Write('q'); $r.StandardInput.Flush() } catch { }; if (-not $r.WaitForExit(30000)) { try { $r.Kill() } catch { } } }
 
           # PC-Tools (Windows 10/11)
           $data = Join-Path $tmp 'pctools-daten'; $ui = Join-Path $tmp 'ui'
@@ -57,23 +51,19 @@ jobs:
           Set-Content (Join-Path $data 'edition.txt') 'Voll' -Encoding ASCII
           @{ Version = $ver; Seen = (Get-Date).ToString('s') } | ConvertTo-Json | Set-Content (Join-Path $data 'gesehen.json') -Encoding UTF8
           $env:PCPFLEGE_DATA = $data; $env:PCTOOLS_UITEST = $ui
-          $rec = Start-Rec (Join-Path $tmp 'rundgang-pctools.mp4')
           $p = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', (Join-Path $PWD 'PCPflege.ps1')) -PassThru
           if (-not $p.WaitForExit(18 * 60 * 1000)) { try { $p.Kill() } catch { }; Write-Host '::warning::PC-Tools hat sich nicht beendet' }
-          Stop-Rec $rec
           Remove-Item Env:PCTOOLS_UITEST
           Write-Host ("PC-Tools: {0} Bildschirmfotos" -f @(Get-ChildItem $ui -Filter '*-Tab*.png').Count)
 
           # PC-Tools Classic (Windows 7/8/8.1)
           $cl = Join-Path $tmp 'classic'; New-Item $cl -ItemType Directory -Force | Out-Null
           $env:PCTOOLS_CLASSIC_UITEST = $cl
-          $rec = Start-Rec (Join-Path $tmp 'rundgang-classic.mp4')
           $p = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', (Join-Path $PWD 'PCToolsClassic.ps1')) -PassThru
           if (-not $p.WaitForExit(240000)) { try { $p.Kill() } catch { } }
-          Stop-Rec $rec
           Write-Host ("Classic: {0} Bildschirmfotos" -f @(Get-ChildItem $cl -Filter '*.png').Count)
 
-          & (Join-Path $PWD 'build\Build-Gallery.ps1') -UiDir $ui -ClassicDir $cl -UiVideo (Join-Path $tmp 'rundgang-pctools.mp4') -ClassicVideo (Join-Path $tmp 'rundgang-classic.mp4') -Ffmpeg $ff
+          & (Join-Path $PWD 'build\Build-Gallery.ps1') -UiDir $ui -ClassicDir $cl -Ffmpeg $ff
           Get-ChildItem docs\screens | Measure-Object Length -Sum | ForEach-Object { Write-Host ("::notice::{0} Dateien, {1:N1} MB" -f $_.Count, ($_.Sum / 1MB)) }
       - name: Rohaufnahmen aufheben
         if: always()
