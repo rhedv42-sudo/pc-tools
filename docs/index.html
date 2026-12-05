@@ -160,12 +160,16 @@ dialog.lb .x{position:fixed;top:14px;right:18px;background:#fff;color:#111;borde
   <div class="card"><div class="ico">⟳</div><h3>Updates &amp; Treiber</h3><p>Windows-, Programm- und Treiber-Updates (winget, Windows Update, Hersteller-Pakete von Lenovo, HP und Dell) inklusive BIOS-Prüfung.</p></div>
   <div class="card"><div class="ico">🧹</div><h3>Aufräumen &amp; Tempo</h3><p>Temporäre Dateien, Update-Reste und Autostart-Bremsen – mit Startzeit-Analyse, die zeigt, was den Start wirklich verlangsamt.</p></div>
   <div class="card"><div class="ico">🛡️</div><h3>Sicherheit</h3><p>Virenschutz, Firewall, Secure Boot und TPM prüfen, Passwort-Check gegen Datenlecks (das Passwort verlässt den PC nie), Netzwerk-Scan nur im eigenen Netz.</p></div>
-  <div class="card"><div class="ico">🔐</div><h3>BitLocker-Assistent</h3><p>Prüft, verschlüsselt und sichert den Wiederherstellungsschlüssel an mehreren Orten – auch als ausführliche PDF für USB-Stick, Cloud oder Ausdruck.</p></div>
+  <div class="card"><div class="ico">🔐</div><h3>BitLocker-Assistent</h3><p>Neu: „BitLocker komplett reparieren“ – ein Klick behebt die Schlüssel-Abfrage bei jedem Start (Startkette, Wiederherstellungsumgebung, TPM-Schutz). Prüft, verschlüsselt und sichert den Wiederherstellungsschlüssel an mehreren Orten – auch als ausführliche PDF für USB-Stick, Cloud oder Ausdruck.</p></div>
   <div class="card"><div class="ico">💾</div><h3>Datensicherung</h3><p>Dateien und komplette Systemabbilder auf USB-Platte oder NAS, mit Zeitplan und Kontrolle, ob die Sicherung wirklich aktuell ist.</p></div>
   <div class="card"><div class="ico">🆘</div><h3>Hilfe holen</h3><p>Ein Klick schickt dem Helfer einen Bericht mit Zustand, Problemen und Protokoll – über „Meine PCs“, Handy-Nachricht, Home Assistant oder E-Mail.</p></div>
   <div class="card"><div class="ico">👵</div><h3>Einfach-Modus</h3><p>Nur eine große Ampel und zwei Knöpfe: „Alles reparieren“ und „Hilfe holen“. Ideal für Einsteiger.</p></div>
   <div class="card"><div class="ico">🤖</div><h3>KI-Assistent (optional)</h3><p>Erklärt Fehlermeldungen, Bluescreens und Ereignisse in einfachen Worten – kostenlos lokal mit Ollama oder mit einem KI-Anbieter deiner Wahl.</p></div>
+  <div class="card"><div class="ico">⚡</div><h3>Ein Klick zur „Arbeitsmaschine“</h3><p>Die Ein-Klick-Optimierung pflegt alles und stellt auf Wunsch auf maximale Leistung – auch im Akkubetrieb: kein Stromsparen bei CPU, SSD/NVMe, USB und WLAN. Danach springt die Ampel auf Grün. Alles mit Rückgängig.</p></div>
+  <div class="card"><div class="ico">🚀</div><h3>Systemstart beschleunigen</h3><p>Misst den Start, verzögert unnötige Dienste, nutzt Schnellstart und auf Wunsch Windows Hello Gesichtserkennung. Am ThinkPad T490 ging der Start so von 91 auf 58 Sekunden.</p></div>
+  <div class="card"><div class="ico">🖥️</div><h3>Auch für Windows 7, 8 und 8.1</h3><p>Auf älteren PCs startet automatisch PC-Tools Classic: aufräumen, Windows- und Programm-Updates (auch NinitePro), Treiber, Sicherung und Umstiegs-Check.</p></div>
  </div>
+ <p><a href="bildschirmfotos.html">➜ Alle Seiten als Bildschirmfoto mit Beschreibung</a></p>
 </div></section>
 
 <section id="vergleich" style="padding-top:0"><div class="wrap">
@@ -181,6 +185,7 @@ dialog.lb .x{position:fixed;top:14px;right:18px;background:#fff;color:#111;borde
    <tr><td>Datensicherung und Systemabbild</td><td class="y">ja</td><td class="n">nein</td><td class="n">nein</td><td class="n">nein</td></tr>
    <tr><td>Fernhilfe und „Meine PCs“ für Familien-Helfer</td><td class="y">ja (auch Android-App)</td><td class="n">nein</td><td class="n">nein</td><td class="n">nein</td></tr>
    <tr><td>Einfach-Modus für Einsteiger</td><td class="y">ja (Ampel + 2 Knöpfe)</td><td>–</td><td>schlicht aufgebaut</td><td class="n">nein</td></tr>
+   <tr><td>Windows 7, 8 und 8.1</td><td class="y">ja (PC-Tools Classic)</td><td class="n">nein</td><td class="n">nein</td><td class="n">nein</td></tr>
    <tr><td>Linux-Version</td><td class="y">ja</td><td class="n">nein</td><td class="n">nein</td><td class="n">nein</td></tr>
    <tr><td>Digital signiert</td><td class="n">noch nicht (SmartScreen-Hinweis)</td><td class="y">ja</td><td class="y">ja</td><td>–</td></tr>
    <tr><td>Stärke der anderen</td><td>jung, aktiv entwickelt</td><td>sehr verbreitet, lange erprobt</td><td>von Microsoft, schlank</td><td>riesige Community, viele Profi-Tweaks</td></tr>
@@ -220,7 +225,7 @@ dialog.lb .x{position:fixed;top:14px;right:18px;background:#fff;color:#111;borde
  <details><summary><b>Was kostet PC-Tools?</b></summary><p>Nichts. Es ist kostenlos und quelloffen – privat und in Firmen, ohne Abo und ohne Werbung.</p></details>
  <details><summary><b>Sendet PC-Tools Daten an den Entwickler?</b></summary><p>Nein. Es gibt keine Telemetrie. Verbindungen ins Internet gibt es nur für Funktionen, die du selbst nutzt (z.B. Updates) – alles aufgelistet in der <a href="https://github.com/rhedv42-sudo/pc-tools/blob/main/DATENSCHUTZ.md">Datenschutz-Erklärung</a>.</p></details>
  <details><summary><b>Brauche ich Technik-Kenntnisse?</b></summary><p>Nein. Der Knopf „Alles automatisch“ bzw. der Einfach-Modus genügt. Wer mehr will, findet in der Vollversion über 40 Seiten mit Werkzeugen.</p></details>
- <details><summary><b>Läuft es auch auf Windows 10 und auf Linux?</b></summary><p>Ja. Windows 10 und 11 (64 Bit) werden voll unterstützt, für Linux gibt es eigene Pakete (.deb / .tar.gz).</p></details>
+ <details><summary><b>Läuft es auch auf Windows 10, Windows 7/8 und auf Linux?</b></summary><p>Ja. Windows 10 und 11 (64 Bit) werden voll unterstützt. Auf Windows 7, 8 und 8.1 startet automatisch die schlanke Version PC-Tools Classic (diese Windows-Versionen bekommen aber keine Sicherheitsupdates mehr). Für Linux gibt es eigene Pakete (.deb / .tar.gz).</p></details>
  <details><summary><b>Wie melde ich einen Fehler oder wünsche mir etwas?</b></summary><p>Über die <a href="https://github.com/rhedv42-sudo/pc-tools/issues">Issues</a> oder die <a href="https://github.com/rhedv42-sudo/pc-tools/discussions">Diskussionen</a> auf GitHub – Übersetzungsfehler direkt aus PC-Tools heraus.</p></details>
 </div></section>
 
