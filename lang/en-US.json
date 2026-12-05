@@ -3,7 +3,7 @@
 "language": "English",
 "code": "en-US",
 "status": "machine",
-"app": "14.6.2",
+"app": "14.7.0",
 "source": "de-DE",
 "note": "Maschinell übersetzt (KI) - Fehler bitte über \"Übersetzungsfehler melden\" in PC-Tools oder als GitHub-Issue melden."
 },
@@ -14047,6 +14047,19 @@
 "Oder erzähl einfach jemandem davon, dem es auch helfen könnte.": "Or simply tell someone it could help too.",
 "★ Stern auf GitHub geben": "★ Star on GitHub",
 "Idee oder Fehler melden": "Suggest an idea or report a bug",
-"Nicht mehr fragen": "Don't ask again"
+"Nicht mehr fragen": "Don't ask again",
+"Treiber-Optimierung mit einem Klick": "One-click driver optimization",
+"Alle Treiber reparieren": "Repair all drivers",
+"Treiberquellen für diesen PC": "Driver sources for this PC",
+"Wird ermittelt ...": "Determining ...",
+"Taskleiste aufräumen": "Clean up taskbar",
+"Windows-Einstellungen Taskleiste": "Windows taskbar settings",
+"KI-Assistent einschalten (Seite, Knopf und automatische Auswertungen)": "Turn on AI assistant (page, button and automatic analyses)",
+"KI-Assistent eingeschaltet.": "AI assistant turned on.",
+"KI-Assistent ausgeschaltet.": "AI assistant turned off.",
+"Taskleiste aufgeräumt.": "Taskbar cleaned up.",
+"Taskleiste wiederhergestellt.": "Taskbar restored.",
+"Die Taskleiste ist schon aufgeräumt - nichts zu tun.": "The taskbar is already clean - nothing to do.",
+"KI-Assistent ein- oder ausschalten": "Turn AI assistant on or off"
 }
 }

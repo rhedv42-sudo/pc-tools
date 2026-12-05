@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '14.6.2'
+$AppVersion = '14.7.0'
 $DefaultUpdateSource = 'github:rhedv42-sudo/pc-tools@stable'
 # Portabel (USB-Stick): Datei portable.txt neben dem Skript -> Einstellungen/Protokolle im Ordner Daten auf dem Stick
 $Script:IsPortable = [bool]($PSScriptRoot -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'portable.txt')))
@@ -343,7 +343,14 @@ function Remove-OldDriverPackages {
 }
 
 # ------------------------------------------------------------------ OPTIMIEREN
-function New-PflegeRestorePoint {
+function New-PflegeRestorePoint([switch]$EnableProtection) {
+    if ($EnableProtection) {
+        # 14.7: Computerschutz für das Systemlaufwerk einschalten, falls aus (sonst gibt es keinen Wiederherstellungspunkt)
+        try {
+            $rp = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue)
+            if (-not $rp.Count) { Enable-ComputerRestore -Drive ($env:SystemDrive + '\') -ErrorAction Stop; Write-PLog ('Computerschutz für {0} sichergestellt (für Wiederherstellungspunkte)' -f $env:SystemDrive) 'OK' }
+        } catch { }
+    }
     try {
         New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore' -Name 'SystemRestorePointCreationFrequency' -Value 0 -PropertyType DWord -Force | Out-Null
         Checkpoint-Computer -Description ('PC-Tools {0:dd.MM.yyyy HH:mm}' -f (Get-Date)) -RestorePointType MODIFY_SETTINGS -ErrorAction Stop
@@ -1156,6 +1163,12 @@ function Get-OemInfo {
         $info.Exe = Join-Path $pf86 'Lenovo\ThinInstaller\ThinInstaller.exe'
         $info.Candidates = @((Join-Path $pf 'Lenovo\ThinInstaller\ThinInstaller.exe'))
     }
+    elseif ($man -match 'Fujitsu') {
+        # 14.7: Fujitsu DeskUpdate (Kommandozeile DUCMD) - nicht über winget erhältlich
+        $info.Vendor = 'Fujitsu'; $info.Tool = 'Fujitsu DeskUpdate'
+        $info.Exe = Join-Path $pf86 'Fujitsu\DeskUpdate\DUCMD.exe'
+        $info.Candidates = @((Join-Path $pf 'Fujitsu\DeskUpdate\DUCMD.exe'), 'C:\Drivers\DeskUpdate\DUCMD.exe')
+    }
     if ($custom -and (Test-Path -LiteralPath $custom)) { $info.Exe = $custom }
     elseif ($info.Exe -and -not (Test-Path -LiteralPath $info.Exe)) {
         $alt = Find-Tool $info.Candidates
@@ -1170,7 +1183,11 @@ function Install-OemTool($Info) {
     if ($Info.Exe -and (Test-Path -LiteralPath $Info.Exe)) {
         try { $vi = (Get-Item -LiteralPath $Info.Exe).VersionInfo; $have = ConvertTo-ShortVersion $(if ($vi.ProductVersion) { $vi.ProductVersion } else { $vi.FileVersion }) } catch { }
     }
-    if (-not $Script:Cfg.Update.OEMAutoInstall) {
+    if (-not $Info.WingetId) {
+        if (-not $have) { Write-PLog ('{0} ist nicht installiert - bitte einmal von der Herstellerseite installieren, danach nutzt PC-Tools es automatisch.' -f $Info.Tool) 'WARN' }
+        return
+    }
+    if (-not $Script:Cfg.Update.OEMAutoInstall -and -not $Script:ForceOemTool) {
         if (-not $have) { Write-PLog ('{0} ist nicht installiert (automatische Installation ist ausgeschaltet)' -f $Info.Tool) 'WARN' }
         return
     }
@@ -1215,6 +1232,14 @@ function Invoke-OemUpdates {
     New-Item $rep -ItemType Directory -Force | Out-Null
 
     switch ($info.Vendor) {
+        'Fujitsu' {
+            if ($Script:CheckOnly) { Write-PLog 'Fujitsu DeskUpdate kann nur installieren, nicht nur prüfen - übersprungen.'; break }
+            $Script:Detail = 'Fujitsu DeskUpdate lädt und installiert Fujitsu-Treiber'
+            Set-PStatus 'Fujitsu DeskUpdate arbeitet'
+            $code = Invoke-Tool $exe @('/WEB', '/Q', '/DRV') -TimeoutMin ([math]::Max(30, [int]$Script:Cfg.Settings.OemTimeout)) -Quiet
+            if ($code -eq 3010) { $Script:RebootNeeded = $true }
+            if ($code -in 0, 3010) { Write-PLog 'Fujitsu: erfolgreich' 'OK' } else { Write-PLog ('Fujitsu DeskUpdate: Code {0}' -f $code) 'WARN' }
+        }
         'Dell' {
             $types = 'driver,application'; if ($fw) { $types += ',bios,firmware' }
             if ($Script:CheckOnly) { $a = @('/scan', '-silent', ('-updateType={0}' -f $types)) }
@@ -1358,6 +1383,8 @@ function Invoke-PflegeRun {
         $doCcRun = ($Parts -contains 'CleanerRun') -and $exec
         $doCcWip = ($Parts -contains 'CleanerWipe') -and $exec
         $doPdrv  = ($Parts -contains 'ProblemDrivers') -and -not $Analyze
+        $doDrvOpt = ($Parts -contains 'DriverOptimize') -and -not $Analyze
+        $doDrvRep = ($Parts -contains 'DriverRepair') -and -not $Analyze
         $mode    = if ($Analyze) { 'Analyse (Probelauf, nichts wird gelöscht)' } elseif ($CheckOnly) { 'Update-Prüfung' } else { 'Ausführung' }
         Write-PLog ('===== PC-Tools {0} | {1} | {2} =====' -f $env:COMPUTERNAME, $mode, ($Parts -join ', '))
         Write-PLog ('Konto: {0}' -f [Security.Principal.WindowsIdentity]::GetCurrent().Name)
@@ -1365,8 +1392,8 @@ function Invoke-PflegeRun {
         $steps = [System.Collections.Generic.List[object]]::new()
         $add = { param($n, $a, $cl) $steps.Add([pscustomobject]@{ Name = $n; Action = $a; Clean = [bool]$cl }) }
 
-        if ($exec -and ($doUpd -or $doOpt -or $doInst -or $doWgIn -or $doChIn -or $doDirIn -or $doDrv -or $doWuDrv -or $doOemD -or $doGpu -or $doOff -or $doMigI -or $doIntel -or $doIntW -or $doBloat -or $doWinF -or $doWizB -or $doWizC -or $doOemP -or $doWinS -or $doWuSel) -and $C.Optimize.RestorePoint) { & $add 'Wiederherstellungspunkt' { New-PflegeRestorePoint } $false }
-        if ($exec -and ($doUpd -or $doDrv -or $doWuDrv -or $doOemD -or $doGpu -or $doInst -or $doWgIn -or $doChIn -or $doDirIn -or $doIntel -or $doIntW -or $doOemP)) { & $add 'Stand vorher festhalten' { Save-SystemSnapshot ('Vor: ' + ($Parts -join ', ')) } $false }
+        if ($exec -and ($doUpd -or $doOpt -or $doInst -or $doWgIn -or $doChIn -or $doDirIn -or $doDrv -or $doWuDrv -or $doOemD -or $doGpu -or $doOff -or $doMigI -or $doIntel -or $doIntW -or $doBloat -or $doWinF -or $doWizB -or $doWizC -or $doOemP -or $doWinS -or $doWuSel -or $doDrvOpt -or $doDrvRep) -and ($C.Optimize.RestorePoint -or $doDrvOpt -or $doDrvRep)) { & $add 'Wiederherstellungspunkt' { New-PflegeRestorePoint -EnableProtection:($doDrvOpt -or $doDrvRep) } $false }
+        if ($exec -and ($doUpd -or $doDrv -or $doWuDrv -or $doOemD -or $doGpu -or $doInst -or $doWgIn -or $doChIn -or $doDirIn -or $doIntel -or $doIntW -or $doOemP -or $doDrvOpt -or $doDrvRep)) { & $add 'Stand vorher festhalten' { Save-SystemSnapshot ('Vor: ' + ($Parts -join ', ')) } $false }
         if ($doWizB)  { & $add 'Grundeinstellungen (Assistent)' { Invoke-WizardBase } $false }
         if ($doWizC)  { & $add 'Unternehmens-Einstellungen' { Invoke-WizardCompany } $false }
         if ($doDrvBk) { & $add 'Treiber sichern' { Invoke-DriverBackup } $false }
@@ -1399,6 +1426,8 @@ function Invoke-PflegeRun {
         if ($doBloat) { & $add 'Apps entfernen' { Invoke-Debloat } $false }
         if ($doWinF)  { & $add 'Windows-Funktionen installieren' { Invoke-WinFeatures } $false }
         if ($doPdrv)  { & $add 'Treiber für Geräte mit Problem' { Invoke-ProblemDriversStep $true } $false }
+        if ($doDrvRep) { & $add 'Alle Treiber reparieren' { Invoke-DriverRepairJob } $false }
+        if ($doDrvOpt) { & $add 'Treiber-Optimierung (ein Klick)' { Invoke-DriverOptimizeJob } $false }
         if ($doWuDrv) { & $add 'Treiber aus Windows Update' { Invoke-WUDrivers -Ids @($Script:JobOpts.DriverIds) } $false }
         if ($doOemD)  { & $add 'Hersteller-Treiber und BIOS' { Invoke-OemUpdates } $false }
         if ($doGpu)   { & $add 'Grafiktreiber' { Invoke-GpuDriverUpdate } $false }
@@ -1572,7 +1601,7 @@ function Get-DefaultConfig {
         DriverSafety = [ordered]@{ Enabled = $true; Keep = 5 }
         AutoFix = [ordered]@{ Enabled = $true; Below = 85 }
         Help = [ordered]@{ Mail = '' }
-        Assistant = [ordered]@{ Provider = ''; Model = ''; CustomUrl = ''; AutoDiag = $true; AutoCloud = $false; Weekly = $true; Speak = $false; SaveChat = $true; Memory = $true; KeyScope = 'Nur mein Windows-Konto'; MonthlyLimit = 0; MaxTokens = 1024; CtxPage = $true; CtxSystem = $false; CtxHealth = $false; CtxLog = $false; CtxSelection = $true; ErrorButton = $true }
+        Assistant = [ordered]@{ Enabled = $false; Provider = ''; Model = ''; CustomUrl = ''; AutoDiag = $true; AutoCloud = $false; Weekly = $true; Speak = $false; SaveChat = $true; Memory = $true; KeyScope = 'Nur mein Windows-Konto'; MonthlyLimit = 0; MaxTokens = 1024; CtxPage = $true; CtxSystem = $false; CtxHealth = $false; CtxLog = $false; CtxSelection = $true; ErrorButton = $true }
         Integrate = [ordered]@{ MqttEnabled = $false; MqttHost = ''; MqttPort = 1883; MqttUser = ''; MqttTopic = 'pcpflege'; HaEnabled = $false; HaUrl = ''; HaJobs = $false; RmmEnabled = $false; RmmUrl = '' }
         Notify = [ordered]@{ Enabled = $false; Ntfy = ''; HaWebhook = ''; ChatWebhook = ''; OnRed = $true; OnWarn = $true; OnBackup = $true; OnBluescreen = $true; OnRecover = $true }
         Schedule = [ordered]@{
@@ -3217,15 +3246,21 @@ function Invoke-GpuDriverUpdate {
     }
 }
 # ---- Treiber über Windows Update (auch optionale); $Ids = nur diese UpdateIDs
-function Invoke-WUDrivers([string[]]$Ids = @()) {
+function Invoke-WUDrivers([string[]]$Ids = @(), [switch]$SkipRisky, [switch]$Direct) {
     $session = New-Object -ComObject Microsoft.Update.Session
     $session.ClientApplicationID = 'PC-Tools'
     $searcher = $session.CreateUpdateSearcher()
     $Script:Detail = 'Suche nach Treibern bei Microsoft'; Set-PStatus 'Windows Update: Suche nach Treibern'
-    $res = $searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Driver'")
+    # 14.7: bei Firmen-Server (WSUS) für Treiber direkt bei Microsoft fragen
+    if ($Direct) { try { if ([int](Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' -ErrorAction Stop).UseWUServer -eq 1) { $searcher.ServerSelection = 2; $searcher.Online = $true; Write-PLog 'WSUS erkannt - Treiber werden direkt bei Microsoft gesucht.' } } catch { } }
+    $res = $null
+    try { $res = $searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Driver'") }
+    catch { if ($searcher.ServerSelection -eq 2) { Write-PLog ('Direkte Suche bei Microsoft gesperrt ({0}) - nutze den Firmen-Server.' -f $_.Exception.Message) 'WARN'; $searcher.ServerSelection = 0; $res = $searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Driver'") } else { throw } }
     $coll = New-Object -ComObject Microsoft.Update.UpdateColl
     foreach ($u in $res.Updates) {
         if ($Ids.Count -and $Ids -notcontains $u.Identity.UpdateID) { continue }
+        # 14.7: Firmware nur, wenn BIOS/Firmware-Updates erlaubt sind
+        if ($SkipRisky -and ([string]$u.DriverClass -match '^Firmware$') -and -not $Script:Cfg.Update.OEMFirmware) { Write-PLog ('   übersprungen (Firmware ist ausgeschaltet): {0}' -f $u.Title); continue }
         Write-PLog ('   {0}{1}' -f $u.Title, $(if ($u.BrowseOnly) { '  (optional)' } else { '' }))
         if (-not $u.EulaAccepted) { $u.AcceptEula() }
         [void]$coll.Add($u)
@@ -8458,6 +8493,172 @@ function Invoke-ProblemDriversStep([bool]$AllowPack = $true) {
     $left2 = @(Get-ProblemDevices | Where-Object { $_.Code -in 1, 10, 18, 28, 31, 37, 39, 48, 52 })
     if ($left2.Count) { Write-PLog ('Weiterhin ohne Treiber: {0}. Bitte einmal neu starten und erneut prüfen; sonst den Treiber auf der Herstellerseite suchen.' -f ((@($left2 | ForEach-Object { '{0} (Code {1})' -f $_.Name, $_.Code })) -join ', ')) 'WARN' }
     else { Write-PLog 'Alle Geräte haben jetzt einen funktionierenden Treiber.' 'OK' }
+}
+
+# ---------------------------------------------------------------- 14.7: Treiber-Optimierung mit einem Klick und "Alle Treiber reparieren"
+# Welche Treiberquellen gibt es für diesen PC? (für Oberfläche und Protokoll)
+function Get-DriverCoverage {
+    $man = ''; $model = ''
+    try { $cs = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop; $man = [string]$cs.Manufacturer; $model = [string]$cs.Model } catch { }
+    $src = [System.Collections.Generic.List[string]]::new()
+    $src.Add('Windows Update: Treiber aller Hersteller, auch optionale (Microsoft-geprüft)')
+    $hint = ''
+    switch -Regex ($man) {
+        'Dell'                 { $src.Add('Dell Command | Update: Treiber, BIOS und Firmware (wird automatisch installiert)'); $src.Add('Dell-Treiberpaket als Rückfall für Geräte ohne Treiber') }
+        'HP|Hewlett'           { $src.Add('HP Image Assistant: Treiber, BIOS und Firmware (wird automatisch installiert)'); $src.Add('HP-Treiberpaket als Rückfall für Geräte ohne Treiber') }
+        'Lenovo'               { $src.Add('Lenovo Thin Installer: Treiber, BIOS und Firmware (wird automatisch installiert)'); $src.Add('Lenovo-Treiberpaket als Rückfall für Geräte ohne Treiber') }
+        'Microsoft'            { $src.Add('Surface: Treiber und Firmware kommen von Microsoft über Windows Update; das komplette Surface-Paket gibt es unten auf dieser Seite') }
+        'Fujitsu'              { $src.Add('Fujitsu DeskUpdate (DUCMD), wenn installiert'); $hint = 'Fujitsu: DeskUpdate einmal von support.ts.fujitsu.com installieren - danach nutzt PC-Tools es automatisch.' }
+        'Framework'            { $hint = 'Framework: Treiberpaket und BIOS gibt es unter knowledgebase.frame.work (kein Kommandozeilen-Tool).' }
+        'ASUS'                 { $hint = 'ASUS: Treiber über Windows Update; BIOS/Spezialtreiber über MyASUS (Armoury Crate aktualisiert seit Version 6 keine Treiber mehr).' }
+        'Acer'                 { $hint = 'Acer: Treiber über Windows Update; Spezialtreiber über Acer Care Center (kein Kommandozeilen-Tool).' }
+        'Micro-Star|MSI'       { $hint = 'MSI: Treiber über Windows Update; Spezialtreiber über MSI Center (kein Kommandozeilen-Tool).' }
+        'Gigabyte|GIGA-BYTE'   { $hint = 'Gigabyte: Treiber über Windows Update; Chipsatz/BIOS über Gigabyte Control Center.' }
+        'Samsung'              { $hint = 'Samsung: Treiber über Windows Update; Spezialtreiber über Samsung Update.' }
+        'Toshiba|Dynabook'     { $hint = 'Dynabook/Toshiba: Treiber über Windows Update; Spezialtreiber über dynabook Service Station.' }
+        'Panasonic'            { $hint = 'Panasonic: Treiber über Windows Update; Spezialtreiber über Panasonic PC Update Manager.' }
+        'Medion'               { $hint = 'Medion: Treiber über Windows Update; Spezialtreiber auf medion.com/de/service.' }
+        'VMware|QEMU|innotek|VirtualBox|Xen|Parallels' { $hint = 'Virtuelle Maschine: Treiber kommen über die Gast-Erweiterungen der Virtualisierung (z.B. VMware Tools, VirtIO).' }
+        default                { if ($model -match 'Virtual Machine') { $hint = 'Hyper-V: Treiber sind in Windows enthalten.' } else { $hint = 'Selbstbau-PC oder anderer Hersteller: Treiber über Windows Update, Grafik direkt beim Chiphersteller, Mainboard-Treiber beim Mainboard-Hersteller.' } }
+    }
+    $gpu = @(); try { $gpu = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object { [string]$_.Name }) } catch { }
+    if ($gpu -match 'NVIDIA') { $src.Add('NVIDIA-Grafik: direkt von NVIDIA (Signatur wird geprüft)') }
+    if ($gpu -match 'Intel')  { $src.Add('Intel-Grafik: direkt aus dem Intel-Download-Center (Prüfsumme und Signatur)') }
+    if ($gpu -match 'AMD|Radeon') { $src.Add('AMD-Grafik: über Windows Update (AMD bietet keinen automatischen Download - neuester Adrenalin-Treiber nur auf amd.com)') }
+    $net = @(); try { $net = @(Get-CimInstance Win32_PnPEntity -Filter "PNPClass='Net' OR PNPClass='Bluetooth'" -ErrorAction Stop | ForEach-Object { [string]$_.Name }) } catch { }
+    if ($net -match 'Intel') { $src.Add('Intel WLAN und Bluetooth: direkt von Intel') }
+    $src.Add('Geräte ohne Treiber: gezielte Suche über die Hardware-ID')
+    return [pscustomobject]@{ Vendor = $man; Model = $model; Sources = $src.ToArray(); Hint = $hint }
+}
+# Hinweis, wenn eine Richtlinie oder WSUS die Treiber aus Windows Update blockiert
+function Get-WuDriverPolicyText {
+    $t = [System.Collections.Generic.List[string]]::new()
+    try {
+        $p = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate' -ErrorAction Stop
+        if ([int]$p.ExcludeWUDriversInQualityUpdate -eq 1) { $t.Add('Richtlinie "Keine Treiber mit Windows-Updates" ist aktiv - Windows Update liefert dann keine Treiber (Firmen-PC? sonst unter Seite Updates zurücksetzen).') }
+        $au = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' -ErrorAction SilentlyContinue
+        if ($au -and [int]$au.UseWUServer -eq 1) { $t.Add(('Updates kommen von einem Firmen-Server (WSUS {0}) - PC-Tools fragt für Treiber zusätzlich direkt bei Microsoft.' -f [string]$p.WUServer)) }
+    } catch { }
+    try { if ([int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\DriverSearching' -ErrorAction Stop).SearchOrderConfig -eq 0) { $t.Add('Windows lädt Gerätetreiber nicht automatisch (Einstellung "Geräteinstallation"). PC-Tools sucht trotzdem.') } } catch { }
+    return $t.ToArray()
+}
+function Invoke-PnpUtil([string[]]$A) {
+    $exe = Join-Path $env:windir 'System32\pnputil.exe'
+    $out = @(& $exe @A 2>&1 | ForEach-Object { [string]$_ })
+    return [pscustomobject]@{ Code = [int]$LASTEXITCODE; Text = (($out | Where-Object { $_.Trim() }) -join ' ') }
+}
+function Test-PnpUtilNew { try { return [Environment]::OSVersion.Version.Build -ge 19041 } catch { return $false } }
+
+# Engine-Teil "DriverOptimize": alles automatisch, ohne Rückfragen, kein automatischer Neustart
+function Invoke-DriverOptimizeJob {
+    $t0 = Get-Date
+    $cov = Get-DriverCoverage
+    Write-PLog ('Treiber-Optimierung für {0} {1}' -f $cov.Vendor, $cov.Model)
+    foreach ($s in $cov.Sources) { Write-PLog ('   Quelle: ' + $s) }
+    if ($cov.Hint) { Write-PLog ('   Hinweis: ' + $cov.Hint) }
+    foreach ($p in @(Get-WuDriverPolicyText)) { Write-PLog ('   ' + $p) 'WARN' }
+    try { $free = [int64](Get-PSDrive -Name ($env:SystemDrive.TrimEnd(':')) -ErrorAction Stop).Free; if ($free -lt 5GB) { Write-PLog ('Nur {0:N1} GB frei auf {1} - Treiber-Downloads brauchen Platz. Tipp: vorher Aufräumen.' -f ($free / 1GB), $env:SystemDrive) 'WARN' } } catch { }
+    $before = @(); try { $before = @(Get-ProblemDevices) } catch { }
+    Write-PLog ('Geräte mit Problem vorher: {0}' -f $before.Count)
+    $upd0 = [int]$Script:UpdatesInstalled
+    $run = {
+        param([string]$Name, [scriptblock]$Do)
+        if (Test-PCancel) { return }
+        Write-PLog ('--- ' + $Name)
+        Set-PStatus ('Treiber-Optimierung: ' + $Name)
+        try { & $Do } catch { Write-PLog ('{0}: {1}' -f $Name, $_.Exception.Message) 'WARN' }
+    }
+    if (-not $Script:CheckOnly) {
+        & $run 'Alte, unbenutzte Treiberpakete entfernen (die aktuell benutzten bleiben als Rückfall)' {
+            $sum = [int64]0; foreach ($x in @(Remove-OldDriverPackages)) { if ($x -is [int64] -or $x -is [int]) { $sum += [int64]$x } }
+            if ($sum -gt 0) { $Script:Freed += $sum; Write-PLog ('   {0:N0} MB frei geworden' -f ($sum / 1MB)) 'OK' } else { Write-PLog '   nichts Veraltetes gefunden' 'OK' }
+        }
+    }
+    & $run 'Treiber aus Windows Update' { Invoke-WUDrivers -SkipRisky -Direct }
+    & $run 'Hersteller-Tool (Treiber, BIOS, Firmware)' { $Script:ForceOemTool = $true; try { Invoke-OemUpdates } finally { $Script:ForceOemTool = $false } }
+    & $run 'Grafiktreiber direkt vom Chiphersteller' { Invoke-GpuDriverUpdate }
+    if ($Script:Cfg.Update.IntelDirect -ne $false) { & $run 'Intel WLAN und Bluetooth' { Invoke-IntelWirelessUpdate } }
+    & $run 'Geräte ohne passenden Treiber' { Invoke-ProblemDriversStep (-not $Script:CheckOnly) }
+    if (-not $Script:CheckOnly) {
+        & $run 'Hardware neu erkennen' { if (Test-PnpUtilNew) { $r = Invoke-PnpUtil @('/scan-devices'); Write-PLog ('   ' + $r.Text) } else { Write-PLog '   übersprungen (erst ab Windows 10 2004)' } }
+    }
+    $after = @(); try { $after = @(Get-ProblemDevices) } catch { }
+    $n = [int]$Script:UpdatesInstalled - $upd0
+    Write-PLog ('===== Treiber-Optimierung fertig nach {0:N0} Minuten: {1} Treiber/Updates installiert, Geräte mit Problem vorher {2}, jetzt {3}' -f ((Get-Date) - $t0).TotalMinutes, $n, $before.Count, $after.Count) $(if ($after.Count) { 'WARN' } else { 'OK' })
+    foreach ($d in $after) { Write-PLog ('   noch offen: {0} (Code {1}) - Hardware-ID {2}' -f $d.Name, $d.Code, $(if ($d.HwIds) { @($d.HwIds)[0] } else { $d.InstanceId })) 'WARN' }
+    if ($after.Count) { Write-PLog '   Tipp: "Alle Treiber reparieren" probieren oder einmal neu starten.' }
+    if ($Script:RebootNeeded) { Write-PLog 'Bitte den PC neu starten, damit alle neuen Treiber aktiv werden (PC-Tools startet nicht von selbst neu).' 'WARN' }
+}
+
+# Engine-Teil "DriverRepair": jedes Gerät mit Fehler stufenweise reparieren, Geister-Geräte aufräumen
+function Invoke-DriverRepairJob {
+    $t0 = Get-Date
+    # Diese Klassen fasst PC-Tools nie automatisch an (Start des PCs hängt daran)
+    $critical = @('SCSIAdapter', 'HDC', 'DiskDrive', 'Volume', 'VolumeSnapshot', 'System', 'Processor', 'Computer', 'Firmware', 'SoftwareComponent', 'SecurityDevices')
+    $ign = @(); try { $ign = @((Get-ItemProperty 'HKLM:\SOFTWARE\PCPflege' -Name DevIgnore -ErrorAction Stop).DevIgnore) } catch { }
+    $list = @(); try { $list = @(Get-CimInstance Win32_PnPEntity -OperationTimeoutSec 30 -ErrorAction Stop | Where-Object { $_.ConfigManagerErrorCode -and [int]$_.ConfigManagerErrorCode -ne 45 -and $ign -notcontains [string]$_.PNPDeviceID }) } catch { Write-PLog ('Geräteliste nicht lesbar: ' + $_.Exception.Message) 'WARN' }
+    Write-PLog ('Alle Treiber reparieren: {0} Gerät(e) mit Fehler' -f $list.Count)
+    $codeText = @{ 1 = 'nicht richtig eingerichtet'; 3 = 'Treiber beschädigt oder zu wenig Speicher'; 10 = 'kann nicht starten'; 12 = 'zu wenig freie Ressourcen'; 14 = 'Neustart nötig'; 18 = 'Treiber neu installieren'; 19 = 'Registrierung fehlerhaft'; 21 = 'wird entfernt'; 22 = 'deaktiviert'; 24 = 'nicht vorhanden oder falsch installiert'; 28 = 'kein Treiber installiert'; 29 = 'von der Firmware deaktiviert'; 31 = 'Treiber lässt sich nicht laden'; 32 = 'Treiberdienst deaktiviert'; 37 = 'Treiber meldet Fehler'; 38 = 'alte Treiberinstanz noch im Speicher'; 39 = 'Treiber beschädigt oder fehlt'; 40 = 'Registrierungseintrag fehlt'; 41 = 'Treiber geladen, Gerät nicht gefunden'; 43 = 'Gerät hat Problem gemeldet'; 47 = 'zum sicheren Entfernen vorbereitet'; 48 = 'Treiber gesperrt (bekannte Probleme)'; 52 = 'Signatur ungültig' }
+    $removeCodes = @(1, 3, 10, 18, 19, 24, 31, 37, 38, 39, 40, 41, 43, 48)
+    $removed = 0; $fixed = 0; $audio = $false; $bt = $false
+    foreach ($d in $list) {
+        if (Test-PCancel) { return }
+        $id = [string]$d.PNPDeviceID; $code = [int]$d.ConfigManagerErrorCode; $cls = [string]$d.PNPClass
+        $nm = if ($d.Name) { [string]$d.Name } else { $id }
+        $ct = if ($codeText.ContainsKey($code)) { $codeText[$code] } else { 'Fehler' }
+        Write-PLog ('{0} [{1}] - Code {2}: {3}' -f $nm, $(if ($cls) { $cls } else { '?' }), $code, $ct)
+        if ($code -eq 22) { Write-PLog '   ist absichtlich deaktiviert - bleibt so (im Geräte-Manager mit Rechtsklick > Aktivieren einschalten).'; continue }
+        if ($code -eq 52) { Write-PLog '   Treibersignatur ungültig - PC-Tools sucht gleich einen signierten Treiber; sonst Treiber beim Hersteller neu laden.' 'WARN'; continue }
+        if ($code -in 29, 47, 21) { Write-PLog '   nichts zu tun (BIOS bzw. Windows steuert das).'; continue }
+        if ($critical -contains $cls) { Write-PLog '   Systemgerät (Datenträger/Controller/Prozessor) - wird zur Sicherheit nicht automatisch angefasst. Lösung: Windows-Update, Hersteller-Tool oder "Windows reparieren".' 'WARN'; continue }
+        if ($Script:CheckOnly) { Write-PLog '   würde neu gestartet bzw. neu eingerichtet'; continue }
+        if ($cls -in 'MEDIA', 'AudioEndpoint') { $audio = $true }
+        if ($cls -eq 'Bluetooth') { $bt = $true }
+        Set-PStatus ('Repariere: ' + $nm)
+        # Stufe 1: Gerät neu starten
+        $ok = $false
+        if (Test-PnpUtilNew) { $r = Invoke-PnpUtil @('/restart-device', $id); if ($r.Code -eq 3010) { $Script:RebootNeeded = $true } }
+        else { try { Disable-PnpDevice -InstanceId $id -Confirm:$false -ErrorAction Stop; Start-Sleep -Seconds 2; Enable-PnpDevice -InstanceId $id -Confirm:$false -ErrorAction Stop } catch { } }
+        Start-Sleep -Seconds 3
+        $now = $null; try { $now = Get-CimInstance Win32_PnPEntity -Filter ("PNPDeviceID='{0}'" -f ($id -replace '\\', '\\')) -ErrorAction Stop } catch { }
+        if ($now -and -not [int]$now.ConfigManagerErrorCode) { $ok = $true; Write-PLog '   Gerät neu gestartet - funktioniert wieder.' 'OK' }
+        # Stufe 2: Gerät entfernen und neu erkennen lassen (Treiberpaket bleibt erhalten)
+        if (-not $ok -and $code -in $removeCodes -and (Test-PnpUtilNew)) {
+            $r = Invoke-PnpUtil @('/remove-device', $id)
+            if ($r.Code -in 0, 3010) { $removed++; if ($r.Code -eq 3010) { $Script:RebootNeeded = $true }; Write-PLog '   Gerät entfernt - wird gleich neu eingerichtet.' } else { Write-PLog ('   Entfernen nicht möglich: ' + $r.Text) 'WARN' }
+        }
+        if ($ok) { $fixed++ }
+    }
+    if (-not $Script:CheckOnly -and $removed -and (Test-PnpUtilNew)) { Set-PStatus 'Hardware neu erkennen'; $r = Invoke-PnpUtil @('/scan-devices'); Write-PLog ('Hardware neu erkannt: ' + $r.Text); Start-Sleep -Seconds 8 }
+    # Stufe 3: passende Treiber gezielt suchen (Windows Update, dann Hersteller-Paket)
+    if (-not (Test-PCancel)) { Set-PStatus 'Passende Treiber suchen'; try { Invoke-ProblemDriversStep (-not $Script:CheckOnly) } catch { Write-PLog ('Treibersuche: ' + $_.Exception.Message) 'WARN' } }
+    # Dienste, die zu Ton und Bluetooth gehören, neu starten
+    if (-not $Script:CheckOnly) {
+        if ($audio) { try { Restart-Service -Name 'AudioEndpointBuilder' -Force -ErrorAction Stop; Start-Service -Name 'Audiosrv' -ErrorAction SilentlyContinue; Write-PLog 'Audiodienste neu gestartet.' 'OK' } catch { Write-PLog ('Audiodienste: ' + $_.Exception.Message) 'WARN' } }
+        if ($bt) { try { Restart-Service -Name 'bthserv' -Force -ErrorAction Stop; Write-PLog 'Bluetooth-Dienst neu gestartet.' 'OK' } catch { Write-PLog ('Bluetooth-Dienst: ' + $_.Exception.Message) 'WARN' } }
+    }
+    # Geister-Geräte: nicht mehr angeschlossen und seit über 30 Tagen nicht gesehen (nur ungefährliche Klassen; tauchen beim Anstecken wieder auf)
+    if (-not (Test-PCancel) -and (Test-PnpUtilNew)) {
+        $safe = @('WPD', 'USB', 'HIDClass', 'Image', 'Camera', 'Mouse', 'Keyboard', 'Ports', 'Modem')
+        $ghosts = @()
+        try { $ghosts = @(Get-PnpDevice -ErrorAction Stop | Where-Object { -not $_.Present -and $safe -contains [string]$_.Class }) } catch { }
+        $old = [System.Collections.Generic.List[object]]::new()
+        foreach ($g in $ghosts) {
+            $la = $null; try { $la = (Get-PnpDeviceProperty -InstanceId $g.InstanceId -KeyName 'DEVPKEY_Device_LastArrivalDate' -ErrorAction Stop).Data } catch { }
+            if ($la -and ([datetime]$la) -lt (Get-Date).AddDays(-30)) { $old.Add($g) }
+            if ($old.Count -ge 200) { break }
+        }
+        Write-PLog ('Geister-Geräte (älter als 30 Tage, ungefährliche Klassen): {0}' -f $old.Count)
+        if ($Script:CheckOnly) { foreach ($g in $old | Select-Object -First 30) { Write-PLog ('   würde entfernt: {0} [{1}]' -f $g.FriendlyName, $g.Class) } }
+        else {
+            $gn = 0; foreach ($g in $old) { if (Test-PCancel) { break }; $r = Invoke-PnpUtil @('/remove-device', [string]$g.InstanceId); if ($r.Code -in 0, 3010) { $gn++ } }
+            if ($gn) { Write-PLog ('   {0} alte Geräteeinträge entfernt.' -f $gn) 'OK' }
+        }
+    }
+    $left = @(); try { $left = @(Get-ProblemDevices) } catch { }
+    Write-PLog ('===== Reparatur fertig nach {0:N0} Minuten: {1} Gerät(e) sofort repariert, {2} neu eingerichtet, noch mit Fehler: {3}' -f ((Get-Date) - $t0).TotalMinutes, $fixed, $removed, $left.Count) $(if ($left.Count) { 'WARN' } else { 'OK' })
+    foreach ($d in $left) { Write-PLog ('   noch offen: {0} (Code {1}) - Hardware-ID {2}' -f $d.Name, $d.Code, $(if ($d.HwIds) { @($d.HwIds)[0] } else { $d.InstanceId })) 'WARN' }
+    if ($left.Count -or $removed) { Write-PLog 'Bitte einmal neu starten - manche Geräte werden erst danach fertig eingerichtet (PC-Tools startet nicht von selbst neu).' 'WARN' }
 }
 
 # ---------------------------------------------------------------- 14.1: Startzeit-Analyse (Ereignisprotokoll Diagnostics-Performance)
@@ -22021,9 +22222,11 @@ $pageAdmin = @"
 
 
 # ---------------------------------------------------------------- Treiber
-$pageDrv = New-Page 'Treiber' 'Zeigt alle Treiber dieses PCs mit Version, Datum und Zustand und bringt sie auf den neuesten Stand - Grafik direkt bei NVIDIA und Intel, alles andere über Windows Update (inkl. optionaler Treiber) und das Hersteller-Tool (HP, Dell, Lenovo).' ((New-Card 'Alles auf einmal' @(
-        '<TextBlock Text="Reihenfolge: Treiber sichern, Wiederherstellungspunkt, Grafik (NVIDIA/Intel direkt), alle Treiber aus Windows Update, Treiber und BIOS über das Hersteller-Tool." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>',
-        '<WrapPanel><Button x:Name="BtnDrvAll" Content="Alle Treiber jetzt aktualisieren"/><Button x:Name="BtnDrvCheck" Content="Nur prüfen" Style="{StaticResource Sec}"/><Button x:Name="BtnDrvDevMgr" Content="Geräte mit Problemen anzeigen" Style="{StaticResource Sec}"/></WrapPanel>',
+$pageDrv = New-Page 'Treiber' 'Zeigt alle Treiber dieses PCs mit Version, Datum und Zustand und bringt sie auf den neuesten Stand - Grafik direkt bei NVIDIA und Intel, alles andere über Windows Update (inkl. optionaler Treiber) und das Hersteller-Tool (HP, Dell, Lenovo).' ((New-Card 'Treiber-Optimierung mit einem Klick' @(
+        '<TextBlock Text="Ein Klick, keine Rückfragen - PC-Tools erledigt alles selbst: Wiederherstellungspunkt, Treiber sichern, alte unbenutzte Treiberpakete entfernen, alle Treiber aus Windows Update, Hersteller-Tool (Dell, HP, Lenovo, Fujitsu - wird bei Bedarf automatisch installiert) mit BIOS und Firmware, Grafik direkt von NVIDIA und Intel, Intel WLAN und Bluetooth, Treiber für Geräte mit Problem, Hardware neu erkennen. Der PC wird nie von selbst neu gestartet." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>',
+        '<WrapPanel><Button x:Name="BtnDrvAll" Content="Treiber-Optimierung mit einem Klick"/><Button x:Name="BtnDrvRepair" Content="Alle Treiber reparieren" Style="{StaticResource Sec}"/><Button x:Name="BtnDrvCheck" Content="Nur prüfen" Style="{StaticResource Sec}"/><Button x:Name="BtnDrvDevMgr" Content="Geräte mit Problemen anzeigen" Style="{StaticResource Sec}"/></WrapPanel>',
+        '<TextBlock Text="Alle Treiber reparieren: startet jedes Gerät mit Fehler neu, richtet es bei Bedarf neu ein, sucht den passenden Treiber (Windows Update, dann Hersteller-Paket), startet Ton- und Bluetooth-Dienste neu und räumt alte, nicht mehr angeschlossene Geräte auf. Datenträger, Controller und Prozessor fasst PC-Tools zur Sicherheit nicht an." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,6"/>',
+        '<Border Background="#F4F6FA" CornerRadius="8" Padding="10,8" Margin="0,2,0,8"><StackPanel><TextBlock Text="Treiberquellen für diesen PC" FontWeight="SemiBold" Foreground="#1F2A44"/><TextBlock x:Name="DrvCoverage" Text="Wird ermittelt ..." Foreground="#475569" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/></StackPanel></Border>',
         (New-CheckRow 'Update_DriverBackup' 'Vorher alle Treiber sichern' 'pnputil exportiert alle installierten Treiberpakete (die letzten 3 Sicherungen bleiben). Damit lässt sich jeder Treiber zurückspielen.'),
         (New-CheckRow 'Update_IntelDirect' 'Intel-Grafiktreiber direkt von Intel' 'Neuester Treiber aus dem Intel-Download-Center (Prüfsumme und Signatur werden geprüft) - meist deutlich neuer als beim Laptop-Hersteller.'),
         (New-CheckRow 'Update_GpuDriver' 'Grafiktreiber auch bei der automatischen Pflege aktualisieren' 'Die normale Update-Pflege (Zeitplan und "Updates") prüft dann zusätzlich NVIDIA und Intel.'))) +
@@ -22261,6 +22464,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 14.7: Neu auf der Seite Treiber: Treiber-Optimierung mit einem Klick - ohne Rückfragen: Wiederherstellungspunkt, Treiber sichern, alte Treiberpakete entfernen, alle Treiber aus Windows Update, Hersteller-Tool (Dell, HP, Lenovo und neu Fujitsu DeskUpdate - wird automatisch installiert) mit BIOS und Firmware, Grafik direkt von NVIDIA und Intel, Intel WLAN und Bluetooth, Geräte ohne Treiber, Hardware neu erkennen. Neu: Alle Treiber reparieren - startet Geräte mit Fehler neu, richtet sie neu ein, sucht passende Treiber, startet Ton- und Bluetooth-Dienste neu und räumt alte Geister-Geräte auf. Neu: Anzeige, welche Treiberquellen es für deinen PC gibt (auch ASUS, Acer, MSI, Surface, Framework u.a.), Hinweis bei Firmen-Richtlinien und WSUS. Neu auf der Seite Tuning: Taskleiste aufräumen - unnötige Symbole unten rechts in den Überlauf, Copilot-, Widgets-, Chat- und Taskansicht-Knopf weg, überflüssige Autostarts aus, alles umkehrbar. Der KI-Assistent ist ab dieser Version ausgeschaltet und lässt sich unter Einstellungen > KI-Assistent wieder einschalten.',
     'Version 14.6.2: Nach einigen Pflegeläufen fragt PC-Tools einmal freundlich, ob du das Projekt mit einem Stern auf GitHub unterstützen möchtest - mit "Später" und "Nicht mehr fragen", nie im Einfach-Modus. Es wird dabei nichts übertragen.',
     'Version 14.6.1: Aufträge aus der Android-App gehen jetzt auch mit einem Home-Assistant-Benutzer ohne Administratorrechte - PC-Tools liest dafür zusätzlich den Helfer input_text.pctools_auftrag. Aufträge ohne Zeitangabe werden abgelehnt.',
     'Version 14.6: Neu: Was-ist-neu-Fenster nach jedem Update - zeigt alles, was seit deiner letzten Version dazugekommen ist. Neu: BIOS-Prüfung für Lenovo, HP und Dell - PC-Tools fragt einmal am Tag den Katalog des Herstellers, zeigt ein neues BIOS in der Ampel und meldet es. Neu in Meine PCs: Spalte BitLocker - ist BitLocker an, wie geschützt (TPM/Start-Passwort) und wo ist der Schlüssel gesichert (USB, Cloud, Ausdruck, Microsoft-Konto ...). Der Schlüssel selbst wird nie übertragen. Neu: Home Assistant bekommt Score, BitLocker, BIOS und offene Hilferufe - und PC-Tools kann Aufträge aus Home Assistant bzw. der neuen Android-App annehmen (Pflege, Updates, Aufräumen, Virenscan, Sicherung, Zustand, Selbstupdate).',
@@ -23190,6 +23394,14 @@ $pageTune = @"
       <StackPanel x:Name="TweakPanel"/>
       <Border Background="White" CornerRadius="10" Padding="18,12" Margin="0,0,0,14" BorderBrush="#E2E7F0" BorderThickness="1">
         <StackPanel>
+          <TextBlock Text="Taskleiste aufräumen" FontSize="15" FontWeight="SemiBold" Foreground="#1F2A44"/>
+          <TextBlock Text="Ein Klick gegen den Symbol-Salat unten rechts: Symbole, die man nicht braucht, wandern in den Überlauf (^), Copilot-, Widgets-, Chat- und Taskansicht-Knopf verschwinden, die Suche wird zum Symbol, und überflüssige Programme (Updater, Launcher, Chat, Spiele-Clients) starten nicht mehr mit Windows. Windows-Sicherheit, Lautstärke, Netzwerk, Akku und Uhr bleiben. Eine Rückfrage vorher, alles umkehrbar." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,8"/>
+          <WrapPanel><Button x:Name="BtnTrayClean" Content="Taskleiste aufräumen" Padding="14,7" Margin="0,0,8,8"/><Button x:Name="BtnTrayUndo" Content="Rückgängig" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8" IsEnabled="False"/><Button x:Name="BtnTraySettings" Content="Windows-Einstellungen Taskleiste" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8"/></WrapPanel>
+          <TextBlock x:Name="TrayInfo" Text="" FontWeight="SemiBold" Foreground="#1F2A44" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+      <Border Background="White" CornerRadius="10" Padding="18,12" Margin="0,0,0,14" BorderBrush="#E2E7F0" BorderThickness="1">
+        <StackPanel>
           <Grid Margin="0,0,0,6">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <StackPanel>
@@ -23279,6 +23491,7 @@ $pageSettings = New-Page 'Einstellungen' 'Verhalten, Aufbewahrung, Zeitlimits, P
         '<TextBlock x:Name="SelfTestInfo" Text="Der Selbsttest prüft PowerShell, .NET, Rechte, Datenordner, Einstellungen, Programmdatei, Zeitplan, Update-Quelle, Vorversion, winget und abgefangene Fehler." Foreground="#475569" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,6"/>',
         (New-White (New-DataGrid 'SelfTestGrid' @('Bereich|Area|210', 'Ergebnis|State|200', 'Details|Detail|*') 'Height="290"')),
         ('<Border Background="#F4F6FA" CornerRadius="10" Padding="14,12" Margin="0,12,0,0"><StackPanel><TextBlock Text="Sprache" FontWeight="SemiBold" Foreground="#1F2A44"/><TextBlock x:Name="StabLangInfo" Text="" Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,8"/><WrapPanel><ComboBox x:Name="LangBox" Uid="notr" Width="230" Margin="0,0,8,6">{0}</ComboBox><Button x:Name="BtnLangApply" Content="Sprache übernehmen (Neustart)" Style="{{StaticResource Sec}}" Margin="0,0,8,6"/><Button x:Name="BtnLangReport" Content="Übersetzungsfehler melden" Style="{{StaticResource Sec}}" Margin="0,0,8,6"/></WrapPanel></StackPanel></Border>' -f ((@($LangList.Keys | ForEach-Object { '<ComboBoxItem Uid="notr" Content="{0}" Tag="{1}"/>' -f $LangList[$_], $_ })) -join '')),
+        '<Border Background="#F4F6FA" CornerRadius="10" Padding="14,12" Margin="0,12,0,0"><StackPanel><TextBlock Text="KI-Assistent" FontWeight="SemiBold" Foreground="#1F2A44"/><TextBlock x:Name="AiEnabledInfo" Text="" Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,8"/><CheckBox x:Name="Assistant_Enabled" Content="KI-Assistent einschalten (Seite, Knopf und automatische Auswertungen)"/></StackPanel></Border>',
         '<Border Background="#F4F6FA" CornerRadius="10" Padding="14,12" Margin="0,12,0,0"><StackPanel><TextBlock Text="Lite-Ansicht" FontWeight="SemiBold" Foreground="#1F2A44"/><TextBlock x:Name="StabLite" Text="" Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,8"/><WrapPanel><Button x:Name="BtnLiteToggle" Content="Lite-Ansicht einschalten" Style="{StaticResource Sec}"/><Button x:Name="BtnEdAsk" Content="Beim nächsten Start Lite/Voll fragen" Style="{StaticResource Sec}"/></WrapPanel></StackPanel></Border>' +
         '<Border Background="#F4F6FA" CornerRadius="10" Padding="14,12" Margin="0,12,0,0"><StackPanel><TextBlock Text="Einfach-Modus und Hilfe holen" FontWeight="SemiBold" Foreground="#1F2A44"/><TextBlock Text="Der Einfach-Modus zeigt nur eine Ampel und zwei große Knöpfe: Alles reparieren und Hilfe holen - ideal für Eltern, Großeltern und Einsteiger. Hilfe holen schickt einen Bericht an den Helfer: in Meine PCs (wenn eingerichtet), als Handy-Nachricht (wenn eingerichtet) und auf Wunsch per E-Mail." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,8"/><WrapPanel><Button x:Name="BtnSimpleOn" Content="Einfach-Modus einschalten" Style="{StaticResource Sec}"/><TextBlock Text="E-Mail des Helfers:" VerticalAlignment="Center" Margin="6,0,8,8" Foreground="#1F2A44"/><TextBox x:Name="Help_Mail" Width="240" Padding="4,4" Margin="0,0,8,8" VerticalAlignment="Center"/><Button x:Name="BtnHelpTry" Content="Hilfe holen ausprobieren" Style="{StaticResource Sec}"/></WrapPanel></StackPanel></Border>' +
         '<Border Background="#F4F6FA" CornerRadius="10" Padding="14,12" Margin="0,12,0,0"><StackPanel><TextBlock Text="Server-Modus (AD / Windows Server)" FontWeight="SemiBold" Foreground="#1F2A44"/><TextBlock x:Name="SrvModeState" Text="" Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,8"/><CheckBox x:Name="Settings_ServerMode" Content="Server-Werkzeuge anzeigen (AD, Azure/Entra, Server-Wartung)"/><TextBlock Text="Auf Windows Server sind die Server-Werkzeuge automatisch an. Auf einem normalen PC (z.B. Admin-Arbeitsplatz mit RSAT) lassen sie sich hier einschalten. Beim Einschalten bietet PC-Tools an, PowerShell-Remoting zu aktivieren (für Fern-Verwaltung)." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/></StackPanel></Border>')) +
@@ -30149,6 +30362,83 @@ function Undo-AutoBulk {
     $ui.BtnAutoUndo.IsEnabled = $false
     Show-Autostart; $ui.StatusText.Text = 'Autostart: {0} Einträge zurückgesetzt.' -f $n
 }
+# ---------------------------------------------------------------- 14.7: Taskleiste aufräumen (Infobereich-Symbole, Taskleisten-Knöpfe, überflüssige Autostarts)
+$TrayUndoFile = Join-Path $DataDir 'taskleiste-rueckgaengig.json'
+# Diese Symbole bleiben sichtbar (Sicherheit und PC-Tools selbst)
+$TrayKeep = 'SecurityHealth|Windows ?Defender|MsMpEng|PCPflege|PC-Tools|PCTools'
+function Get-TrayIcons {
+    $out = [System.Collections.Generic.List[object]]::new()
+    foreach ($k in @(Get-ChildItem -LiteralPath 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue)) {
+        $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue
+        if (-not $p) { continue }
+        $exe = [string]$p.ExecutablePath
+        $name = [string]$p.InitialTooltip
+        if (-not $name) { $name = [IO.Path]::GetFileNameWithoutExtension($exe) }
+        $out.Add([pscustomobject]@{ Key = $k.PSPath; Exe = $exe; Name = $name; Promoted = ([int]$p.IsPromoted -eq 1); Keep = (('{0} {1}' -f $exe, $name) -match $TrayKeep) })
+    }
+    return , $out
+}
+# Taskleisten-Knöpfe von Windows 10/11, die die meisten nicht brauchen (Wert = ausgeblendet)
+function Get-TaskbarButtonDefs {
+    $adv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+    @(
+        @{ Name = 'Copilot-Knopf';           Path = $adv; Value = 'ShowCopilotButton'; Off = 0 }
+        @{ Name = 'Widgets (Wetter/News)';   Path = $adv; Value = 'TaskbarDa'; Off = 0 }
+        @{ Name = 'Chat / Teams-Knopf';      Path = $adv; Value = 'TaskbarMn'; Off = 0 }
+        @{ Name = 'Taskansicht-Knopf';       Path = $adv; Value = 'ShowTaskViewButton'; Off = 0 }
+        @{ Name = 'Suchfeld als Symbol';     Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search'; Value = 'SearchboxTaskbarMode'; Off = 1 }
+        @{ Name = 'Neuigkeiten und Interessen (Windows 10)'; Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Feeds'; Value = 'ShellFeedsTaskbarViewMode'; Off = 2 }
+        @{ Name = 'Kontakte-Leiste (Windows 10)'; Path = "$adv\People"; Value = 'PeopleBand'; Off = 0 }
+        @{ Name = 'Jetzt besprechen (Windows 10)'; Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer'; Value = 'HideSCAMeetNow'; Off = 1 }
+    )
+}
+function Invoke-TrayCleanup {
+    $icons = @(Get-TrayIcons | ForEach-Object { $_ } | Where-Object { $_ })
+    $hide = @($icons | Where-Object { $_.Promoted -and -not $_.Keep })
+    $btns = @(Get-TaskbarButtonDefs | Where-Object { (Get-RegValue $_.Path $_.Value) -ne $_.Off })
+    try { if (-not @($script:AutoEntries | Where-Object { $_ }).Count) { Build-Autostart } } catch { }
+    $auto = @($script:AutoEntries | Where-Object { $_ -and $_.Enabled -and $_.Category -eq 'Überflüssig' -and -not $_.Keep })
+    if (-not ($hide.Count + $btns.Count + $auto.Count)) { $ui.TrayInfo.Text = 'Die Taskleiste ist schon aufgeräumt - nichts zu tun.'; return }
+    $q = "Taskleiste aufräumen?`n`n"
+    if ($hide.Count) { $q += ("{0} Symbole unten rechts in den Überlauf (^) verschieben:`n{1}`n`n" -f $hide.Count, ((@($hide | Select-Object -First 20 | ForEach-Object { '  - ' + $_.Name })) -join "`n")) }
+    if ($btns.Count) { $q += ("Diese Taskleisten-Knöpfe ausblenden:`n{0}`n`n" -f ((@($btns | ForEach-Object { '  - ' + $_.Name })) -join "`n")) }
+    if ($auto.Count) { $q += ("{0} überflüssige Programme starten nicht mehr mit Windows (laufen bei Bedarf weiter, wenn du sie öffnest):`n{1}`n`n" -f $auto.Count, ((@($auto | Select-Object -First 20 | ForEach-Object { '  - ' + $_.Name })) -join "`n")) }
+    $q += "Windows-Sicherheit, Lautstärke, Netzwerk, Akku und Uhr bleiben. Die Taskleiste wird dafür kurz neu geladen.`nAlles lässt sich mit 'Rückgängig' wiederherstellen."
+    if (-not (Confirm-Ui $q)) { return }
+    $undo = [ordered]@{ Icons = @($hide | ForEach-Object { $_.Key }); Regs = @() }
+    $err = @()
+    foreach ($b in $btns) {
+        $old = Get-RegValue $b.Path $b.Value
+        try { if (-not (Test-Path -LiteralPath $b.Path)) { New-Item -Path $b.Path -Force | Out-Null }; Set-RegValue $b.Path $b.Value $b.Off; if ((Get-RegValue $b.Path $b.Value) -ne $b.Off) { throw 'von Windows gesperrt' }; $undo.Regs += [pscustomobject]@{ Path = $b.Path; Value = $b.Value; Old = $old } }
+        catch {
+            if ($b.Value -eq 'TaskbarDa') {
+                # Windows 11 sperrt diesen Wert teils - dann über die Richtlinie (wirkt für alle Benutzer)
+                try { $po = Get-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh' 'AllowNewsAndInterests'; Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh' 'AllowNewsAndInterests' 0; $undo.Regs += [pscustomobject]@{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh'; Value = 'AllowNewsAndInterests'; Old = $po } } catch { $err += ('{0}: {1}' -f $b.Name, $_.Exception.Message) }
+            } else { $err += ('{0}: {1}' -f $b.Name, $_.Exception.Message) }
+        }
+    }
+    foreach ($i in $hide) { try { Set-ItemProperty -LiteralPath $i.Key -Name 'IsPromoted' -Value 0 -Type DWord -ErrorAction Stop } catch { $err += ('{0}: {1}' -f $i.Name, $_.Exception.Message) } }
+    try { $undo | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $TrayUndoFile -Encoding UTF8 } catch { }
+    if ($auto.Count) { try { Set-AutoBulk 'Recommended' -NoConfirm } catch { $err += ('Autostart: ' + $_.Exception.Message) } }
+    if ($btns.Count) { try { Restart-Explorer } catch { } }
+    $ui.BtnTrayUndo.IsEnabled = $true
+    $ui.TrayInfo.Text = ('Fertig: {0} Symbole in den Überlauf, {1} Knöpfe ausgeblendet, {2} Autostarts aus.' -f $hide.Count, $btns.Count, $auto.Count)
+    $ui.StatusText.Text = 'Taskleiste aufgeräumt.'
+    if ($err) { Show-UiError ("Nicht alles ging:`n" + ($err -join "`n")) }
+}
+function Undo-TrayCleanup {
+    if (-not (Test-Path -LiteralPath $TrayUndoFile)) { return }
+    $u = $null; try { $u = Get-Content -LiteralPath $TrayUndoFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
+    if ($u) {
+        foreach ($k in @($u.Icons)) { try { Set-ItemProperty -LiteralPath ([string]$k) -Name 'IsPromoted' -Value 1 -Type DWord -ErrorAction Stop } catch { } }
+        foreach ($r in @($u.Regs)) { try { if ($null -eq $r.Old) { Remove-RegValue ([string]$r.Path) ([string]$r.Value) } else { Set-RegValue ([string]$r.Path) ([string]$r.Value) ([int]$r.Old) } } catch { } }
+    }
+    try { if (Test-Path -LiteralPath $AutoUndoFile) { Undo-AutoBulk } } catch { }
+    Remove-Item -LiteralPath $TrayUndoFile -Force -ErrorAction SilentlyContinue
+    try { Restart-Explorer } catch { }
+    $ui.BtnTrayUndo.IsEnabled = $false
+    $ui.TrayInfo.Text = 'Taskleiste wiederhergestellt.'
+}
 function Remove-AutoBroken {
     $bad = @($script:AutoEntries | Where-Object { -not $_.Exists -and $_.Kind -in 'Reg', 'Folder' })
     if (-not $bad.Count) { $ui.StatusText.Text = 'Keine kaputten Autostart-Einträge.'; return }
@@ -30896,6 +31186,10 @@ $ui.BtnAutoRecommended.Add_Click({ Set-AutoBulk 'Recommended' })
 $ui.BtnAutoAllOn.Add_Click({ Set-AutoBulk 'On' })
 $ui.BtnAutoAllOff.Add_Click({ Set-AutoBulk 'Off' })
 $ui.BtnAutoUndo.Add_Click({ Undo-AutoBulk })
+$ui.BtnTrayClean.Add_Click({ try { Invoke-TrayCleanup } catch { Show-UiError ('Taskleiste aufräumen: ' + $_.Exception.Message) } })
+$ui.BtnTrayUndo.Add_Click({ try { Undo-TrayCleanup } catch { Show-UiError ('Rückgängig: ' + $_.Exception.Message) } })
+$ui.BtnTraySettings.Add_Click({ try { Start-Process 'ms-settings:taskbar' } catch { } })
+if (Test-Path -LiteralPath $TrayUndoFile) { $ui.BtnTrayUndo.IsEnabled = $true }
 $ui.BtnAutoBroken.Add_Click({ Remove-AutoBroken })
 $ui.BtnAutoFolder.Add_Click({ Start-Process explorer.exe ('"{0}"' -f [Environment]::GetFolderPath('Startup')) })
 $ui.BtnAutoTaskMgr.Add_Click({ Start-Process taskmgr.exe -ArgumentList '/0 /startup' })
@@ -31334,7 +31628,17 @@ $window.Add_Closing({
 
 
 # Treiber
-$ui.BtnDrvAll.Add_Click({ Start-Run -Parts $(if ($ui.Update_DriverBackup.IsChecked) { @('DriverBackup', 'Drivers') } else { @('Drivers') }) })
+$ui.BtnDrvAll.Add_Click({ Start-Run -Parts $(if ($ui.Update_DriverBackup.IsChecked) { @('DriverBackup', 'DriverOptimize') } else { @('DriverOptimize') }) })
+$ui.BtnDrvRepair.Add_Click({ Start-Run -Parts @('DriverRepair') })
+function Update-DrvCoverage {
+    try {
+        $c = Get-DriverCoverage
+        $t = (@($c.Sources | ForEach-Object { '• ' + $_ }) -join "`n")
+        if ($c.Hint) { $t += "`n`nHinweis: " + $c.Hint }
+        $pol = @(Get-WuDriverPolicyText); if ($pol.Count) { $t += "`n`n" + ($pol -join "`n") }
+        $ui.DrvCoverage.Text = ('{0} {1}' -f $c.Vendor, $c.Model).Trim() + "`n" + $t
+    } catch { $ui.DrvCoverage.Text = 'Konnte nicht ermittelt werden: ' + $_.Exception.Message }
+}
 $ui.BtnIntelGfx.Add_Click({ Start-Run -Parts @('IntelAll') })
 $ui.BtnIntelWifi.Add_Click({ Start-Run -Parts @('IntelWireless') })
 $ui.BtnIntelCheck.Add_Click({ Start-Run -Parts @('IntelAll') -CheckOnly })
@@ -31359,7 +31663,7 @@ $ui.BtnDrvAddFolder.Add_Click({
     Update-DrvInventory
 })
 $ui.BtnDrvScanHw.Add_Click({ $null = & (Join-Path $env:windir 'System32\pnputil.exe') /scan-devices 2>&1; $ui.StatusText.Text = 'Hardware neu erkannt.'; Update-DrvInventory })
-$ui.BtnDrvCheck.Add_Click({ Start-Run -Parts @('Drivers') -CheckOnly })
+$ui.BtnDrvCheck.Add_Click({ Start-Run -Parts @('DriverOptimize') -CheckOnly })
 $ui.BtnDrvDevMgr.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabAdmin; $ui.AdmTabs.SelectedItem = $ui.AdmDev; $ui.DevProblems.IsChecked = $true; Invoke-AdmLoad 'AdmDev'; Update-DevFilter })
 $ui.BtnGpuCheck.Add_Click({ Update-GpuPanel })
 $ui.BtnGpuUpdate.Add_Click({ Start-Run -Parts @('GpuDriver') })
@@ -31406,7 +31710,7 @@ $ui.BtnUsbPortable.Add_Click({ Start-UsbJob })
 $ui.Tabs.Add_SelectionChanged({
     param($s, $e)
     if ($e.OriginalSource -ne $s) { return }
-    if ($s.SelectedItem -eq $ui.TabDrv -and -not $script:DrvLoaded) { $script:DrvLoaded = $true; Update-GpuPanel; Update-DrvOemInfo; Update-DrvInventory }
+    if ($s.SelectedItem -eq $ui.TabDrv -and -not $script:DrvLoaded) { $script:DrvLoaded = $true; Update-GpuPanel; Update-DrvOemInfo; try { Update-DrvCoverage } catch { }; Update-DrvInventory }
     elseif ($s.SelectedItem -eq $ui.TabMedia -and -not $script:MediaLoaded) { $script:MediaLoaded = $true; Update-UsbList; Update-IsoBuild }
 })
 
@@ -31962,6 +32266,10 @@ Add-SearchEntry 'Speedtest' 'Netzwerk' 'internet geschwindigkeit messen' '&#xEC0
 Add-SearchEntry 'Windows-Schlüssel anzeigen' 'Lizenzen' 'product key seriennummer' '&#xE8D7;' { $ui.Tabs.SelectedItem = $ui.TabLic }
 Add-SearchEntry 'WLAN-Kennwörter anzeigen' 'Netzwerk' 'wifi passwort vergessen' '&#xE701;' { $ui.Tabs.SelectedItem = $ui.TabNet; $ui.BtnWpwLoad.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Button]::ClickEvent))) }
 Add-SearchEntry 'Autostart aufräumen' 'Tuning' 'autostart nur das nötige minimal' '&#xE771;' { $ui.Tabs.SelectedItem = $ui.TabTune }
+Add-SearchEntry 'Taskleiste aufräumen' 'Tuning' 'taskleiste infobereich tray symbole icons unten rechts copilot widgets chat teams discord onedrive müll aufräumen' '&#xE75B;' { $ui.Tabs.SelectedItem = $ui.TabTune; try { $ui.BtnTrayClean.BringIntoView() } catch { } }
+Add-SearchEntry 'Treiber-Optimierung mit einem Klick' 'Treiber' 'treiber optimieren aktualisieren alle ein klick update bios firmware' '&#xE7F8;' { $ui.Tabs.SelectedItem = $ui.TabDrv }
+Add-SearchEntry 'Alle Treiber reparieren' 'Treiber' 'treiber reparieren gerät fehler code 43 10 28 geräte-manager gelbes ausrufezeichen' '&#xE90F;' { $ui.Tabs.SelectedItem = $ui.TabDrv }
+Add-SearchEntry 'KI-Assistent ein- oder ausschalten' 'Einstellungen' 'ki ai assistent ausschalten einschalten abschalten deaktivieren' '&#xE99A;' { $ui.Tabs.SelectedItem = $ui.TabSettings }
 Add-SearchEntry 'Stand jetzt festhalten' 'Änderungen' 'snapshot vorher' '&#xE81C;' { $ui.Tabs.SelectedItem = $ui.TabChanges; $ui.BtnChgSnap.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Button]::ClickEvent))) }
 Add-SearchEntry 'Fehlersuche starten' 'Reparatur' 'problem scan' '&#xE90F;' { $ui.Tabs.SelectedItem = $ui.TabRepair; Start-RepScan }
 Add-SearchEntry 'Windows-Sicherheit öffnen' 'Windows' 'defender app' '&#xE72E;' { Start-Process 'windowsdefender:' }
@@ -38564,6 +38872,7 @@ function Set-LiteView([bool]$On) {
         for ($j = $i + 1; $j -lt $items.Count -and [string]$items[$j].Tag -ne 'H'; $j++) { if ($items[$j].Visibility -eq 'Visible') { $vis = $true; break } }
         $items[$i].Visibility = $(if ($vis) { 'Visible' } else { 'Collapsed' })
     }
+    try { if (-not (Test-AiEnabled)) { $ui.TabAssistant.Visibility = 'Collapsed' } } catch { }
     if ($On) { $window.Title = $window.Title -replace '^PC-Tools(?! Lite)', 'PC-Tools Lite' } else { $window.Title = $window.Title -replace '^PC-Tools Lite', 'PC-Tools' }
     try { $ui.StabLite.Text = $(if ($On) { 'Lite-Ansicht ist an: nur die wichtigsten Seiten, weniger Hintergrundarbeit. Alle anderen Funktionen findest du über die Suche (Strg+K) - sie werden dann eingeblendet.' } else { 'Volle Ansicht mit allen Seiten.' }); $ui.BtnLiteToggle.Content = $(if ($On) { 'Volle Ansicht einschalten' } else { 'Lite-Ansicht einschalten' }) } catch { }
 }
@@ -41923,7 +42232,7 @@ function Save-AiSettings {
         $c.Assistant.KeyScope = [string]$ui.Assistant_KeyScope.SelectedItem.Content
         $c.Assistant.CtxPage = $s.Page; $c.Assistant.CtxSystem = $s.System; $c.Assistant.CtxHealth = $s.Health; $c.Assistant.CtxLog = $s.Log
         $c.Assistant.CtxSelection = $s.Attach; $c.Assistant.ErrorButton = $s.ErrorButton
-        foreach ($nm in 'AutoDiag', 'AutoCloud', 'Weekly', 'Speak', 'SaveChat', 'Memory') { $c.Assistant | Add-Member -NotePropertyName $nm -NotePropertyValue ([bool]$ui[('Assistant_' + $nm)].IsChecked) -Force }
+        foreach ($nm in 'Enabled', 'AutoDiag', 'AutoCloud', 'Weekly', 'Speak', 'SaveChat', 'Memory') { $c.Assistant | Add-Member -NotePropertyName $nm -NotePropertyValue ([bool]$ui[('Assistant_' + $nm)].IsChecked) -Force }
         Save-PflegeConfig $c
     } catch { }
 }
@@ -42396,6 +42705,7 @@ function Add-AiAutoResult([string]$Title, [string]$Question, [string]$Text) {
 
 # ---- Automatische Diagnose nach jedem Pflegelauf
 function Start-AiAutoDiag([string[]]$Parts) {
+    if (-not (Test-AiEnabled)) { return }
     if (-not $ui.Assistant_AutoDiag.IsChecked) { return }
     if (@($Parts) -contains 'NiniteInstall') { return }
     if (-not (Test-AiAutoAllowed)) { return }
@@ -42413,6 +42723,7 @@ function Start-AiAutoDiag([string[]]$Parts) {
 
 # ---- Wochen-Zusammenfassung
 function Start-AiWeekly([switch]$Force) {
+    if (-not (Test-AiEnabled)) { return }
     if (-not $Force) {
         if (-not $ui.Assistant_Weekly.IsChecked -or -not (Test-AiAutoAllowed)) { return }
         $f = Join-Path (Join-Path $DataDir 'Assistant') 'woche-zuletzt.txt'
@@ -42713,7 +43024,20 @@ function Reset-AiChat {
 }
 
 # ---- Seite öffnen / Einstellungen / Schlüssel
+# 14.7: KI-Assistent ein-/ausschalten (Standard: aus; in den Einstellungen einschaltbar)
+function Test-AiEnabled { try { return [bool]($ui.Assistant_Enabled -and $ui.Assistant_Enabled.IsChecked) } catch { return $false } }
+function Set-AiEnabledView {
+    $on = Test-AiEnabled
+    try { $ui.TabAssistant.Visibility = $(if ($on) { 'Visible' } else { 'Collapsed' }) } catch { }
+    try { if ($script:AiFab) { $script:AiFab.Visibility = $(if ($on) { 'Visible' } else { 'Collapsed' }) } } catch { }
+    try { $ui.AiEnabledInfo.Text = $(if ($on) { 'Der KI-Assistent ist eingeschaltet: Seite "KI-Assistent", Knopf "Assistent" unten rechts, Strg+Umschalt+A.' } else { 'Der KI-Assistent ist ausgeschaltet: keine KI-Seite, kein Assistent-Knopf, keine automatischen KI-Auswertungen. Es wird nichts an einen KI-Anbieter gesendet.' }) } catch { }
+    try { if (-not $on -and $ui.Tabs.SelectedItem -eq $ui.TabAssistant) { $ui.Tabs.SelectedIndex = 0 } } catch { }
+}
 function Open-AiAssistant([string]$Question = '', [string]$AttachLabel = '', [string]$AttachText = '') {
+    if (-not (Test-AiEnabled)) {
+        if (-not (Confirm-Ui "Der KI-Assistent ist ausgeschaltet.`n`nJetzt einschalten? (Jederzeit wieder ausschaltbar unter Einstellungen > KI-Assistent)")) { return }
+        $ui.Assistant_Enabled.IsChecked = $true; Save-AiSettings; Set-AiEnabledView
+    }
     $cur = $ui.Tabs.SelectedItem
     if ($cur -and $cur -ne $ui.TabAssistant) { Set-AiLastPage $cur }
     $ui.TabAssistant.Visibility = 'Visible'
@@ -42814,6 +43138,7 @@ function Show-AiPreview {
 function Show-AiErrorDialog([string]$Text) {
     try {
         if (-not $window -or -not $window.IsVisible) { return $false }
+        if (-not (Test-AiEnabled)) { return $false }
         if (-not $ui.Assistant_ErrorButton -or -not $ui.Assistant_ErrorButton.IsChecked) { return $false }
         $x = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -43057,6 +43382,7 @@ try { Add-AiLogHooks } catch { }
 # Lite-Ansicht: der Assistent bleibt sichtbar
 if ($LiteTabs -notcontains 'TabAssistant') { $LiteTabs += 'TabAssistant' }
 if ($Script:IsLite) { try { $ui.TabAssistant.Visibility = 'Visible' } catch { } }
+if ($ui.Assistant_Enabled) { $ui.Assistant_Enabled.Add_Click({ Save-AiSettings; Set-AiEnabledView; $ui.StatusText.Text = $(if (Test-AiEnabled) { 'KI-Assistent eingeschaltet.' } else { 'KI-Assistent ausgeschaltet.' }) }) }
 Add-SearchEntry 'KI-Assistent' 'KI-Assistent' 'ki ai claude chat frage fragen hilfe assistent anthropic chatgpt openai ollama groq mistral gemini kostenlos erklären' '&#xE99A;' { Open-AiAssistant }
 Add-SearchEntry 'Protokoll vom KI-Assistenten erklären lassen' 'Protokoll' 'ki claude log protokoll erklären fehler warnung' '&#xE99A;' { Start-AiExplainLog }
 Add-SearchEntry 'KI-Anbieter wählen (kostenlos oder bezahlt)' 'KI-Assistent' 'api key schlüssel anbieter anthropic claude openai chatgpt ollama groq openrouter mistral gemini lokal kostenlos gratis token verbrauch limit modell' '&#xE8D7;' { Open-AiAssistant; Set-AiSidebar $true }
@@ -44630,6 +44956,7 @@ try {
 } catch { }
 $startCfg = Read-PflegeConfig
 Set-UiFromConfig $startCfg
+try { Set-AiEnabledView } catch { }
 Update-SettingsInfo
 # Neue/aktualisierte Konfiguration sofort speichern und Zeitplan einrichten, falls aktiv und noch nicht vorhanden
 if (-not (Test-Path -LiteralPath $ConfigFile) -or -not (Get-Content -LiteralPath $ConfigFile -Raw -ErrorAction SilentlyContinue | Select-String '"ConfigVersion"')) { $null = Save-All -Quiet }
