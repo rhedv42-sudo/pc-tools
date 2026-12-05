@@ -60,6 +60,7 @@ jobs:
             Get-Content $gl -Encoding UTF8 | Select-Object -First 200 | ForEach-Object { Write-Host $_ }
             Copy-Item $gl (Join-Path $out 'Oberflaeche-Fehler.log')
           } else { Write-Host '::notice::Keine Fehler in der Oberfläche protokolliert.' }
+          if (Test-Path (Join-Path $out 'xaml-fehler.txt')) { Write-Host '::error::Die Oberfläche (XAML) lässt sich nicht laden:'; Get-Content (Join-Path $out 'xaml-fehler.txt') | Select-Object -First 30 | ForEach-Object { Write-Host $_ }; $fail++ }
           if (Test-Path (Join-Path $out 'test-fehler.txt')) { Get-Content (Join-Path $out 'test-fehler.txt') | ForEach-Object { Write-Host "::warning::$_" } }
           "UITEST_OUT=$out" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           if ($fail) { exit 1 }
@@ -78,7 +79,7 @@ jobs:
           [ -n "$UITEST_OUT" ] || exit 0; d=$(cygpath -u "$UITEST_OUT"); [ -d "$d" ] || exit 0
           R=${{ github.repository }}
           gh api -X POST repos/$R/git/refs -f ref=refs/heads/ci-screens -f sha=${{ github.sha }} >/dev/null 2>&1 || true
-          for f in "$d"/ergebnis.json "$d"/Oberflaeche-Fehler.log "$d"/*TabOverview.png "$d"/*TabDrv.png "$d"/*TabTune.png "$d"/*TabNet.png "$d"/*TabSettings.png "$d"/*TabHwTest.png "$d"/warten-01.png "$d"/warten-03.png "$d"/fenster-03.txt "$d"/test-fehler.txt; do
+          for f in "$d"/ergebnis.json "$d"/Oberflaeche-Fehler.log "$d"/*TabOverview.png "$d"/*TabDrv.png "$d"/*TabTune.png "$d"/*TabNet.png "$d"/*TabSettings.png "$d"/*TabHwTest.png "$d"/warten-01.png "$d"/warten-03.png "$d"/fenster-03.txt "$d"/test-fehler.txt "$d"/xaml-fehler.txt; do
             [ -f "$f" ] || continue
             dest="ui-$(basename "$f")"
             old=$(gh api "repos/$R/contents/$dest?ref=ci-screens" --jq .sha 2>/dev/null || true)

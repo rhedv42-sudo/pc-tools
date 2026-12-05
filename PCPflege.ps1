@@ -23400,8 +23400,8 @@ $pageTune = @"
           <TextBlock Text="Dienste optimieren" FontSize="15" FontWeight="SemiBold" Foreground="#1F2A44"/>
           <TextBlock Text="Nur eine kurze, sichere Liste: Telemetrie, Vorführmodus und Fernzugriff auf die Registrierung werden abgeschaltet, selten gebrauchte Dienste (Fax, Karten, Xbox, Standort ...) starten nur noch bei Bedarf statt bei jedem Windows-Start. Nichts, was Windows Update, Drucken, Netzwerk, Ton oder Sicherheit braucht. Eine Rückfrage vorher, alles umkehrbar." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,8"/>
           <WrapPanel><Button x:Name="BtnSvcScan" Content="Prüfen" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8"/><Button x:Name="BtnSvcApply" Content="Empfehlung anwenden" Padding="14,7" Margin="0,0,8,8"/><Button x:Name="BtnSvcUndo" Content="Rückgängig" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8" IsEnabled="False"/></WrapPanel>
-          <TextBlock x:Name="SvcInfo" Text="Auf &quot;Prüfen&quot; klicken." FontWeight="SemiBold" Foreground="#1F2A44" TextWrapping="Wrap" Margin="0,0,0,6"/>
-          $(New-White (New-DataGrid 'SvcGrid' @('Dienst|Display|*', 'Jetzt|Now|150', 'Empfohlen|Want|100', 'Status|State|110', 'Warum|Why|*') 'Height="220"'))
+          <TextBlock x:Name="SvcOptInfo" Text="Auf &quot;Prüfen&quot; klicken." FontWeight="SemiBold" Foreground="#1F2A44" TextWrapping="Wrap" Margin="0,0,0,6"/>
+          $(New-White (New-DataGrid 'SvcOptGrid' @('Dienst|Display|*', 'Jetzt|Now|150', 'Empfohlen|Want|100', 'Status|State|110', 'Warum|Why|*') 'Height="220"'))
         </StackPanel>
       </Border>
       <Border Background="White" CornerRadius="10" Padding="18,12" Margin="0,0,0,14" BorderBrush="#E2E7F0" BorderThickness="1">
@@ -25909,6 +25909,7 @@ try {
     if ($Script:IsPortable) { $window.Title = 'PC-Tools (portabel vom Stick)' }
 } catch {
     $xErr = $_.Exception.Message
+    if ($env:PCTOOLS_UITEST) { try { New-Item $env:PCTOOLS_UITEST -ItemType Directory -Force | Out-Null; Set-Content -LiteralPath (Join-Path $env:PCTOOLS_UITEST 'xaml-fehler.txt') -Value $_.Exception.ToString() -Encoding UTF8 } catch { }; [Environment]::Exit(3) }
     # Notfall: Oberfläche defekt -> zuerst die gesicherte Vorversion, sonst eine reparierte Version aus der Update-Quelle
     $fixed = $false
     try {
@@ -45352,11 +45353,11 @@ function Get-SvcRows {
         [pscustomobject]@{ Name = $s.Name; Display = $disp; Now = $now; Want = $de[$s.Want]; WantKey = $s.Want; Why = $s.Why; Change = $change; State = $(if ($change) { 'wird geändert' } else { 'passt schon' }) }
     }
 }
-function Update-SvcGrid { $script:SvcRows = @(Get-SvcRows); Set-GridItems $ui.SvcGrid $script:SvcRows; $n = @($script:SvcRows | Where-Object { $_.Change }).Count; $ui.SvcInfo.Text = $(if ($n) { '{0} von {1} Diensten lassen sich entlasten.' -f $n, $script:SvcRows.Count } else { 'Alle Dienste dieser Liste sind schon optimal eingestellt.' }); $ui.BtnSvcUndo.IsEnabled = (Test-Path -LiteralPath $SvcUndoFile) }
+function Update-SvcOptGrid { $script:SvcRows = @(Get-SvcRows); Set-GridItems $ui.SvcOptGrid $script:SvcRows; $n = @($script:SvcRows | Where-Object { $_.Change }).Count; $ui.SvcOptInfo.Text = $(if ($n) { '{0} von {1} Diensten lassen sich entlasten.' -f $n, $script:SvcRows.Count } else { 'Alle Dienste dieser Liste sind schon optimal eingestellt.' }); $ui.BtnSvcUndo.IsEnabled = (Test-Path -LiteralPath $SvcUndoFile) }
 function Invoke-SvcOptimize {
-    if (-not $script:SvcRows) { Update-SvcGrid }
+    if (-not $script:SvcRows) { Update-SvcOptGrid }
     $chg = @($script:SvcRows | Where-Object { $_.Change })
-    if (-not $chg.Count) { $ui.SvcInfo.Text = 'Nichts zu tun.'; return }
+    if (-not $chg.Count) { $ui.SvcOptInfo.Text = 'Nichts zu tun.'; return }
     $q = "Diese Dienste umstellen?`n`n" + ((@($chg | ForEach-Object { '  - {0}: {1} -> {2}' -f $_.Display, $_.Now, $_.Want })) -join "`n") + "`n`n'Manuell' heißt: Windows startet den Dienst, sobald er gebraucht wird. Alles lässt sich mit 'Rückgängig' wiederherstellen."
     if (-not (Confirm-Ui $q)) { return }
     $undo = @(); $err = @()
@@ -45375,7 +45376,7 @@ function Invoke-SvcOptimize {
         $all = @($old) + @($undo | Where-Object { $n = $_.Name; -not @($old | Where-Object { $_.Name -eq $n }).Count })
         ConvertTo-Json -InputObject @($all) -Depth 3 | Set-Content -LiteralPath $SvcUndoFile -Encoding UTF8
     }
-    Update-SvcGrid
+    Update-SvcOptGrid
     $ui.StatusText.Text = 'Dienste: {0} umgestellt.' -f $undo.Count
     if ($err) { Show-UiError ("Nicht alles ging:`n" + ($err -join "`n")) }
 }
@@ -45392,7 +45393,7 @@ function Undo-SvcOptimize {
         } catch { }
     }
     Remove-Item -LiteralPath $SvcUndoFile -Force -ErrorAction SilentlyContinue
-    Update-SvcGrid; $ui.StatusText.Text = 'Dienste: {0} zurückgesetzt.' -f $n
+    Update-SvcOptGrid; $ui.StatusText.Text = 'Dienste: {0} zurückgesetzt.' -f $n
 }
 
 # ---- DNS-Vergleich: misst jeden DNS-Server mit echten Namensauflösungen (Median in ms)
@@ -45707,7 +45708,7 @@ function Update-A11yState {
 }
 # ---- 14.8: Knöpfe
 try {
-    $ui.BtnSvcScan.Add_Click({ Update-SvcGrid })
+    $ui.BtnSvcScan.Add_Click({ Update-SvcOptGrid })
     $ui.BtnSvcApply.Add_Click({ try { Invoke-SvcOptimize } catch { Show-UiError ('Dienste: ' + $_.Exception.Message) } })
     $ui.BtnSvcUndo.Add_Click({ try { Undo-SvcOptimize } catch { Show-UiError ('Rückgängig: ' + $_.Exception.Message) } })
     $ui.BtnDnsBench.Add_Click({ Start-DnsBench })
