@@ -45,7 +45,7 @@ function Get-OsInfo {
 function Get-CpuName { try { return [string]((Get-WmiObject Win32_Processor | Select-Object -First 1).Name).Trim() } catch { return '' } }
 function Get-DiskC {
     $d = Get-WmiObject Win32_LogicalDisk -Filter "DeviceID='C:'"
-    New-Object PSObject -Property @{ SizeGB = [math]::Round($d.Size / 1GB, 0); FreeGB = [math]::Round($d.FreeSpace / 1GB, 1); FreePct = [math]::Round($d.FreeSpace * 100 / [math]::Max(1, $d.Size), 0) }
+    New-Object PSObject -Property @{ SizeGB = [math]::Round($d.Size / 1GB, 0); FreeGB = [math]::Round($d.FreeSpace / 1GB, 1); FreePct = [math]::Round($d.FreeSpace * 100 / [math]::Max([double]1, [double]$d.Size), 0) }
 }
 function Get-AvText {
     try {
