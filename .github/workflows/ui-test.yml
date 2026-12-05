@@ -91,7 +91,7 @@ jobs:
           [ -n "$UITEST_OUT" ] || exit 0; d=$(cygpath -u "$UITEST_OUT"); [ -d "$d" ] || exit 0
           R=${{ github.repository }}
           gh api -X POST repos/$R/git/refs -f ref=refs/heads/ci-screens -f sha=${{ github.sha }} >/dev/null 2>&1 || true
-          for f in "$d"/ergebnis.json "$d"/startzeit.json "$d"/Oberflaeche-Fehler.log "$d"/*TabOverview.png "$d"/*TabDrv.png "$d"/*TabTune.png "$d"/*TabNet.png "$d"/*TabSettings.png "$d"/*TabHwTest.png "$d"/warten-01.png "$d"/warten-03.png "$d"/fenster-03.txt "$d"/test-fehler.txt "$d"/xaml-fehler.txt; do
+          for f in "$d"/ergebnis.json "$d"/startzeit.json "$d"/Oberflaeche-Fehler.log "$d"/*TabOverview.png "$d"/*TabDrv.png "$d"/*TabTune.png "$d"/*TabNet.png "$d"/*TabSettings.png "$d"/*TabHwTest.png "$d"/99-WasIstNeu-hell.png "$d"/99-WasIstNeu-dunkel.png "$d"/warten-01.png "$d"/warten-03.png "$d"/fenster-03.txt "$d"/test-fehler.txt "$d"/xaml-fehler.txt; do
             [ -f "$f" ] || continue
             dest="ui-$(basename "$f")"
             old=$(gh api "repos/$R/contents/$dest?ref=ci-screens" --jq .sha 2>/dev/null || true)

@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.2.0'
+$AppVersion = '15.2.1'
 # 14.9: Startzeit messen (Prozessstart bis Fenster sichtbar) - Ergebnis in startzeit.json und Einstellungen > Stabilität
 $Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
 $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
@@ -22698,6 +22698,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.2.1: Verbessert: Das Fenster "Was ist neu" ist neu gestaltet - gut lesbar im hellen und dunklen Design, mit PC-Tools-Symbol oben, farbigen Symbolen und Kennzeichnung NEU/BEHOBEN für jeden Punkt.',
     'Version 15.2: Neu oben auf der Seite Treiber: "Treiber-Problem beheben" - repariert alle Geräte mit Fehler bis zum Ende und nutzt jetzt zusätzlich den Microsoft Update-Katalog (Treiber über die Hardware-ID, nur von Microsoft signiert). Bleibt ein Gerät übrig, nennt PC-Tools, was es ist, die Hardware-ID und direkte Links zum Treiber.',
     'Version 15.1: BitLocker - TPM-Problem beheben mit einem Klick: Erkennt PC-Tools, dass der Windows-Firmwareschutz (System Guard Secure Launch) das Firmware-Mess-Protokoll verdeckt (z.B. ThinkPad T490/X390), schaltet es ihn aus, prüft nach dem Neustart das Protokoll, richtet den TPM-Schutz ein und bietet danach an, das Start-Passwort zu entfernen. Klappt es nicht, wird alles zurückgedreht.',
     'Version 15.0: BitLocker ausgebaut (Seite Sicherheit > BitLocker > Zustand und Diagnose): verständliche Erklärung, wenn der TPM-Chip wegen eines fehlerhaften Firmware-Mess-Protokolls nicht genutzt werden kann (z.B. ThinkPad T490/X390); Diagnose-Paket für Microsoft und Hersteller (ohne Schlüssel); Anzeige und Einspielen der Secure-Boot-Zertifikate 2023 über den offiziellen Windows-Weg; Hinweis auf BitLocker-Wiederherstellungen der letzten 30 Tage; wo der Schlüssel gesichert ist; Hinweise zu unverschlüsselten Laufwerken, AES 128 und Hardware-Verschlüsselung; Test, welche Tasten beim Start-Passwort (US-Tastatur) zu drücken sind; TPM-Schutz wird auch nach großen Windows-Updates erneut angeboten.',
@@ -31085,7 +31086,7 @@ function Show-StarAsk([switch]$Force) {
     $w.Add_Closed({ if (-not $script:SaDone) { Save-StarState $false 30 } })
     [void]$w.ShowDialog()
 }
-function Show-WhatsNew([string]$Since = '') {
+function Show-WhatsNew([string]$Since = '', [switch]$Return) {
     $sv = $null; try { if ($Since) { $sv = [version](($Since -split '[^0-9.]')[0]) } } catch { }
     $items = [System.Collections.Generic.List[object]]::new()
     foreach ($n in @($ManualNews)) {
@@ -31099,34 +31100,104 @@ function Show-WhatsNew([string]$Since = '') {
     $items = @($items | Sort-Object Ver -Descending | Select-Object -First 12)
     $x = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="PC-Tools - Was ist neu" Width="760" Height="620" WindowStartupLocation="CenterOwner" FontFamily="Segoe UI" FontSize="13.5" Background="#F4F6FA">
-  <Grid Margin="22"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-    <StackPanel><TextBlock x:Name="WnHead" FontSize="24" FontWeight="SemiBold" Foreground="#1F2A44"/><TextBlock x:Name="WnSub" Foreground="#6B7890" Margin="0,4,0,12" TextWrapping="Wrap"/></StackPanel>
-    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="WnList"/></ScrollViewer>
-    <Grid Grid.Row="2" Margin="0,14,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <CheckBox x:Name="WnAgain" Content="Nach jedem Update anzeigen" IsChecked="True" VerticalAlignment="Center" Foreground="#475569"/>
-      <StackPanel Grid.Column="1" Orientation="Horizontal"><Button x:Name="WnWeb" Content="Webseite / alle Versionen" Padding="14,7" Margin="0,0,8,0"/><Button x:Name="WnOk" Content="Los geht's" Padding="18,7" IsDefault="True" IsCancel="True"/></StackPanel>
-    </Grid>
+        Title="PC-Tools - Was ist neu" Width="820" Height="680" MinWidth="560" MinHeight="420" WindowStartupLocation="CenterOwner" FontFamily="Segoe UI" FontSize="14" Background="#F4F6FA">
+  <Window.Resources>
+    <Style x:Key="Btn" TargetType="Button">
+      <Setter Property="Foreground" Value="#1F2A44"/><Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#D3DBEA"/><Setter Property="Padding" Value="16,8"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.88"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+  </Window.Resources>
+  <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Border Padding="26,22,26,20">
+      <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#2D7FF9" Offset="0"/><GradientStop Color="#7C3AED" Offset="1"/></LinearGradientBrush></Border.Background>
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Width="60" Height="60" CornerRadius="16" Background="#33FFFFFF" Margin="0,0,18,0" VerticalAlignment="Center">
+          <Grid><Image x:Name="WnLogo" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality"/><TextBlock x:Name="WnLogoFb" Text="&#xE734;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="30" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/></Grid>
+        </Border>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+          <TextBlock x:Name="WnHead" FontSize="26" FontWeight="Bold" Foreground="White"/>
+          <TextBlock x:Name="WnSub" Foreground="#E6EEFF" FontSize="14" Margin="0,4,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="22,18,22,6"><StackPanel x:Name="WnList"/></ScrollViewer>
+    <Border Grid.Row="2" BorderBrush="#E2E7F0" BorderThickness="0,1,0,0" Padding="22,14">
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <CheckBox x:Name="WnAgain" Content="Nach jedem Update anzeigen" IsChecked="True" VerticalAlignment="Center" Foreground="#475569"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal">
+          <Button x:Name="WnWeb" Style="{StaticResource Btn}" Margin="0,0,10,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE774;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Alle Versionen"/></StackPanel></Button>
+          <Button x:Name="WnOk" Style="{StaticResource Btn}" IsDefault="True" IsCancel="True" Foreground="White" BorderBrush="#2D7FF9"><Button.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#2D7FF9" Offset="0"/><GradientStop Color="#7C3AED" Offset="1"/></LinearGradientBrush></Button.Background><StackPanel Orientation="Horizontal"><TextBlock Text="Los geht's" FontWeight="SemiBold"/><TextBlock Text="&#xE72A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" VerticalAlignment="Center" Margin="8,0,0,0"/></StackPanel></Button>
+        </StackPanel>
+      </Grid>
+    </Border>
   </Grid>
 </Window>
 "@
     $w = [Windows.Markup.XamlReader]::Parse((Convert-ThemeXaml $x)); try { $w.Owner = $window } catch { }
+    try { if ($window.Icon) { $w.Icon = $window.Icon; $w.FindName('WnLogo').Source = $window.Icon } else { throw 'kein Symbol' } } catch { $w.FindName('WnLogo').Visibility = 'Collapsed'; $w.FindName('WnLogoFb').Visibility = 'Visible' }
     $w.FindName('WnHead').Text = ((T 'Neu in PC-Tools') + ' ' + $AppVersion)
     $w.FindName('WnSub').Text = $(if ($sv) { (T 'Seit deiner letzten Version') + (' ({0}) ' -f $Since) + (T 'ist das dazugekommen:') } else { (T 'Das ist neu:') })
     $list = $w.FindName('WnList')
-    foreach ($it in $items) {
-        $b = New-Object Windows.Controls.Border; $b.Background = New-UiBrush '#FFFFFF'; $b.CornerRadius = '10'; $b.Padding = '14,10'; $b.Margin = '0,0,0,10'; $b.BorderBrush = New-UiBrush '#E2E7F0'; $b.BorderThickness = '1'
-        $sp = New-Object Windows.Controls.StackPanel
-        $h = New-Object Windows.Controls.TextBlock; $h.Text = ('Version {0}' -f $it.Ver); $h.FontWeight = 'SemiBold'; $h.FontSize = 15; $h.Foreground = New-UiBrush '#2D7FF9'; [void]$sp.Children.Add($h)
-        foreach ($part in @(([string]$it.Text) -split '(?<=\.)\s+(?=Neu|Außerdem|Dazu|Behoben|Verbessert)')) {
-            $t = New-Object Windows.Controls.TextBlock; $t.Text = (T ([string]$part)); $t.TextWrapping = 'Wrap'; $t.Margin = '0,6,0,0'; $t.Foreground = New-UiBrush '#1F2A44'; [void]$sp.Children.Add($t)
+    $ico = 'Segoe Fluent Icons, Segoe MDL2 Assets'
+    # Symbol und Farbe je nach Inhalt
+    $pick = {
+        param([string]$t)
+        switch -Regex ($t) {
+            '^(Behoben|Korrigiert)' { return @([char]0xE90F, '#16A34A', 'Behoben') }
+            'BitLocker|TPM|Secure Boot|Sicherheit|Virenschutz|Kennw' { return @([char]0xE72E, '#0D9488', '') }
+            'Treiber' { return @([char]0xE7F8, '#2D7FF9', '') }
+            'schneller|Start|Leistung|Tempo' { return @([char]0xE945, '#EA580C', '') }
+            'Netzwerk|DNS|WLAN|Internet' { return @([char]0xE774, '#0891B2', '') }
+            'Taskleiste|Oberfläche|Design|Symbol' { return @([char]0xE790, '#DB2777', '') }
+            'KI|Assistent' { return @([char]0xE99A, '#7C3AED', '') }
+            'Speicher|Ordner|Aufräum' { return @([char]0xE74D, '#CA8A04', '') }
+            default { return @([char]0xE734, '#7C3AED', '') }
         }
-        $b.Child = $sp; [void]$list.Children.Add($b)
+    }
+    $first = $true
+    foreach ($it in $items) {
+        $card = New-Object Windows.Controls.Border; $card.Background = New-UiBrush 'White'; $card.CornerRadius = '14'; $card.Padding = '18,14,18,8'; $card.Margin = '0,0,0,14'; $card.BorderBrush = New-UiBrush '#E2E7F0'; $card.BorderThickness = '1'
+        $sp = New-Object Windows.Controls.StackPanel
+        $hd = New-Object Windows.Controls.StackPanel; $hd.Orientation = 'Horizontal'; $hd.Margin = '0,0,0,6'
+        $pill = New-Object Windows.Controls.Border; $pill.CornerRadius = '10'; $pill.Padding = '10,3'; $pill.Background = New-UiBrush $(if ($first) { '#2D7FF9' } else { '#E6F0FF' })
+        $pt = New-Object Windows.Controls.TextBlock; $pt.Text = ('Version {0}' -f $it.Ver); $pt.FontWeight = 'SemiBold'; $pt.FontSize = 13; $pt.Foreground = $(if ($first) { [Windows.Media.Brushes]::White } else { New-UiBrush '#2D7FF9' })
+        $pill.Child = $pt; [void]$hd.Children.Add($pill)
+        if ($first -and $it.Ver.ToString() -eq $AppVersion) { $nw = New-Object Windows.Controls.TextBlock; $nw.Text = 'diese Version'; $nw.Foreground = New-UiBrush '#6B7890'; $nw.FontSize = 12; $nw.VerticalAlignment = 'Center'; $nw.Margin = '10,0,0,0'; [void]$hd.Children.Add($nw) }
+        [void]$sp.Children.Add($hd)
+        $parts = @(([string]$it.Text) -split '(?<=[.!])\s+(?=(Neu|Außerdem|Dazu|Behoben|Verbessert|Wichtig|Hinweis)\b)' | Where-Object { $_ -and $_ -notmatch '^(Neu|Außerdem|Dazu|Behoben|Verbessert|Wichtig|Hinweis)$' })
+        foreach ($part in $parts) {
+            $txt = (T ([string]$part)).Trim()
+            $p = & $pick $txt
+            $tag = ''
+            if ($txt -match '^(Neu|Verbessert|Behoben|Wichtig|Hinweis|Außerdem|Dazu)\b([^:]{0,50}):\s*') {
+                $tag = $Matches[1]; $where = $Matches[2].Trim(); $rest = $txt.Substring($Matches[0].Length)
+                if ($rest) { $rest = $rest.Substring(0, 1).ToUpper() + $rest.Substring(1) }
+                $txt = $(if ($where) { $where.Substring(0, 1).ToUpper() + $where.Substring(1) + ': ' + $rest } else { $rest })
+            }
+            $row = New-Object Windows.Controls.Grid; $row.Margin = '0,6,0,8'
+            $c1 = New-Object Windows.Controls.ColumnDefinition; $c1.Width = 'Auto'; $c2 = New-Object Windows.Controls.ColumnDefinition; [void]$row.ColumnDefinitions.Add($c1); [void]$row.ColumnDefinitions.Add($c2)
+            $tile = New-Object Windows.Controls.Border; $tile.Width = 34; $tile.Height = 34; $tile.CornerRadius = '9'; $tile.VerticalAlignment = 'Top'; $tile.Margin = '0,1,12,0'
+            $bc = (New-Object Windows.Media.BrushConverter).ConvertFromString($p[1]); $tb = $bc.Clone(); $tb.Opacity = 0.16; $tile.Background = $tb
+            $ic = New-Object Windows.Controls.TextBlock; $ic.Text = [string]$p[0]; $ic.FontFamily = $ico; $ic.FontSize = 17; $ic.Foreground = $bc; $ic.HorizontalAlignment = 'Center'; $ic.VerticalAlignment = 'Center'
+            $tile.Child = $ic; [void]$row.Children.Add($tile)
+            $tx = New-Object Windows.Controls.StackPanel; [Windows.Controls.Grid]::SetColumn($tx, 1)
+            if (-not $tag -and $p[2]) { $tag = $p[2] }
+            if ($tag) {
+                $tg = New-Object Windows.Controls.TextBlock; $tg.Text = $tag.ToUpper(); $tg.FontSize = 11; $tg.FontWeight = 'Bold'; $tg.Foreground = $bc; $tg.Margin = '0,0,0,2'; [void]$tx.Children.Add($tg)
+            }
+            $t = New-Object Windows.Controls.TextBlock; $t.Text = $txt; $t.TextWrapping = 'Wrap'; $t.FontSize = 14; $t.LineHeight = 21; $t.Foreground = New-UiBrush '#1F2A44'
+            [void]$tx.Children.Add($t); [void]$row.Children.Add($tx)
+            [void]$sp.Children.Add($row)
+        }
+        $card.Child = $sp; [void]$list.Children.Add($card)
+        $first = $false
     }
     $script:WnWin = $w
     $w.FindName('WnOk').Add_Click({ $script:WnWin.Close() })
-    $w.FindName('WnWeb').Add_Click({ try { Start-Process 'https://rhedv42-sudo.github.io/pc-tools/#neu' } catch { } })
+    $w.FindName('WnWeb').Add_Click({ try { Start-Process 'https://github.com/rhedv42-sudo/pc-tools/releases' } catch { } })
     $w.Add_Closed({ try { if (-not $script:WnWin.FindName('WnAgain').IsChecked) { Set-Content -LiteralPath (Join-Path $DataDir 'neuigkeiten-aus.txt') -Value '1' -Encoding ASCII } else { Remove-Item -LiteralPath (Join-Path $DataDir 'neuigkeiten-aus.txt') -Force -ErrorAction SilentlyContinue } } catch { } })
+    if ($Return) { return $w }
     [void]$w.ShowDialog()
 }
 # ---------------------------------------------------------------- Ninite: Programmauswahl
@@ -46252,6 +46323,17 @@ if ($env:PCTOOLS_UITEST) {
             $script:UiTestIdx++
             if ($script:UiTestIdx -ge $script:UiTestTabs.Count -or ((Get-Date) - $script:UiTestT0).TotalMinutes -gt 12) {
                 $script:UiTestTimer.Stop()
+                # Bildschirmfoto vom Fenster "Was ist neu"
+                $dk0 = $Script:Dark
+                foreach ($dk in @($false, $true)) { try {
+                    $Script:Dark = $dk
+                    $wn = Show-WhatsNew '14.6.0' -Return; $wn.Owner = $null; $wn.WindowStartupLocation = 'Manual'; $wn.Left = 0; $wn.Top = 0; $wn.Show(); $wn.UpdateLayout()
+                    [Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([action] {}, [Windows.Threading.DispatcherPriority]::ContextIdle)
+                    $el = $wn.Content; $bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int]$el.ActualWidth), ([int]$el.ActualHeight), 96, 96, ([Windows.Media.PixelFormats]::Pbgra32); $bmp.Render($el)
+                    $enc = New-Object Windows.Media.Imaging.PngBitmapEncoder; $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bmp)); $fs = [IO.File]::Create((Join-Path $script:UiTestDir ('99-WasIstNeu-{0}.png' -f $(if ($dk) { 'dunkel' } else { 'hell' })))); try { $enc.Save($fs) } finally { $fs.Close() }
+                    $wn.Close()
+                } catch { try { Add-Content -LiteralPath (Join-Path $script:UiTestDir 'test-fehler.txt') -Value ('Was ist neu: ' + $_.Exception.ToString()) } catch { } } }
+                $Script:Dark = $dk0
                 [pscustomobject]@{ Version = $AppVersion; Tabs = $script:UiTestRes.ToArray(); Seconds = [int]((Get-Date) - $script:UiTestT0).TotalSeconds } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $script:UiTestDir 'ergebnis.json') -Encoding UTF8
                 [Environment]::Exit(0)
             }
