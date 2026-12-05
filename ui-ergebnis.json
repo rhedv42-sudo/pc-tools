@@ -1,5 +1,5 @@
 ﻿{
-    "Version":  "15.2.5",
+    "Version":  "15.3",
     "Tabs":  [
                  {
                      "Tab":  "TabOverview",
@@ -297,5 +297,5 @@
                      "Error":  ""
                  }
              ],
-    "Seconds":  241
+    "Seconds":  213
 }
