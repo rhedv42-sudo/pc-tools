@@ -3,7 +3,7 @@
 # Wird automatisch gestartet, wenn PC-Tools ein Windows älter als 10 erkennt.
 # Bewusst nur PowerShell-2.0-Befehle: kein [ordered], kein ::new(), kein -in, kein ConvertTo-Json, kein Get-CimInstance.
 
-$ClassicVersion = '1.0'
+$ClassicVersion = '1.1'
 $ErrorActionPreference = 'Continue'
 
 # ---- Als Administrator neu starten (Aufräumen, Autostart für alle Benutzer, Systemprüfung brauchen das)
@@ -123,6 +123,7 @@ function Show-Overview {
         ('Letzter Start:   ' + $(if ($o.Boot) { $o.Boot.ToString('dd.MM.yyyy HH:mm') } else { 'unbekannt' })),
         '',
         'Was PC-Tools Classic kann:',
+        '  Updates        - Windows-Updates, Treiber und Programme (NinitePro, Chocolatey, Ninite)',
         '  Aufräumen      - Temp-Dateien, Update-Reste, Papierkorb, Miniaturansichten',
         '  Autostart      - Programme, die mit Windows starten, an- und ausschalten (umkehrbar)',
         '  Treiber        - Geräte mit Problem finden, Hardware-ID kopieren, Treiber suchen',
@@ -134,8 +135,8 @@ function Show-Overview {
 }
 $bOvRefresh = New-Button $tOv 'Neu prüfen' 10 460 140
 $bOvRefresh.Add_Click({ Show-Overview })
-$bOvAll = New-Button $tOv 'Aufräumen + Systemprüfung (1 Klick)' 160 460 260
-$bOvAll.Add_Click({ $tabs.SelectedTab = $script:tClean; Invoke-Clean; Invoke-SfcStart })
+$bOvAll = New-Button $tOv 'Alles pflegen (1 Klick)' 160 460 260
+$bOvAll.Add_Click({ $tabs.SelectedTab = $script:tClean; Invoke-Clean; Update-Programs; $tabs.SelectedTab = $tUpd; Find-WuUpdates 'Software'; Install-WuSelected; Find-WuUpdates 'Driver'; Install-WuSelected; Invoke-SfcStart })
 Show-Overview
 
 # ================================================================ Aufräumen
@@ -269,6 +270,104 @@ $bAutoMs = New-Button $tAuto 'Windows-Systemkonfiguration' 310 438 200
 $bAutoMs.Add_Click({ Start-Process msconfig.exe })
 $tAuto.Add_Enter({ if ($lvA.Items.Count -eq 0) { Show-Autostart } })
 
+# ================================================================ Updates (Windows, Treiber, Programme)
+$tUpd = New-Tab 'Updates'
+New-Label $tUpd 'Windows-Updates und Treiber über Windows Update, Programme über NinitePro (falls vorhanden), Chocolatey (falls installiert) oder Ninite.' 10 8 840 22 | Out-Null
+$lvU = New-Object Windows.Forms.ListView
+$lvU.View = 'Details'; $lvU.CheckBoxes = $true; $lvU.FullRowSelect = $true
+$lvU.Location = New-Object Drawing.Point(10, 34); $lvU.Size = New-Object Drawing.Size(840, 250)
+[void]$lvU.Columns.Add('Update', 560); [void]$lvU.Columns.Add('Art', 90); [void]$lvU.Columns.Add('Größe', 90)
+$tUpd.Controls.Add($lvU)
+$updOut = New-OutBox $tUpd 10 330 840 140
+$script:UpdColl = $null
+function Test-Win7Sha2 {
+    # Windows 7 findet ohne SHA-2-Unterstützung (KB4474419, KB4490628) seit 2019 keine Updates mehr
+    $v = [Environment]::OSVersion.Version
+    if (-not ($v.Major -eq 6 -and $v.Minor -eq 1)) { return '' }
+    $hf = @(Get-HotFix -ErrorAction SilentlyContinue | ForEach-Object { $_.HotFixID })
+    $miss = @(); foreach ($k in 'KB4474419', 'KB4490628') { if (-not ($hf -contains $k)) { $miss += $k } }
+    if ($miss.Count) { return ('Windows 7 braucht für Updates zuerst die SHA-2-Pakete ' + ($miss -join ' und ') + ' (Microsoft-Katalog, Knopf "SHA-2-Pakete laden"). Ohne sie findet Windows Update nichts.') }
+    return ''
+}
+function Find-WuUpdates([string]$Type) {
+    $lvU.Items.Clear(); $updOut.Clear()
+    $w = Test-Win7Sha2; if ($w) { $updOut.AppendText($w + "`r`n`r`n") }
+    Set-Status ('Windows Update sucht nach ' + $(if ($Type -eq 'Driver') { 'Treibern' } else { 'Updates' }) + ' ... (kann einige Minuten dauern)')
+    try {
+        $ses = New-Object -ComObject Microsoft.Update.Session; $ses.ClientApplicationID = 'PC-Tools Classic'
+        $sr = $ses.CreateUpdateSearcher()
+        $res = $sr.Search("IsInstalled=0 and IsHidden=0 and Type='" + $Type + "'")
+        $script:UpdColl = $res.Updates
+        for ($i = 0; $i -lt $res.Updates.Count; $i++) {
+            $u = $res.Updates.Item($i)
+            $it = New-Object Windows.Forms.ListViewItem([string]$u.Title)
+            [void]$it.SubItems.Add($(if ($Type -eq 'Driver') { 'Treiber' } elseif ($u.AutoSelectOnWebSites) { 'wichtig' } else { 'optional' }))
+            [void]$it.SubItems.Add(('{0:N0} MB' -f ([double]$u.MaxDownloadSize / 1MB)))
+            $it.Checked = ($Type -eq 'Driver' -or $u.AutoSelectOnWebSites); $it.Tag = $i; [void]$lvU.Items.Add($it)
+        }
+        $updOut.AppendText(('{0} {1} gefunden.' -f $res.Updates.Count, $(if ($Type -eq 'Driver') { 'Treiber' } else { 'Update(s)' })) + "`r`n")
+        Set-Status ('{0} gefunden - Auswahl prüfen und "Ausgewählte installieren"' -f $res.Updates.Count)
+    } catch { $updOut.AppendText('Windows Update nicht erreichbar: ' + $_.Exception.Message + "`r`n"); Set-Status 'Windows Update nicht erreichbar.' }
+}
+function Install-WuSelected {
+    if (-not $script:UpdColl) { Set-Status 'Bitte zuerst suchen.'; return }
+    $col = New-Object -ComObject Microsoft.Update.UpdateColl
+    foreach ($it in @($lvU.Items)) { if ($it.Checked) { $u = $script:UpdColl.Item([int]$it.Tag); if (-not $u.EulaAccepted) { try { $u.AcceptEula() } catch { } }; [void]$col.Add($u) } }
+    if ($col.Count -eq 0) { Set-Status 'Nichts ausgewählt.'; return }
+    try {
+        $ses = New-Object -ComObject Microsoft.Update.Session; $ses.ClientApplicationID = 'PC-Tools Classic'
+        Set-Status ('Lade {0} Update(s) herunter ...' -f $col.Count)
+        $dl = $ses.CreateUpdateDownloader(); $dl.Updates = $col; $null = $dl.Download()
+        Set-Status ('Installiere {0} Update(s) ...' -f $col.Count)
+        $ins = $ses.CreateUpdateInstaller(); $ins.Updates = $col; $r = $ins.Install()
+        for ($i = 0; $i -lt $col.Count; $i++) {
+            $rc = [int]$r.GetUpdateResult($i).ResultCode
+            $txt = 'Code ' + $rc; if ($rc -eq 2) { $txt = 'installiert' } elseif ($rc -eq 3) { $txt = 'installiert (mit Fehlern)' } elseif ($rc -eq 4) { $txt = 'FEHLGESCHLAGEN' } elseif ($rc -eq 5) { $txt = 'abgebrochen' }
+            $updOut.AppendText($col.Item($i).Title + ': ' + $txt + "`r`n"); Write-CLog ('Update ' + $col.Item($i).Title + ': ' + $txt)
+        }
+        if ($r.RebootRequired) { $updOut.AppendText("`r`nNeustart nötig, damit die Updates aktiv werden.`r`n") }
+        Set-Status 'Updates fertig.'
+    } catch { $updOut.AppendText('Fehler: ' + $_.Exception.Message + "`r`n"); Set-Status 'Updates mit Fehler beendet.' }
+}
+function Find-NinitePro {
+    $c = @((Join-Path (Split-Path -Parent $MyInvocation.ScriptName) 'NinitePro.exe'), (Join-Path $env:ProgramData 'PCPflege\NinitePro.exe'), (Join-Path $script:DataDir 'NinitePro.exe'), 'C:\Tools\PCPflege\NinitePro.exe', 'C:\Tools\NinitePro.exe', (Join-Path ([Environment]::GetFolderPath('Desktop')) 'NinitePro.exe'), (Join-Path $env:USERPROFILE 'Downloads\NinitePro.exe'))
+    foreach ($p in $c) { if ($p -and (Test-Path $p)) { return $p } }
+    return $null
+}
+function Update-Programs {
+    $updOut.Clear(); $done = $false
+    $np = Find-NinitePro
+    if ($np) {
+        $rep = Join-Path $script:DataDir ('Ninite-' + (Get-Date).ToString('yyyyMMdd-HHmmss') + '.txt')
+        Set-Status 'NinitePro aktualisiert alle installierten Programme ... (einige Minuten)'
+        $p = Start-Process $np -ArgumentList ('/updateonly /silent "' + $rep + '" /disableshortcuts /nocache') -Wait -PassThru
+        $updOut.AppendText('NinitePro fertig (Code ' + $p.ExitCode + ').' + "`r`n")
+        if (Test-Path $rep) { $updOut.AppendText(([IO.File]::ReadAllText($rep)) + "`r`n") }
+        Write-CLog 'NinitePro Update'; $done = $true
+    }
+    $choco = Join-Path $env:ProgramData 'chocolatey\bin\choco.exe'
+    if (Test-Path $choco) {
+        Set-Status 'Chocolatey aktualisiert alle Programme ...'
+        $p = Start-Process $choco -ArgumentList 'upgrade all -y --no-progress' -Wait -PassThru -WindowStyle Minimized
+        $updOut.AppendText('Chocolatey fertig (Code ' + $p.ExitCode + ').' + "`r`n"); $done = $true
+    }
+    if (-not $done) {
+        $updOut.AppendText("Weder NinitePro noch Chocolatey gefunden.`r`n`r`nSo geht es trotzdem:`r`n- Ninite (kostenlos): auf ninite.com die installierten Programme anhaken, Datei laden und starten - sie installiert neueste Versionen und aktualisiert vorhandene. Die Datei aufheben und später einfach erneut starten = alle Updates.`r`n- NinitePro (kostenpflichtig): NinitePro.exe neben PC-Tools Classic, auf den Desktop oder nach C:\Tools legen - dann aktualisiert dieser Knopf alles automatisch.`r`n")
+        Set-Status 'Ninite-Seite wird geöffnet.'
+        Start-Process 'https://ninite.com/'
+    } else { Set-Status 'Programm-Updates fertig.' }
+}
+$bUpdWin = New-Button $tUpd 'Windows-Updates suchen' 10 290 180
+$bUpdWin.Add_Click({ Find-WuUpdates 'Software' })
+$bUpdDrv = New-Button $tUpd 'Treiber suchen' 196 290 130
+$bUpdDrv.Add_Click({ Find-WuUpdates 'Driver' })
+$bUpdIns = New-Button $tUpd 'Ausgewählte installieren' 332 290 170
+$bUpdIns.Add_Click({ Install-WuSelected })
+$bUpdProg = New-Button $tUpd 'Programme aktualisieren (Ninite)' 508 290 210
+$bUpdProg.Add_Click({ Update-Programs })
+$bUpdSha = New-Button $tUpd 'SHA-2-Pakete laden' 724 290 126
+$bUpdSha.Add_Click({ Start-Process 'https://www.catalog.update.microsoft.com/Search.aspx?q=KB4474419'; Start-Process 'https://www.catalog.update.microsoft.com/Search.aspx?q=KB4490628' })
+
 # ================================================================ Treiber
 $tDrv = New-Tab 'Treiber'
 New-Label $tDrv 'Geräte mit Problem (gelbes Ausrufezeichen im Geräte-Manager). Für Windows 7/8 gibt es Treiber meist nur noch beim Hersteller des PCs oder im Microsoft-Update-Katalog.' 10 8 840 36 | Out-Null
@@ -397,5 +496,31 @@ $bPcT = New-Button $tUp 'PC-Tools (normale Version)' 390 370 220
 $bPcT.Add_Click({ Start-Process 'https://github.com/rhedv42-sudo/pc-tools/releases/latest' })
 $tUp.Add_Enter({ Show-Upgrade })
 
+# ---- Oberflächentest (GitHub Actions): nur mit Umgebungsvariable PCTOOLS_CLASSIC_UITEST = Ausgabeordner
+if ($env:PCTOOLS_CLASSIC_UITEST) {
+    $script:TDir = $env:PCTOOLS_CLASSIC_UITEST; if (-not (Test-Path $script:TDir)) { New-Item -Path $script:TDir -ItemType Directory -Force | Out-Null }
+    $script:TIdx = -1; $script:TRes = @(); $script:Err0 = $Error.Count
+    $script:TTimer = New-Object Windows.Forms.Timer; $script:TTimer.Interval = 2500
+    $script:TTimer.Add_Tick({
+        try {
+            if ($script:TIdx -ge 0) {
+                $pg = $tabs.TabPages[$script:TIdx]
+                $bmp = New-Object Drawing.Bitmap($form.Width, $form.Height)
+                $form.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $form.Width, $form.Height)))
+                $bmp.Save((Join-Path $script:TDir ('{0:00}-{1}.png' -f $script:TIdx, ($pg.Text -replace '[^A-Za-z0-9]', ''))), [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+                $script:TRes += ($pg.Text + ': ok')
+            }
+            $script:TIdx++
+            if ($script:TIdx -ge $tabs.TabPages.Count) {
+                $script:TTimer.Stop()
+                $errs = @(); for ($i = 0; $i -lt ($Error.Count - $script:Err0); $i++) { $errs += [string]$Error[$i] }
+                Set-Content -Path (Join-Path $script:TDir 'ergebnis.txt') -Value (@('Seiten: ' + $tabs.TabPages.Count, 'Fehler: ' + $errs.Count) + $script:TRes + @('---') + $errs)
+                $form.Close(); return
+            }
+            $tabs.SelectedIndex = $script:TIdx
+        } catch { Add-Content -Path (Join-Path $script:TDir 'test-fehler.txt') -Value ([string]$_) }
+    })
+    $form.Add_Shown({ $script:TTimer.Start() })
+}
 Write-CLog ('Start PC-Tools Classic ' + $ClassicVersion + ' auf ' + $os.Name)
 [void]$form.ShowDialog()

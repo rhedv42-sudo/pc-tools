@@ -1,0 +1,74 @@
+name: Classic-Test (Windows 7/8-Version)
+
+# Startet PC-Tools Classic auf Windows, klickt alle Seiten durch, macht Bildschirmfotos
+# und prüft, ob nur Befehle aus PowerShell 2.0 (Windows 7) verwendet werden.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['PCToolsClassic.ps1', '.github/workflows/classic-test.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  classic:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nur PowerShell-2.0-Befehle? (Windows 7)
+        shell: powershell
+        run: |
+          $txt = Get-Content PCToolsClassic.ps1 -Raw
+          $bad = @()
+          $rules = [ordered]@{ '::new\(' = 'Klasse::new() gibt es erst ab PowerShell 5'; '\[ordered\]' = '[ordered] gibt es erst ab PowerShell 3'; '\s-(not)?in\s' = '-in/-notin gibt es erst ab PowerShell 3'; 'ConvertTo-Json|ConvertFrom-Json' = 'JSON-Befehle gibt es erst ab PowerShell 3'; 'Get-CimInstance|Set-CimInstance|Invoke-CimMethod' = 'CIM-Befehle gibt es erst ab PowerShell 3'; '\[pscustomobject\]' = '[pscustomobject] erst ab PowerShell 3'; 'Invoke-WebRequest|Invoke-RestMethod' = 'Web-Befehle erst ab PowerShell 3'; '-ErrorAction Ignore' = 'Ignore erst ab PowerShell 3'; '\$PSScriptRoot' = '$PSScriptRoot gibt es in Skripten erst ab PowerShell 3' }
+          $lines = $txt -split "`r?`n"
+          for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^\s*#') { continue }; foreach ($k in $rules.Keys) { if ($lines[$i] -match $k) { $bad += ('Zeile {0}: {1}' -f ($i + 1), $rules[$k]) } } }
+          if ($bad.Count) { $bad | ForEach-Object { Write-Host "::error::$_" }; exit 1 }
+          $e = $null; [void][Management.Automation.Language.Parser]::ParseFile((Resolve-Path PCToolsClassic.ps1), [ref]$null, [ref]$e)
+          if ($e.Count) { $e | ForEach-Object { Write-Host "::error::$($_.Message) (Zeile $($_.Extent.StartLineNumber))" }; exit 1 }
+          if (Get-Command powershell.exe -ErrorAction SilentlyContinue) {
+            $o = & powershell.exe -Version 2 -NoProfile -Command '$PSVersionTable.PSVersion.Major' 2>&1
+            if ("$o" -match '^2') {
+              & powershell.exe -Version 2 -NoProfile -Command "`$t = [IO.File]::ReadAllText('$((Resolve-Path PCToolsClassic.ps1).Path)'); `$null = [ScriptBlock]::Create(`$t); 'PS2-Parser: ok'"
+              if ($LASTEXITCODE) { Write-Host '::error::PowerShell 2.0 kann die Datei nicht lesen'; exit 1 }
+            } else { Write-Host '::notice::PowerShell 2.0 ist auf diesem Runner nicht installiert - nur Regelprüfung.' }
+          }
+          Write-Host '::notice::PowerShell-2.0-Verträglichkeit: ok'
+      - name: Classic starten und alle Seiten öffnen
+        shell: powershell
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'classic'; New-Item $out -ItemType Directory -Force | Out-Null
+          $env:PCTOOLS_CLASSIC_UITEST = $out
+          $p = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', (Join-Path $PWD 'PCToolsClassic.ps1')) -PassThru
+          if (-not $p.WaitForExit(240000)) { try { $p.Kill() } catch { }; Write-Host '::error::Classic hat sich nicht beendet' }
+          $r = Join-Path $out 'ergebnis.txt'
+          if (-not (Test-Path $r)) { Write-Host '::error::Kein Ergebnis'; if (Test-Path (Join-Path $out 'test-fehler.txt')) { Get-Content (Join-Path $out 'test-fehler.txt') }; exit 1 }
+          Get-Content $r | ForEach-Object { Write-Host $_ }
+          if (Test-Path (Join-Path $out 'test-fehler.txt')) { Get-Content (Join-Path $out 'test-fehler.txt') | ForEach-Object { Write-Host "::warning::$_" } }
+          $n = [int](((Get-Content $r)[1]) -replace '\D', '')
+          if ($n -gt 0) { Write-Host "::warning::$n Fehler beim Durchklicken (Details oben)" }
+          "CL_OUT=$out" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Bildschirmfotos aufheben
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: classic-test
+          path: ${{ env.CL_OUT }}
+      - name: Bildschirmfotos in Zweig ci-screens ablegen
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -n "$CL_OUT" ] || exit 0; d=$(cygpath -u "$CL_OUT"); [ -d "$d" ] || exit 0
+          R=${{ github.repository }}
+          for f in "$d"/*.png "$d"/ergebnis.txt "$d"/test-fehler.txt; do
+            [ -f "$f" ] || continue
+            dest="classic-$(basename "$f")"
+            old=$(gh api "repos/$R/contents/$dest?ref=ci-screens" --jq .sha 2>/dev/null || true)
+            base64 -w0 "$f" > /tmp/b64
+            if [ -n "$old" ]; then a=(-f sha="$old"); else a=(); fi
+            gh api -X PUT "repos/$R/contents/$dest" -f message="Classic-Test $dest" -f branch=ci-screens "${a[@]}" -F content=@/tmp/b64 >/dev/null && echo "abgelegt $dest" || true
+          done
