@@ -28,7 +28,21 @@ jobs:
           @{ Version = $ver; Seen = (Get-Date).ToString('s') } | ConvertTo-Json | Set-Content (Join-Path $data 'gesehen.json') -Encoding UTF8
           $env:PCPFLEGE_DATA = $data; $env:PCTOOLS_UITEST = $out
           $p = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', (Join-Path $PWD 'PCPflege.ps1')) -PassThru
-          if (-not $p.WaitForExit(20 * 60 * 1000)) { Write-Host '::error::PC-Tools hat sich nach 20 Minuten nicht beendet (hängt ein Dialog?)'; try { $p.Kill() } catch { } }
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          $n = 0
+          while (-not $p.WaitForExit(90 * 1000)) {
+            $n++
+            # Zwischenstand: Bildschirmfoto des ganzen Desktops und offene Fenster (zeigt hängende Dialoge)
+            try {
+              $b = [Windows.Forms.SystemInformation]::VirtualScreen; $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
+              $g = [Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size); $g.Dispose()
+              $bmp.Save((Join-Path $out ('warten-{0:00}.png' -f $n)), [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+            } catch { Write-Host "Bildschirmfoto nicht möglich: $_" }
+            $wins = @(Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { '{0} [{1}]: {2}' -f $_.ProcessName, $_.Id, $_.MainWindowTitle })
+            Write-Host ("Nach {0} s offene Fenster: {1}" -f ($n * 90), ($wins -join ' | '))
+            $wins | Set-Content (Join-Path $out ('fenster-{0:00}.txt' -f $n))
+            if ($n -ge 12) { Write-Host '::error::PC-Tools hat sich nach 18 Minuten nicht beendet (hängt ein Dialog? siehe warten-*.png)'; try { $p.Kill() } catch { }; break }
+          }
           $res = Join-Path $out 'ergebnis.json'
           $fail = 0
           if (-not (Test-Path $res)) { Write-Host '::error::Kein Ergebnis - die Oberfläche ist nicht bis zum Ende gekommen.'; $fail++ }
@@ -64,7 +78,7 @@ jobs:
           [ -n "$UITEST_OUT" ] || exit 0; d=$(cygpath -u "$UITEST_OUT"); [ -d "$d" ] || exit 0
           R=${{ github.repository }}
           gh api -X POST repos/$R/git/refs -f ref=refs/heads/ci-screens -f sha=${{ github.sha }} >/dev/null 2>&1 || true
-          for f in "$d"/ergebnis.json "$d"/Oberflaeche-Fehler.log "$d"/*TabOverview.png "$d"/*TabDrv.png "$d"/*TabTune.png "$d"/*TabNet.png "$d"/*TabSettings.png "$d"/*TabHwTest.png; do
+          for f in "$d"/ergebnis.json "$d"/Oberflaeche-Fehler.log "$d"/*TabOverview.png "$d"/*TabDrv.png "$d"/*TabTune.png "$d"/*TabNet.png "$d"/*TabSettings.png "$d"/*TabHwTest.png "$d"/warten-01.png "$d"/warten-03.png "$d"/fenster-03.txt "$d"/test-fehler.txt; do
             [ -f "$f" ] || continue
             dest="ui-$(basename "$f")"
             old=$(gh api "repos/$R/contents/$dest?ref=ci-screens" --jq .sha 2>/dev/null || true)
