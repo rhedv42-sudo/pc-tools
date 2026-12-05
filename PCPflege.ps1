@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.5'
+$AppVersion = '15.5.1'
 # 14.9: Startzeit messen (Prozessstart bis Fenster sichtbar) - Ergebnis in startzeit.json und Einstellungen > Stabilität
 $Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
 $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
@@ -22762,6 +22762,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.5.1: "Systemstart beschleunigen" kann jetzt mehr (Erkenntnisse aus der Startaufzeichnung am ThinkPad T490): Windows-Schnellstart, Sperrbildschirm überspringen, keine Autostart-Wartezeit nach der Anmeldung, schnelleres Herunterfahren, Intel Graphics Command Center und Telemetrie verzögert, Angebot für Windows Hello Gesichtserkennung bei Infrarot-Kamera. Alles weiter mit Rückgängig.',
     'Version 15.5: Neu: "BitLocker komplett reparieren (1 Klick)" auf der Seite Sicherheit - repariert Wiederherstellungsumgebung (WinRE) und Startkonfiguration (verwaiste und doppelte Einträge), entfernt störende Richtlinien, ersetzt das Start-Passwort durch den TPM-Schutz, lässt den ersten Start pausiert und prüft beim zweiten, ob wirklich keine Abfrage kam. Bei zu großer Secure-Boot-Sperrliste führt es zuerst durch deren Verkleinerung. Neu: "Systemstart beschleunigen" auf der Seite Optimieren - Zusatz-Dienste starten nach dem Desktop, unnötige Autostart-Apps aus, Startmenü 3 s, bei Lenovo BIOS-Schnellstart und Netzwerk-Start aus; mit Startzeit-Messung und Rückgängig. Alles erarbeitet am ThinkPad T490.',
     'Version 15.4: Neu: BitLocker ohne Start-Passwort klappt jetzt auch auf Lenovo (getestet am ThinkPad T490): PC-Tools kürzt die Secure-Boot-Sperrliste, setzt einen eigenen Plattform-Schlüssel in der Form, die das Lenovo-BIOS annimmt, tauscht Start-Passwort gegen TPM-Schutz und lässt den ersten Neustart pausiert, damit keine Wiederherstellungs-Abfrage kommt. Rückweg: Sperrliste wiederherstellen.',
     'Version 15.3.1: Behoben: Sperrliste verkleinern spielt die Secure-Boot-Listen jetzt mit Unterschrift ein (sonst "Falsche Authentifizierungsdaten"). Bei Lenovo vorübergehend ausgeblendet.',
@@ -45421,7 +45422,42 @@ function Invoke-BootSpeedup {
         }
         if ($chg) { $sv = (Get-WmiObject -Namespace root\wmi -Class Lenovo_SaveBiosSettings).SaveBiosSettings().return; if ($sv -ne 'Success') { $out.Add('! BIOS-Einstellungen nicht gespeichert (' + $sv + ') - ist ein BIOS-Kennwort gesetzt?') } }
     } catch { }
-    $u | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $BootSpeedUndo -Encoding UTF8
+    # Windows-Dienste mit bekannt langer Startzeit, die nicht sofort gebraucht werden
+    foreach ($n in 'igccservice', 'DiagTrack') {
+        $sv = Get-CimInstance Win32_Service -Filter ("Name='{0}'" -f $n) -ErrorAction SilentlyContinue
+        if ($sv -and $sv.StartMode -eq 'Auto' -and (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$n" -Name DelayedAutostart -ErrorAction SilentlyContinue).DelayedAutostart -ne 1) { $null = & sc.exe config $n start= delayed-auto 2>&1; if ($LASTEXITCODE -eq 0) { $u.Dienste += $n; $out.Add('✓ verzögert: ' + $sv.DisplayName) } }
+    }
+    # Registry-Einstellungen (alter Wert wird für Rückgängig gemerkt)
+    $u.Reg = @()
+    $regs = @(
+        @('HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power', 'HiberbootEnabled', 1, 'DWord', 'Windows-Schnellstart an (Ausschalten/Einschalten deutlich schneller; Neu starten lädt weiter alles)'),
+        @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization', 'NoLockScreen', 1, 'DWord', 'Sperrbildschirm übersprungen (direkt zur Anmeldung)'),
+        @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize', 'StartupDelayInMSec', 0, 'DWord', 'Autostart-Wartezeit nach der Anmeldung: 0'),
+        @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize', 'WaitForIdleState', 0, 'DWord', ''),
+        @('HKLM:\SYSTEM\CurrentControlSet\Control', 'WaitToKillServiceTimeout', '2000', 'String', 'Herunterfahren: hängende Dienste/Programme nach 2 s beenden'),
+        @('HKCU:\Control Panel\Desktop', 'WaitToKillAppTimeout', '2000', 'String', ''),
+        @('HKCU:\Control Panel\Desktop', 'HungAppTimeout', '2000', 'String', '')
+    )
+    $hasHib = $true; try { $null = & powercfg /hibernate on 2>&1; if ($LASTEXITCODE -ne 0) { $hasHib = $false } } catch { $hasHib = $false }
+    foreach ($r in $regs) {
+        if ($r[1] -eq 'HiberbootEnabled' -and -not $hasHib) { $out.Add('! Windows-Schnellstart nicht möglich (Ruhezustand nicht verfügbar)'); continue }
+        try {
+            if (-not (Test-Path -LiteralPath $r[0])) { New-Item -Path $r[0] -Force | Out-Null }
+            $old = (Get-ItemProperty -LiteralPath $r[0] -Name $r[1] -ErrorAction SilentlyContinue).($r[1])
+            if ([string]$old -eq [string]$r[2]) { continue }
+            $u.Reg += [pscustomobject]@{ Pfad = $r[0]; Name = $r[1]; Alt = $old; Typ = $r[3] }
+            New-ItemProperty -LiteralPath $r[0] -Name $r[1] -Value $r[2] -PropertyType $r[3] -Force | Out-Null
+            if ($r[4]) { $out.Add('✓ ' + $r[4]) }
+        } catch { }
+    }
+    # Windows Hello Gesicht: nur mit Infrarot-Kamera möglich - spart das Tippen der PIN beim Start
+    try {
+        $ir = @(Get-PnpDevice -Class Camera, Image -ErrorAction SilentlyContinue | Where-Object { $_.Present -and $_.FriendlyName -match 'IR|Infrarot|Infrared' })
+        $faceSet = $false; try { $faceSet = [bool](Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WinBio\AccountInfo' -ErrorAction Stop | Where-Object { (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).EnrolledFactors -band 2 }) } catch { }
+        if ($ir.Count -and -not $faceSet) { $out.Add('Tipp: Dieser PC hat eine Infrarot-Kamera - mit Windows Hello Gesichtserkennung entfällt das PIN-Tippen beim Start. Einrichten: Einstellungen -> Konten -> Anmeldeoptionen.'); $u.Hello = $true }
+        elseif (-not $ir.Count -and @(Get-PnpDevice -Class Biometric -ErrorAction SilentlyContinue | Where-Object Present).Count) { $out.Add('Tipp: Mit Windows Hello Fingerabdruck entfällt das PIN-Tippen beim Start (Einstellungen -> Konten -> Anmeldeoptionen).') }
+    } catch { }
+    $u | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $BootSpeedUndo -Encoding UTF8
     $out.Add('Rückgängig jederzeit mit "Rückgängig". Wirkung ab dem übernächsten Start messen (der erste danach baut Caches neu auf).')
     return $out.ToArray()
 }
@@ -45430,15 +45466,16 @@ function Undo-BootSpeedup {
     foreach ($n in @($u.Dienste)) { $null = & sc.exe config $n start= auto 2>&1 }
     foreach ($p in @($u.Apps)) { try { Set-ItemProperty $p -Name State -Value 2 } catch { } }
     if ($u.Timeout) { $null = & bcdedit /timeout ([int]$u.Timeout) 2>&1 }
+    foreach ($r in @($u.Reg)) { try { if ($null -eq $r.Alt) { Remove-ItemProperty -LiteralPath $r.Pfad -Name $r.Name -ErrorAction SilentlyContinue } else { New-ItemProperty -LiteralPath $r.Pfad -Name $r.Name -Value $r.Alt -PropertyType $r.Typ -Force | Out-Null } } catch { } }
     if (@($u.Bios).Count) { try { foreach ($b in @($u.Bios)) { $null = (Get-WmiObject -Namespace root\wmi -Class Lenovo_SetBiosSetting).SetBiosSetting($b) }; $null = (Get-WmiObject -Namespace root\wmi -Class Lenovo_SaveBiosSettings).SaveBiosSettings() } catch { } }
     Remove-Item -LiteralPath $BootSpeedUndo -Force -ErrorAction SilentlyContinue
     return ('Zurückgestellt: {0} Dienste, {1} Apps{2}.' -f @($u.Dienste).Count, @($u.Apps).Count, $(if (@($u.Bios).Count) { ', BIOS-Einstellungen' } else { '' }))
 }
 $ui.BtnBlFixAll.Add_Click({ try { Invoke-BlFixAll } catch { Show-UiError ('BitLocker komplett reparieren: ' + $_.Exception.Message) } })
 $ui.BtnBootSpeed.Add_Click({
-    if (-not (Confirm-Ui "Systemstart beschleunigen?`n`n- Zusatz-Dienste (Updater, Fernwartung, Cloud-Clients von Drittherstellern usw.) starten verzögert - sie laufen weiter, nur nach dem Desktop.`n- Unnötige Autostart-Apps (z.B. Intel Graphics Command Center) aus.`n- Wartezeit im Startmenü 3 s.`n- Lenovo: BIOS-Schnellstart an, Netzwerk-Start (PXE) aus.`n`nNicht angefasst: Windows, Virenschutz, Treiber, WLAN/VPN, Sync-Programme. Alles umkehrbar.")) { return }
+    if (-not (Confirm-Ui "Systemstart beschleunigen?`n`n- Zusatz-Dienste (Updater, Fernwartung, Cloud-Clients von Drittherstellern usw.) starten verzögert - sie laufen weiter, nur nach dem Desktop.`n- Unnötige Autostart-Apps (z.B. Intel Graphics Command Center) aus.`n- Wartezeit im Startmenü 3 s, Windows-Schnellstart an, Sperrbildschirm übersprungen, keine Autostart-Wartezeit, schnelleres Herunterfahren.`n- Lenovo: BIOS-Schnellstart an, Netzwerk-Start (PXE) aus.`n- Mit Infrarot-Kamera: Angebot für Windows Hello Gesichtserkennung.`n`nNicht angefasst: Windows, Virenschutz, Treiber, WLAN/VPN, Sync-Programme. Alles umkehrbar.")) { return }
     $ui.BootSpeedInfo.Text = 'Wird eingerichtet ...'
-    try { $ui.BootSpeedInfo.Text = (@(Invoke-BootSpeedup) -join "`n"); $ui.BtnBootSpeedUndo.IsEnabled = $true } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message }
+    try { $res = @(Invoke-BootSpeedup); $ui.BootSpeedInfo.Text = ($res -join "`n"); $ui.BtnBootSpeedUndo.IsEnabled = $true; if (@($res | Where-Object { $_ -like 'Tipp: Dieser PC hat eine Infrarot*' }).Count -and (Confirm-Ui "Dieser PC hat eine Infrarot-Kamera.`n`nJetzt Windows Hello Gesichtserkennung einrichten? Dann reicht beim Start ein Blick in die Kamera statt PIN-Tippen.")) { Start-Process 'ms-settings:signinoptions' } } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message }
 })
 $ui.BtnBootSpeedUndo.Add_Click({ try { $ui.BootSpeedInfo.Text = Undo-BootSpeedup; $ui.BtnBootSpeedUndo.IsEnabled = $false } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message } })
 $ui.BtnBootMeasure.Add_Click({ try { $ui.BootSpeedInfo.Text = Get-BootSpeedText } catch { $ui.BootSpeedInfo.Text = 'Messung nicht lesbar: ' + $_.Exception.Message } })
