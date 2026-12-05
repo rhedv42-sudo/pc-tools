@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '14.9.0'
+$AppVersion = '15.0.0'
 # 14.9: Startzeit messen (Prozessstart bis Fenster sichtbar) - Ergebnis in startzeit.json und Einstellungen > Stabilität
 $Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
 $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
@@ -4407,12 +4407,105 @@ function Test-BlBiosUpdate([switch]$Force) {
             $key = 'latest:' + [string]$lt.Version
         }
     }
+    # 15.0: auch nach einem großen Windows-Update (neuer Build) erneut versuchen lassen
+    $wb = ''; try { $wb = [string](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).CurrentBuild } catch { }
+    if (-not $msg -and $wb -and [string]$fb.WinBuild -and [string]$fb.WinBuild -ne $wb) {
+        $msg = ('Windows wurde auf Build {0} aktualisiert (vorher {1}). Jetzt im BitLocker-Assistenten (Seite Sicherheit) den TPM-Schutz erneut versuchen - klappt es, entfällt das Start-Passwort.' -f $wb, $fb.WinBuild)
+        $key = 'win:' + $wb
+    }
+    if ($wb) { $fb | Add-Member -NotePropertyName WinBuild -NotePropertyValue $wb -Force }
     if ($msg -and [string]$fb.Notified -ne $key) {
         try { $null = Send-PflegeNotify 'BitLocker: TPM-Schutz erneut versuchen' $msg 'Yellow' -Force } catch { }
         $fb | Add-Member -NotePropertyName Notified -NotePropertyValue $key -Force
         try { Write-PLog $msg 'WARN' } catch { }
     }
     Save-BlFallback $fb
+}
+# ---------------------------------------------------------------- 15.0: BitLocker-Zustand ausführlich (Mess-Protokoll, Secure-Boot-Zertifikate 2023, Wiederherstellungsabfragen, Schlüssel-Ablage, Verschlüsselung)
+function Test-BlTcgLogBroken {
+    # $true = Windows meldet, dass das Mess-Protokoll der Firmware nicht zu den TPM-Werten passt (TPM-Schutz dann nicht möglich)
+    try {
+        $ev = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-TPM-WMI' } -MaxEvents 200 -ErrorAction Stop | Where-Object { [string]$_.Message -match 'PcrsMatchTcgLog' } | Select-Object -First 1)
+        if ($ev.Count) { return ([string]$ev[0].Message -match '"?PcrsMatchTcgLog"?\s*[:=]\s*"?(false|0)') }
+    } catch { }
+    try { $fb = Read-BlFallback; if ($fb -and [string]$fb.Error -match '0x8007000D|unzulässig|invalid data') { return $true } } catch { }
+    return $null
+}
+function Get-SecureBootCertState {
+    $r = [ordered]@{ SecureBoot = $null; Db2023 = $null; Kek2023 = $null; Status = ''; Text = '' }
+    try { $r.SecureBoot = [bool](Confirm-SecureBootUEFI -ErrorAction Stop) } catch { $r.Text = 'Secure Boot nicht verfügbar (altes BIOS oder keine Rechte)'; return [pscustomobject]$r }
+    $has = { param($n, $pat) try { $b = (Get-SecureBootUEFI -Name $n -ErrorAction Stop).Bytes; $a = [Text.Encoding]::ASCII.GetString($b); return ($a -match $pat) } catch { return $null } }
+    $r.Db2023 = & $has 'db' 'Windows UEFI CA 2023'
+    $r.Kek2023 = & $has 'KEK' 'KEK 2K CA 2023'
+    try { $r.Status = [string](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\Servicing' -ErrorAction Stop).UEFICA2023Status } catch { }
+    $r.Text = $(if (-not $r.SecureBoot) { 'Secure Boot ist aus' } elseif ($r.Db2023 -and $r.Kek2023) { 'Secure-Boot-Zertifikate 2023 sind vorhanden' } elseif ($r.Db2023) { 'Windows-Zertifikat 2023 vorhanden, KEK 2023 fehlt noch' } else { 'Secure-Boot-Zertifikate 2023 fehlen noch (die alten von 2011 sind 2026 abgelaufen)' })
+    if ($r.Status) { $r.Text += (' - Windows-Status: {0}' -f $r.Status) }
+    return [pscustomobject]$r
+}
+function Get-BlRecoveryEvents([int]$Days = 30) {
+    $since = (Get-Date).AddDays(-$Days); $out = @()
+    foreach ($q in @(@{ LogName = 'System'; ProviderName = 'Microsoft-Windows-BitLocker-Driver'; StartTime = $since }, @{ LogName = 'Microsoft-Windows-BitLocker/BitLocker Management'; StartTime = $since })) {
+        try { $out += @(Get-WinEvent -FilterHashtable $q -MaxEvents 300 -ErrorAction Stop | Where-Object { [string]$_.Message -match '(?i)wiederherstellung|recovery' -and [string]$_.Message -notmatch '(?i)gesichert|backed up|backup' }) } catch { }
+    }
+    return @($out | Sort-Object TimeCreated -Descending)
+}
+function Get-BlHealthReport {
+    $L = [System.Collections.Generic.List[object]]::new()
+    $add = { param($lvl, $t) $L.Add([pscustomobject]@{ Level = $lvl; Text = $t }) }
+    $st = $null; try { $st = Get-BlUnlockState } catch { & $add 'Info' 'BitLocker ist auf diesem PC nicht verfügbar (z.B. Windows Home - dort heißt es "Geräteverschlüsselung").'; return $L.ToArray() }
+    # Schutz und Schlüssel-Ablage
+    try { $fi = Get-BlFleetInfo; & $add $(if ($fi.Level -eq 'Error') { 'Rot' } elseif ($fi.Level -eq 'Warn') { 'Gelb' } else { 'OK' }) ('Laufwerk ' + $env:SystemDrive + ': ' + $fi.Text) } catch { }
+    if ($st.Encrypted -and $st.HasPassword -and -not $st.HasTpm) { & $add 'Info' 'Entsperren mit Start-Passwort (statt TPM-Chip). Beim Start gilt die US-Tastatur - mit "Start-Passwort testen" prüfen, welche Tasten du drücken musst.' }
+    # Mess-Protokoll / TPM
+    $tpm = $null; try { $tpm = Get-Tpm -ErrorAction Stop } catch { }
+    if (-not $tpm -or -not $tpm.TpmPresent) { & $add 'Gelb' 'Kein TPM-Chip gefunden oder im BIOS ausgeschaltet ("Security Chip", "PTT" oder "fTPM" einschalten).' }
+    else {
+        $tb = Test-BlTcgLogBroken
+        if ($tb -eq $true) { & $add 'Gelb' 'Mess-Protokoll der Firmware passt nicht zu den TPM-Werten: Windows kann den BitLocker-Schlüssel nicht an den TPM-Chip binden (Fehler 0x8007000D "Die Daten sind unzulässig"). Das ist ein Firmware-/Windows-Fehler, bekannt u.a. bei ThinkPad T490 und X390 (BIOS 2026, auch Windows 11 25H2). Sichere Lösung: Start-Passwort. PC-Tools meldet sich bei neuem BIOS oder großem Windows-Update. Für Microsoft/Lenovo: "Diagnose-Paket erstellen".' }
+        elseif ($tb -eq $false) { & $add 'OK' 'TPM-Mess-Protokoll in Ordnung.' }
+    }
+    # Secure Boot 2023
+    try { $sb = Get-SecureBootCertState; & $add $(if ($sb.SecureBoot -and $sb.Db2023 -eq $false) { 'Gelb' } elseif ($sb.SecureBoot -eq $false) { 'Info' } else { 'OK' }) $sb.Text } catch { }
+    # Wiederherstellungsabfragen
+    $rec = @(Get-BlRecoveryEvents 30)
+    if ($rec.Count) { & $add 'Gelb' ('Hinweise auf BitLocker-Wiederherstellung in den letzten 30 Tagen: {0}x, zuletzt {1:dd.MM.yyyy HH:mm}. Häufige Ursachen: BIOS-Update, Secure-Boot- oder TPM-Änderung im BIOS, Docking-Station/USB-Boot. Vor solchen Änderungen BitLocker aussetzen (macht PC-Tools bei Updates automatisch).' -f $rec.Count, $rec[0].TimeCreated) }
+    # Verschlüsselung aller Laufwerke
+    foreach ($v in @(Get-BitLockerVolume -ErrorAction SilentlyContinue | Sort-Object MountPoint)) {
+        $mp = [string]$v.MountPoint; $m = [string]$v.EncryptionMethod
+        if ([string]$v.VolumeStatus -eq 'FullyDecrypted') { if ($mp -ne $env:SystemDrive -and [string]$v.VolumeType -ne 'OperatingSystem') { & $add 'Info' ('Laufwerk {0} ist nicht verschlüsselt - mit "Anderes Laufwerk verschlüsseln" schützen (für USB-Sticks: BitLocker To Go).' -f $mp) }; continue }
+        if ($m -match 'Hardware') { & $add 'Gelb' ('Laufwerk {0} nutzt die Hardware-Verschlüsselung der SSD - die ist bei manchen Modellen unsicher. Besser: entschlüsseln und mit Software-Verschlüsselung (XTS-AES 256) neu verschlüsseln.' -f $mp) }
+        elseif ($m -match '128') { & $add 'Info' ('Laufwerk {0}: {1} - sicher, XTS-AES 256 wäre noch stärker. Umstellen geht nur durch Ent- und Neuverschlüsseln (neue Laufwerke verschlüsselt PC-Tools mit 256 Bit).' -f $mp, $m) }
+    }
+    return $L.ToArray()
+}
+# Diagnose-Paket für Microsoft/Lenovo (ohne Wiederherstellungsschlüssel)
+function New-BlDiagPackage([string]$Target) {
+    $stamp = Get-Date -Format 'yyyy-MM-dd_HHmm'
+    $dir = Join-Path ([IO.Path]::GetTempPath()) ('BitLocker-Diagnose_' + $stamp)
+    New-Item $dir -ItemType Directory -Force | Out-Null
+    $txt = { param($name, $sb) try { $o = (& $sb 2>&1 | Out-String -Width 400); Set-Content -LiteralPath (Join-Path $dir $name) -Value $o -Encoding UTF8 } catch { Set-Content -LiteralPath (Join-Path $dir $name) -Value ('Fehler: ' + $_.Exception.Message) -Encoding UTF8 } }
+    $tt = Join-Path $env:windir 'System32\tpmtool.exe'
+    & $txt '01_System.txt' { $cs = Get-CimInstance Win32_ComputerSystem; $b = Get-CimInstance Win32_BIOS; $os = Get-CimInstance Win32_OperatingSystem; $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+        'Hersteller: ' + $cs.Manufacturer; 'Modell: ' + $cs.Model + ' (' + $cs.SystemFamily + ')'; 'BIOS: ' + $b.SMBIOSBIOSVersion + ' vom ' + $b.ReleaseDate; 'Windows: ' + $os.Caption + ' ' + $cv.DisplayVersion + ' Build ' + $cv.CurrentBuild + '.' + $cv.UBR; 'PC-Tools: ' + $AppVersion }
+    & $txt '02_TPM.txt' { Get-Tpm | Format-List *; try { Get-CimInstance -Namespace 'root\cimv2\Security\MicrosoftTpm' -ClassName Win32_Tpm | Format-List ManufacturerIdTxt, ManufacturerVersion, SpecVersion, IsActivated_InitialValue, IsEnabled_InitialValue } catch { } }
+    if (Test-Path -LiteralPath $tt) {
+        & $txt '03_tpmtool_getdeviceinformation.txt' { & $tt getdeviceinformation }
+        & $txt '04_tpmtool_comparepcr_sha256.txt' { & $tt comparepcr sha256 }
+        & $txt '05_tpmtool_comparepcr_sha1.txt' { & $tt comparepcr sha1 }
+        try { $g = Join-Path $dir 'tpmtool-gatherlogs'; New-Item $g -ItemType Directory -Force | Out-Null; $null = & $tt gatherlogs $g 2>&1 } catch { }
+    }
+    & $txt '06_BitLocker.txt' { foreach ($v in @(Get-BitLockerVolume)) { [pscustomobject]@{ Laufwerk = $v.MountPoint; Zustand = $v.VolumeStatus; Schutz = $v.ProtectionStatus; Methode = $v.EncryptionMethod; Schutzarten = (@($v.KeyProtector | ForEach-Object { [string]$_.KeyProtectorType }) -join ', ') } | Format-List } ; 'Wiederherstellungsschlüssel sind absichtlich NICHT enthalten.' }
+    & $txt '07_SecureBoot.txt' { 'Secure Boot an: ' + (Confirm-SecureBootUEFI); Get-SecureBootCertState | Format-List; try { Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\Servicing' | Format-List } catch { }; try { Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot' | Format-List } catch { } }
+    & $txt '08_Richtlinien_FVE.txt' { try { Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\FVE' | Format-List } catch { 'keine' } }
+    & $txt '09_Ereignisse_TPM.txt' { Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-TPM-WMI' } -MaxEvents 60 | Format-List TimeCreated, Id, LevelDisplayName, Message }
+    & $txt '10_Ereignisse_BitLocker.txt' { foreach ($ln in 'Microsoft-Windows-BitLocker/BitLocker Management', 'Microsoft-Windows-BitLocker/BitLocker Operational') { '===== ' + $ln; try { Get-WinEvent -LogName $ln -MaxEvents 80 | Format-List TimeCreated, Id, LevelDisplayName, Message } catch { '(leer)' } }; '===== BitLocker-Driver'; try { Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-BitLocker-Driver' } -MaxEvents 40 | Format-List TimeCreated, Id, Message } catch { '(leer)' } }
+    try { $mb = Join-Path $dir 'MeasuredBoot'; New-Item $mb -ItemType Directory -Force | Out-Null; Get-ChildItem -LiteralPath (Join-Path $env:windir 'Logs\MeasuredBoot') -Filter '*.log' -ErrorAction Stop | Sort-Object LastWriteTime -Descending | Select-Object -First 6 | Copy-Item -Destination $mb -ErrorAction SilentlyContinue } catch { }
+    $readme = "BitLocker-/TPM-Diagnose, erstellt von PC-Tools $AppVersion am $(Get-Date -Format 'dd.MM.yyyy HH:mm'). Enthält Geräte- und TPM-Angaben, Mess-Protokolle (MeasuredBoot) und Ereignisse, aber KEINE Wiederherstellungsschlüssel oder Kennwörter. Gedacht für Meldungen an Microsoft (Feedback-Hub, Kategorie Sicherheit > BitLocker) oder den PC-Hersteller."
+    Set-Content -LiteralPath (Join-Path $dir 'LIESMICH.txt') -Value $readme -Encoding UTF8
+    $zip = Join-Path $Target ('BitLocker-Diagnose_{0}_{1}.zip' -f $env:COMPUTERNAME, $stamp)
+    Compress-Archive -Path (Join-Path $dir '*') -DestinationPath $zip -Force
+    Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+    return $zip
 }
 # BitLocker-Übersicht für Meine PCs / Home Assistant - ohne Schlüssel, nur Zustand und wo er gesichert wurde
 function Add-BlKeyBackupRecord([string]$Where) {
@@ -22472,7 +22565,8 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
     (New-Card 'BitLocker-Laufwerksverschlüsselung' @(
         '<TextBlock x:Name="BlInfo" Text="Schützt die Daten, wenn der Laptop gestohlen wird. Den Wiederherstellungsschlüssel unbedingt außerhalb des PCs aufbewahren (USB-Stick, Ausdruck, Microsoft-Konto)." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>',
         (New-White (New-DataGrid 'BlGrid' @('Laufwerk|Drive|80', 'Zustand|State|170', 'Verschlüsselt|Pct|100', 'Methode|Method|130', 'Entsperren über|Protectors|*') 'Height="140"')),
-        '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnBlPdf" Content="Schlüssel als PDF sichern ..." ToolTip="Ausführliche PDF mit Schlüssel, Geräte-Angaben und Anleitung - auf USB-Stick, Cloud-Ordner oder zum Drucken"/><Button x:Name="BtnBlWizard" Content="BitLocker-Assistent ..." ToolTip="Schritt für Schritt: prüfen, verschlüsseln und den Schlüssel an mehreren sicheren Orten ablegen"/><Button x:Name="BtnBlOneClick" Content="C: mit einem Klick verschlüsseln" Style="{StaticResource Sec}" ToolTip="Verschlüsselt das Windows-Laufwerk und legt den Wiederherstellungsschlüssel automatisch im PC-Tools-Ordner ab."/><Button x:Name="BtnBlKeyFolder" Content="Schlüssel-Ordner öffnen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlOn" Content="Anderes Laufwerk verschlüsseln ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlKey" Content="Schlüssel auf USB-Stick sichern ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlSuspend" Content="Für 1 Neustart aussetzen (BIOS-Update)" Style="{StaticResource Sec}"/><Button x:Name="BtnBlResume" Content="Fortsetzen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlOff" Content="Entschlüsseln" Style="{StaticResource Sec}"/><Button x:Name="BtnBlMsSave" Content="Im Microsoft-Konto sichern"/><Button x:Name="BtnBlOnline" Content="Schlüssel im Microsoft-Konto ansehen" Style="{StaticResource Sec}"/></WrapPanel>')) +
+        '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnBlPdf" Content="Schlüssel als PDF sichern ..." ToolTip="Ausführliche PDF mit Schlüssel, Geräte-Angaben und Anleitung - auf USB-Stick, Cloud-Ordner oder zum Drucken"/><Button x:Name="BtnBlWizard" Content="BitLocker-Assistent ..." ToolTip="Schritt für Schritt: prüfen, verschlüsseln und den Schlüssel an mehreren sicheren Orten ablegen"/><Button x:Name="BtnBlOneClick" Content="C: mit einem Klick verschlüsseln" Style="{StaticResource Sec}" ToolTip="Verschlüsselt das Windows-Laufwerk und legt den Wiederherstellungsschlüssel automatisch im PC-Tools-Ordner ab."/><Button x:Name="BtnBlKeyFolder" Content="Schlüssel-Ordner öffnen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlOn" Content="Anderes Laufwerk verschlüsseln ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlKey" Content="Schlüssel auf USB-Stick sichern ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlSuspend" Content="Für 1 Neustart aussetzen (BIOS-Update)" Style="{StaticResource Sec}"/><Button x:Name="BtnBlResume" Content="Fortsetzen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlOff" Content="Entschlüsseln" Style="{StaticResource Sec}"/><Button x:Name="BtnBlMsSave" Content="Im Microsoft-Konto sichern"/><Button x:Name="BtnBlOnline" Content="Schlüssel im Microsoft-Konto ansehen" Style="{StaticResource Sec}"/></WrapPanel>',
+        '<Border Background="#F4F6FA" CornerRadius="8" Padding="12,10" Margin="0,10,0,0"><StackPanel><TextBlock Text="Zustand und Diagnose" FontWeight="SemiBold" Foreground="#1F2A44"/><StackPanel x:Name="BlHealthPanel" Margin="0,6,0,6"><TextBlock Text="Wird beim Öffnen der Seite geprüft ..." Foreground="#6B7890" FontSize="12"/></StackPanel><WrapPanel><Button x:Name="BtnBlHealth" Content="Neu prüfen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlDiag" Content="Diagnose-Paket erstellen ..." Style="{StaticResource Sec}" ToolTip="ZIP mit TPM-, Secure-Boot- und BitLocker-Angaben für Microsoft oder den PC-Hersteller - ohne Wiederherstellungsschlüssel"/><Button x:Name="BtnBlPwTest" Content="Start-Passwort testen (US-Tastatur) ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlFeedback" Content="An Microsoft melden (Feedback-Hub)" Style="{StaticResource Sec}"/><Button x:Name="BtnSbCert" Content="Secure-Boot-Zertifikate 2023 einspielen ..." Style="{StaticResource Sec}" ToolTip="Offizieller Windows-Weg (KB5068202), 1-2 Neustarts"/></WrapPanel></StackPanel></Border>')) +
     (New-Card 'Passwort-Check' @(
         '<TextBlock Text="Prüft, ob Passwörter in bekannten Datenlecks auftauchen (Have I Been Pwned). Das Passwort verlässt den PC nie: nur die ersten 5 Zeichen seines SHA-1-Fingerabdrucks werden abgefragt, der Vergleich passiert hier auf dem PC." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>',
         '<WrapPanel><TextBlock Text="Ein Passwort prüfen:" VerticalAlignment="Center" Margin="0,0,8,8" Foreground="#1F2A44"/><PasswordBox x:Name="PwOne" Width="260" Padding="4,5" Margin="0,0,8,8" VerticalAlignment="Center"/><Button x:Name="BtnPwOne" Content="Prüfen"/><TextBlock x:Name="PwOneInfo" Text="" VerticalAlignment="Center" FontWeight="SemiBold" Margin="4,0,0,8" TextWrapping="Wrap" MaxWidth="520"/></WrapPanel>',
@@ -22501,6 +22595,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.0: BitLocker ausgebaut (Seite Sicherheit > BitLocker > Zustand und Diagnose): verständliche Erklärung, wenn der TPM-Chip wegen eines fehlerhaften Firmware-Mess-Protokolls nicht genutzt werden kann (z.B. ThinkPad T490/X390); Diagnose-Paket für Microsoft und Hersteller (ohne Schlüssel); Anzeige und Einspielen der Secure-Boot-Zertifikate 2023 über den offiziellen Windows-Weg; Hinweis auf BitLocker-Wiederherstellungen der letzten 30 Tage; wo der Schlüssel gesichert ist; Hinweise zu unverschlüsselten Laufwerken, AES 128 und Hardware-Verschlüsselung; Test, welche Tasten beim Start-Passwort (US-Tastatur) zu drücken sind; TPM-Schutz wird auch nach großen Windows-Updates erneut angeboten.',
     'Version 14.9: PC-Tools startet deutlich schneller: Das Startbild erscheint sofort, das Fenster ist in etwa der Hälfte der Zeit da (im Test 11,7 statt 24,7 Sekunden). Was nicht sofort gebraucht wird (Virenschutz-Status, Ampel, Programmliste, Tuning, Netzwerk-Doku), lädt im Hintergrund nach oder erst beim Öffnen der Seite. Die Startzeit wird in startzeit.json im Datenordner festgehalten. Neu: Vor BIOS- und Firmware-Updates (Hersteller-Tool oder Windows Update) setzt PC-Tools BitLocker bei TPM-Schutz bis zum nächsten Neustart aus - so kommt nach dem Update keine Wiederherstellungsabfrage. Behoben: Schrittleiste im Einrichtungs-Assistenten mit abgewählten Schritten.',
     'Version 14.8: Neu: Dienste optimieren (Seite Tuning, sichere Liste, umkehrbar). Neu: Schnellsten DNS-Server finden und einstellen (Seite Netzwerk). Neu: Alle WLAN-Profile mit Kennwörtern für den neuen PC sichern. Neu: Leistungstest für Prozessor, Arbeitsspeicher und SSD mit Vorher-nachher-Vergleich (Seite Hardware-Test). Neu: Leere Ordner finden und in den Papierkorb verschieben (Seite Speicherplatz). Neu: Kindersicherung mit Microsoft Family einrichten (Seite Sicherheit). Neu: Hinweis für Windows-10-PCs zu den erweiterten Sicherheitsupdates (ESU, bis 12.10.2027) mit Windows-11-Check. Neu: Treiber ohne Internet mit Snappy Driver Installer Origin (optional, Seite Treiber). Neu: Fehler melden - freiwillig, ohne persönliche Daten, du siehst alles vorher (Seite Einstellungen). Verbessert: Bildschirmleser lesen jetzt alle Knöpfe und Felder vor.',
     'Version 14.7: Neu auf der Seite Treiber: Treiber-Optimierung mit einem Klick - ohne Rückfragen: Wiederherstellungspunkt, Treiber sichern, alte Treiberpakete entfernen, alle Treiber aus Windows Update, Hersteller-Tool (Dell, HP, Lenovo und neu Fujitsu DeskUpdate - wird automatisch installiert) mit BIOS und Firmware, Grafik direkt von NVIDIA und Intel, Intel WLAN und Bluetooth, Geräte ohne Treiber, Hardware neu erkennen. Neu: Alle Treiber reparieren - startet Geräte mit Fehler neu, richtet sie neu ein, sucht passende Treiber, startet Ton- und Bluetooth-Dienste neu und räumt alte Geister-Geräte auf. Neu: Anzeige, welche Treiberquellen es für deinen PC gibt (auch ASUS, Acer, MSI, Surface, Framework u.a.), Hinweis bei Firmen-Richtlinien und WSUS. Neu auf der Seite Tuning: Taskleiste aufräumen - unnötige Symbole unten rechts in den Überlauf, Copilot-, Widgets-, Chat- und Taskansicht-Knopf weg, überflüssige Autostarts aus, alles umkehrbar. Der KI-Assistent ist ab dieser Version ausgeschaltet und lässt sich unter Einstellungen > KI-Assistent wieder einschalten.',
@@ -44528,6 +44623,7 @@ function Repair-BlProtection([string]$Mp = $env:SystemDrive) {
             }
         } catch {
             $tpmErr = $_.Exception.Message
+            if ($tpmErr -match '0x8007000D|unzulässig|invalid data') { $out.Add('i Ursache: Das Mess-Protokoll der Firmware passt nicht zu den TPM-Werten - Windows kann den Schlüssel nicht an den TPM-Chip binden. Bekannter Firmware-/Windows-Fehler (u.a. ThinkPad T490/X390). Daten und Schutz sind nicht in Gefahr; das Start-Passwort ist die sichere Lösung. Mit "Diagnose-Paket erstellen" lässt sich der Fall an Microsoft/Lenovo melden.') }
             if ($st.HasPassword) { $out.Add('! TPM-Schutz geht weiterhin nicht (' + $tpmErr + ') - das Start-Passwort bleibt. PC-Tools meldet sich bei einem neuen BIOS.') }
             else {
                 $pw = Read-BlStartPassword ('Der TPM-Chip kann BitLocker auf diesem PC nicht absichern ({0}). Das liegt meist am BIOS (z.B. fehlerhaftes Mess-Protokoll nach Secure-Boot-Änderungen). Stattdessen schützt ein Start-Passwort.' -f $tpmErr)
@@ -44546,6 +44642,117 @@ function Repair-BlProtection([string]$Mp = $env:SystemDrive) {
     return $out.ToArray()
 }
 $ui.BtnBlWizard.Add_Click({ try { Show-BlWizard } catch { Show-UiError ('BitLocker-Assistent: ' + $_.Exception.Message) } })
+# ---- 15.0: BitLocker-Zustand, Diagnose-Paket, Start-Passwort-Test, Secure-Boot-Zertifikate 2023
+function Show-BlHealth {
+    $ui.BlHealthPanel.Children.Clear()
+    $w = New-Object Windows.Controls.TextBlock; $w.Text = 'Wird geprüft ...'; $w.Foreground = New-UiBrush '#6B7890'; $w.FontSize = 12; [void]$ui.BlHealthPanel.Children.Add($w)
+    Invoke-Bg -Script { Get-BlHealthReport } -Functions @('Get-BlHealthReport', 'Get-BlUnlockState', 'Get-BlFleetInfo', 'Test-BlTcgLogBroken', 'Read-BlFallback', 'Get-BlFallbackFile', 'Get-SecureBootCertState', 'Get-BlRecoveryEvents') -Done {
+        param($r, $e)
+        $ui.BlHealthPanel.Children.Clear()
+        $rows = @($r | Where-Object { $_ -and $_.Text })
+        if ($e -and -not $rows.Count) { $rows = @([pscustomobject]@{ Level = 'Gelb'; Text = 'Prüfung nicht möglich: ' + $e.Message }) }
+        foreach ($x in $rows) {
+            $col = switch ($x.Level) { 'Rot' { '#DC2626' } 'Gelb' { '#B45309' } 'OK' { '#15803D' } default { '#475569' } }
+            $sym = switch ($x.Level) { 'Rot' { '✗' } 'Gelb' { '!' } 'OK' { '✓' } default { 'i' } }
+            $t = New-Object Windows.Controls.TextBlock; $t.Text = ('{0}  {1}' -f $sym, $x.Text); $t.Foreground = New-UiBrush $col; $t.FontSize = 12; $t.TextWrapping = 'Wrap'; $t.Margin = '0,2,0,2'
+            [void]$ui.BlHealthPanel.Children.Add($t)
+        }
+    }
+}
+function Start-BlDiag {
+    $target = [Environment]::GetFolderPath('Desktop')
+    $ui.BtnBlDiag.IsEnabled = $false; $ui.StatusText.Text = 'BitLocker-Diagnose wird erstellt (ca. 30-60 Sekunden) ...'
+    Invoke-Bg -Script { param($t) New-BlDiagPackage $t } -Arguments @($target) -Functions @('New-BlDiagPackage', 'Get-SecureBootCertState') -Done {
+        param($r, $e)
+        $ui.BtnBlDiag.IsEnabled = $true
+        $zip = @($r | Where-Object { $_ -is [string] -and $_ -like '*.zip' })[-1]
+        if ($e -or -not $zip) { Show-UiError ('Diagnose-Paket nicht möglich: ' + $(if ($e) { $e.Message } else { 'keine Datei' })); return }
+        $ui.StatusText.Text = 'Diagnose-Paket gespeichert: ' + $zip
+        try { Start-Process explorer.exe ('/select,"{0}"' -f $zip) } catch { }
+        [Windows.MessageBox]::Show((T ("Das Diagnose-Paket liegt auf dem Desktop:`n$zip`n`nEs enthält keine Wiederherstellungsschlüssel und keine Kennwörter.`n`nSo meldest du den Fall:`n1. Feedback-Hub öffnen (Knopf ""An Microsoft melden""), Kategorie Sicherheit und Datenschutz > BitLocker, Problem beschreiben und die ZIP-Datei anhängen.`n2. Lenovo/HP/Dell: im Support-Forum des Herstellers mit Modell und BIOS-Version melden und die ZIP-Datei anhängen.")), (T ('PC-Tools - BitLocker-Diagnose')), 'OK', 'Information') | Out-Null
+    }
+}
+# US-Tastatur beim Start: welche Taste auf einer deutschen Tastatur erzeugt welches Zeichen?
+$BlUsKey = @{ '-' = 'ß'; '_' = 'Umschalt+ß'; '=' = '´ (Akzent, rechts neben ß)'; '+' = 'Umschalt+´'
+    '[' = 'Ü'; '{' = 'Umschalt+Ü'; ']' = '+'; '}' = 'Umschalt++'; ';' = 'Ö'; ':' = 'Umschalt+Ö'; "'" = 'Ä'; '"' = 'Umschalt+Ä'; '\' = '#'; '|' = 'Umschalt+#'
+    '<' = 'Umschalt+,'; '>' = 'Umschalt+.'; '/' = '-'; '?' = 'Umschalt+-'; '`' = '^'; '~' = 'Umschalt+^'; '@' = 'Umschalt+2'; '#' = 'Umschalt+3'; '^' = 'Umschalt+6'; '&' = 'Umschalt+7'; '*' = 'Umschalt+8'; '(' = 'Umschalt+9'; ')' = 'Umschalt+0' }
+function Get-BlPwKeyHints([string]$Pw) {
+    $o = [System.Collections.Generic.List[string]]::new(); $bad = [System.Collections.Generic.List[string]]::new()
+    foreach ($ch in $Pw.ToCharArray()) {
+        $c = [string]$ch; $k = ''
+        if ([int]$ch -gt 126 -or [int]$ch -lt 32) { $bad.Add($c); continue }
+        if ($c -ceq 'y') { $k = 'Z' } elseif ($c -ceq 'z') { $k = 'Y' } elseif ($c -ceq 'Y') { $k = 'Umschalt+Z' } elseif ($c -ceq 'Z') { $k = 'Umschalt+Y' }
+        elseif ($c -cmatch '[A-Za-z0-9]') { continue }
+        elseif ($BlUsKey.ContainsKey($c)) { $k = $BlUsKey[$c] }
+        if ($k) { $line = ('  "{0}"  ->  Taste {1}' -f $c, $k); if (-not $o.Contains($line)) { $o.Add($line) } }
+    }
+    $t = ''
+    if ($bad.Count) { $t += ('Achtung: Diese Zeichen lassen sich beim Start NICHT eingeben: {0}. Bitte ein Start-Passwort ohne Umlaute, ß und Sonderzeichen wie € oder § wählen.' -f (($bad | Select-Object -Unique) -join ' ')) + "`n`n" }
+    if ($o.Count) { $t += "Beim Start (US-Tastatur) auf einer deutschen Tastatur so tippen:`n" + ($o -join "`n") + "`n`nAlle anderen Buchstaben und Ziffern liegen gleich." }
+    elseif (-not $bad.Count) { $t += 'Prima: Alle Zeichen liegen beim Start auf denselben Tasten wie sonst.' }
+    return $t
+}
+function Show-BlPwTest {
+    $x = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PC-Tools - Start-Passwort testen" Width="620" SizeToContent="Height" WindowStartupLocation="CenterOwner" ResizeMode="NoResize" FontFamily="Segoe UI" FontSize="13" Background="#F4F6FA">
+  <StackPanel Margin="18">
+    <TextBlock TextWrapping="Wrap" Foreground="#1F2A44">Vor dem Windows-Start gilt für das BitLocker-Passwort die US-Tastatur. Gib hier dein Start-Passwort so ein, wie es lauten soll - PC-Tools zeigt, welche Tasten du beim Start drücken musst. Das Passwort wird nirgends gespeichert und nicht geprüft, ob es stimmt.</TextBlock>
+    <PasswordBox x:Name="Pw" Margin="0,12,0,8" Padding="6,5"/>
+    <CheckBox x:Name="Show" Content="Passwort anzeigen" Margin="0,0,0,8"/>
+    <TextBlock x:Name="Plain" Visibility="Collapsed" FontFamily="Consolas" Foreground="#1F2A44" Margin="0,0,0,8"/>
+    <TextBox x:Name="Out" IsReadOnly="True" TextWrapping="Wrap" MinHeight="120" FontFamily="Consolas" FontSize="12" Padding="6" BorderBrush="#E2E7F0"/>
+    <WrapPanel HorizontalAlignment="Right" Margin="0,12,0,0"><Button x:Name="Close" Content="Schließen" Padding="14,6" IsCancel="True"/></WrapPanel>
+  </StackPanel>
+</Window>
+'@
+    $w = [Windows.Markup.XamlReader]::Parse($x); try { $w.Owner = $window } catch { }
+    $pw = $w.FindName('Pw'); $out = $w.FindName('Out'); $plain = $w.FindName('Plain'); $show = $w.FindName('Show')
+    $upd = { $p = [string]$pw.Password; $plain.Text = $p; $out.Text = $(if ($p) { Get-BlPwKeyHints $p } else { '' }) }
+    $pw.Add_PasswordChanged($upd)
+    $show.Add_Click({ $plain.Visibility = $(if ($show.IsChecked) { 'Visible' } else { 'Collapsed' }) })
+    $w.FindName('Close').Add_Click({ $w.Close() })
+    $w.Add_Closed({ try { $pw.Clear() } catch { } })
+    [void]$w.ShowDialog()
+}
+# Secure-Boot-Zertifikate 2023 über den offiziellen Windows-Weg anstoßen (KB5068202)
+function Invoke-SecureBootCertUpdate {
+    $sb = $null; try { $sb = Get-SecureBootCertState } catch { }
+    if (-not $sb -or -not $sb.SecureBoot) { Show-UiError 'Secure Boot ist aus oder nicht verfügbar - die Zertifikate lassen sich nur mit eingeschaltetem Secure Boot aktualisieren.'; return }
+    if ($sb.Db2023 -and $sb.Kek2023) { [Windows.MessageBox]::Show((T ('Die Secure-Boot-Zertifikate 2023 sind schon vorhanden - nichts zu tun.')), (T ('PC-Tools')), 'OK', 'Information') | Out-Null; return }
+    $q = "Secure-Boot-Zertifikate 2023 jetzt einspielen?`n`nPC-Tools nutzt dafür den offiziellen Weg von Microsoft (KB5068202): Windows schreibt die neuen Microsoft-Zertifikate in den Secure-Boot-Speicher der Firmware und tauscht den Start-Manager aus. Dafür sind 1-2 Neustarts nötig.`n`n- BitLocker mit TPM wird dafür vorher für 2 Neustarts ausgesetzt (sonst käme die Wiederherstellungsabfrage).`n- Bitte vorher das neueste BIOS des Herstellers installieren - bei sehr alten Firmware-Versionen kann das Einspielen fehlschlagen (der PC startet trotzdem normal, PC-Tools zeigt den Fehler an).`n`nFortfahren?"
+    if (-not (Confirm-Ui $q 'Warning')) { return }
+    $log = [System.Collections.Generic.List[string]]::new()
+    try {
+        $bl = Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop
+        if ([string]$bl.ProtectionStatus -eq 'On' -and @($bl.KeyProtector | Where-Object { [string]$_.KeyProtectorType -like 'Tpm*' }).Count) { $null = Suspend-BitLocker -MountPoint $env:SystemDrive -RebootCount 2 -ErrorAction Stop; $log.Add('BitLocker für 2 Neustarts ausgesetzt.') }
+    } catch { $log.Add('BitLocker: ' + $_.Exception.Message) }
+    try {
+        Set-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot' -Name 'AvailableUpdates' -Value 0x5944 -Type DWord -ErrorAction Stop
+        $log.Add('Aktualisierung angestoßen (AvailableUpdates = 0x5944).')
+        try { Start-ScheduledTask -TaskPath '\Microsoft\Windows\PI\' -TaskName 'Secure-Boot-Update' -ErrorAction Stop; $log.Add('Windows-Aufgabe "Secure-Boot-Update" gestartet.') } catch { $log.Add('Aufgabe startet beim nächsten Neustart von selbst (' + $_.Exception.Message + ').') }
+        Set-Content -LiteralPath (Join-Path $DataDir 'secureboot-update.txt') -Value (Get-Date).ToString('o') -Encoding UTF8
+    } catch { Show-UiError ('Konnte die Aktualisierung nicht anstoßen: ' + $_.Exception.Message); return }
+    [Windows.MessageBox]::Show((T (($log -join "`n") + "`n`nBitte den PC jetzt neu starten. PC-Tools stößt die Windows-Aufgabe nach dem Neustart noch einmal an und zeigt unter Sicherheit > BitLocker, ob alles geklappt hat (evtl. ist ein zweiter Neustart nötig).")), (T ('PC-Tools - Secure Boot')), 'OK', 'Information') | Out-Null
+    Show-BlHealth
+}
+$ui.BtnBlHealth.Add_Click({ Show-BlHealth })
+$ui.BtnBlDiag.Add_Click({ Start-BlDiag })
+$ui.BtnBlPwTest.Add_Click({ try { Show-BlPwTest } catch { Show-UiError $_.Exception.Message } })
+$ui.BtnBlFeedback.Add_Click({ try { Start-Process 'feedback-hub:' } catch { Start-Process 'https://support.microsoft.com/windows/send-feedback-to-microsoft-with-the-feedback-hub-app-f59187f8-8739-22d6-ba93-f66612949332' } })
+$ui.BtnSbCert.Add_Click({ try { Invoke-SecureBootCertUpdate } catch { Show-UiError ('Secure Boot: ' + $_.Exception.Message) } })
+try { Register-LazyTab 'BitLockerZustand' @('TabSecurity') { Show-BlHealth } } catch { }
+# Nach dem Neustart: angestoßene Zertifikats-Aktualisierung weiterlaufen lassen
+try {
+    $sbf = Join-Path $DataDir 'secureboot-update.txt'
+    if (Test-Path -LiteralPath $sbf) {
+        Add-AfterShow 'Secure-Boot-Zertifikate' {
+            $st = ''; try { $st = [string](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\Servicing' -ErrorAction Stop).UEFICA2023Status } catch { }
+            if ($st -eq 'Updated') { Remove-Item -LiteralPath $sbf -Force -ErrorAction SilentlyContinue; $ui.StatusText.Text = 'Secure-Boot-Zertifikate 2023 sind eingespielt.' }
+            else { try { Start-ScheduledTask -TaskPath '\Microsoft\Windows\PI\' -TaskName 'Secure-Boot-Update' -ErrorAction Stop } catch { } }
+        }
+    }
+} catch { }
 # ---- Passwort-Check (14.3)
 $script:PwCsv = ''
 $ui.BtnPwOne.Add_Click({
