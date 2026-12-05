@@ -177,7 +177,7 @@ function Invoke-Clean {
         if ($n -eq 'Miniaturansichten-Cache') { Get-ChildItem -Path $p -Filter 'thumbcache_*.db' -Force -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue }
         else { Get-ChildItem -Path $p -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }
         if ($n -eq 'Windows-Update-Downloads') { try { Start-Service wuauserv -ErrorAction SilentlyContinue } catch { } }
-        $freed = [math]::Max(0, $before - (Get-FolderBytes $p)); $total += $freed
+        $freed = [math]::Max([double]0, [double]($before - (Get-FolderBytes $p))); $total += $freed
         $clOut.AppendText(('{0,-34} {1,8:N1} MB frei' -f $n, ($freed / 1MB)) + "`r`n")
     }
     $clOut.AppendText("`r`n" + ('Insgesamt frei: {0:N1} MB' -f ($total / 1MB)) + "`r`n")
