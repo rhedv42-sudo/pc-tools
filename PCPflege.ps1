@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.5.2'
+$AppVersion = '15.6'
 # 14.9: Startzeit messen (Prozessstart bis Fenster sichtbar) - Ergebnis in startzeit.json und Einstellungen > Stabilität
 $Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
 $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
@@ -1685,7 +1685,7 @@ function Get-DefaultConfig {
         }
         Fleet = [ordered]@{ Enabled = $false; Dir = ''; Remote = $false; Heartbeat = $true; OnlineMin = 25; UploadLog = $true; Watch = $false; WatchOffline = $true; WatchOfflineH = 24; WatchScore = $true; WatchScoreDrop = 15; WatchBackup = $true; WatchBackupDays = 14; WatchJobs = $true; StrictAcl = $false }
         Cleaner = [ordered]@{ InSchedule = $false; Items = ''; KeepCookies = '' }
-        OneClick = [ordered]@{ Updates = $true; Drivers = $true; Programs = $true; Repair = $true; AutoRepair = $false }
+        OneClick = [ordered]@{ Updates = $true; Drivers = $true; Programs = $true; Repair = $true; AutoRepair = $true; Ultra = $true }
         DriverSafety = [ordered]@{ Enabled = $true; Keep = 5 }
         AutoFix = [ordered]@{ Enabled = $true; Below = 85 }
         Help = [ordered]@{ Mail = '' }
@@ -18685,12 +18685,72 @@ function Complete-DsAfterUpdate {
 }
 
 # ---------------------------------------------------------------- Ok: reine Logik (ohne Windows testbar)
+# ---- 15.6: Arbeitsmaschine - maximale Leistung (Energieplan, CPU, SSD/NVMe, PCIe, USB, WLAN, Gerätestromsparen, Lenovo-Thermik). Umkehrbar über Undo-UltraPerformance.
+function Get-UltraUndoFile { Join-Path $DataDir 'arbeitsmaschine-rueckgaengig.json' }
+function Invoke-UltraPerformance {
+    $out = [System.Collections.Generic.List[string]]::new()
+    $u = @{ AltPlan = ''; Geraete = @(); Bios = @(); Throttle = $null; Seit = (Get-Date).ToString('o') }
+    try { $u.AltPlan = ([regex]::Match((& powercfg /getactivescheme 2>&1 | Out-String), '[0-9a-fA-F-]{36}')).Value } catch { }
+    $g = ''
+    $ex = ([regex]::Match((& powercfg /list 2>&1 | Out-String), '([0-9a-fA-F-]{36})\s+\(PC-Tools Maximale Leistung\)')).Groups[1].Value
+    if ($ex) { $g = $ex } else {
+        $g = ([regex]::Match((& powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 2>&1 | Out-String), '[0-9a-fA-F-]{36}')).Value
+        if (-not $g) { $g = ([regex]::Match((& powercfg -duplicatescheme 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c 2>&1 | Out-String), '[0-9a-fA-F-]{36}')).Value }
+        if ($g) { $null = & powercfg -changename $g 'PC-Tools Maximale Leistung' 2>&1 }
+    }
+    if (-not $g) { $out.Add('! Energieplan ließ sich nicht anlegen (z.B. durch Firmen-Richtlinie gesperrt).'); return $out.ToArray() }
+    $null = & powercfg /setactive $g 2>&1
+    $set = @(
+        @('SUB_PROCESSOR', 'PROCTHROTTLEMIN', 100), @('SUB_PROCESSOR', 'PROCTHROTTLEMAX', 100), @('SUB_PROCESSOR', 'PERFBOOSTMODE', 2), @('SUB_PROCESSOR', 'PERFEPP', 0),
+        @('SUB_PCIEXPRESS', 'ASPM', 0), @('SUB_DISK', 'DISKIDLE', 0),
+        @('0012ee47-9041-4b5d-9b77-535fba8b1442', 'd639518a-e56d-4345-8af2-b9f32fb26109', 0), @('0012ee47-9041-4b5d-9b77-535fba8b1442', 'd3d55efd-c1ff-424e-9dc3-441be7833010', 0),
+        @('2a737441-1930-4402-8d77-b2bebba308a3', '48e6b7a6-50f5-4782-a5d4-53bb8f07e226', 0),
+        @('19cbb8fa-5279-450e-9fac-8a3d5fedd0c1', '12bbebe6-58d6-4636-95bb-3217ef867c1a', 0)
+    )
+    foreach ($x in $set) { $null = & powercfg /attributes $x[0] $x[1] -ATTRIB_HIDE 2>&1; $null = & powercfg /setacvalueindex $g $x[0] $x[1] $x[2] 2>&1; $null = & powercfg /setdcvalueindex $g $x[0] $x[1] $x[2] 2>&1 }
+    $null = & powercfg /change standby-timeout-ac 0 2>&1; $null = & powercfg /change disk-timeout-ac 0 2>&1; $null = & powercfg /change disk-timeout-dc 0 2>&1
+    $null = & powercfg /setactive $g 2>&1
+    $out.Add('✓ Energieplan "Maximale Leistung": CPU immer 100 % mit Turbo, SSD/NVMe, PCIe, USB und WLAN ohne Stromsparen (Netz und Akku), am Netz kein Standby.')
+    try {
+        $k = 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling'
+        $u.Throttle = (Get-ItemProperty -LiteralPath $k -Name PowerThrottlingOff -ErrorAction SilentlyContinue).PowerThrottlingOff
+        if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }
+        Set-ItemProperty -LiteralPath $k -Name PowerThrottlingOff -Value 1 -Type DWord; $out.Add('✓ Windows drosselt Hintergrundprogramme nicht mehr.')
+    } catch { }
+    $n = 0
+    foreach ($d in @(Get-CimInstance -Namespace root\wmi -ClassName MSPower_DeviceEnable -ErrorAction SilentlyContinue | Where-Object { $_.Enable })) { try { Set-CimInstance -InputObject $d -Property @{ Enable = $false } -ErrorAction Stop; $u.Geraete += [string]$d.InstanceName; $n++ } catch { } }
+    if ($n) { $out.Add(('✓ {0} Geräte werden nicht mehr zum Stromsparen abgeschaltet (WLAN, USB, Netzwerk ...).' -f $n)) }
+    try {
+        $bs = @(Get-WmiObject -Namespace root\wmi -Class Lenovo_BiosSetting -ErrorAction Stop | ForEach-Object { $_.CurrentSetting } | Where-Object { $_ })
+        $c = 0
+        foreach ($w in 'AdaptiveThermalManagementAC,MaximizePerformance', 'AdaptiveThermalManagementBattery,MaximizePerformance') {
+            $nm = ($w -split ',')[0]; $cur = $bs | Where-Object { $_ -like ($nm + ',*') } | Select-Object -First 1
+            if (-not $cur -or (($cur -split ',')[1] -split ';')[0] -eq 'MaximizePerformance') { continue }
+            if ((Get-WmiObject -Namespace root\wmi -Class Lenovo_SetBiosSetting).SetBiosSetting($w).return -eq 'Success') { $u.Bios += (($cur -split ';')[0]); $c++ }
+        }
+        if ($c) { $null = (Get-WmiObject -Namespace root\wmi -Class Lenovo_SaveBiosSettings).SaveBiosSettings(); $out.Add('✓ Lenovo-BIOS: Kühlung/Thermik auf "Maximale Leistung" (am Netz und Akku, aktiv nach Neustart).') }
+    } catch { }
+    if (Get-Command Invoke-BootSpeedup -ErrorAction SilentlyContinue) { try { foreach ($l in @(Invoke-BootSpeedup)) { if ($l -notlike 'Rückgängig jederzeit*') { $out.Add($l) } } } catch { } }
+    try { $u | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Get-UltraUndoFile) -Encoding UTF8 } catch { }
+    $out.Add('Hinweis: Akku hält kürzer, Lüfter läuft öfter - für ein Arbeitsgerät gewollt. Rückgängig: Seite Optimieren -> Arbeitsmaschine -> Rückgängig.')
+    return $out.ToArray()
+}
+function Undo-UltraPerformance {
+    $f = Get-UltraUndoFile; if (-not (Test-Path -LiteralPath $f)) { return 'Nichts zum Zurückstellen gefunden.' }
+    $u = Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json
+    $p = $(if ($u.AltPlan) { [string]$u.AltPlan } else { '381b4222-f694-41f0-9685-ff5bb260df2e' }); $null = & powercfg /setactive $p 2>&1
+    try { if ($null -eq $u.Throttle) { Remove-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling' -Name PowerThrottlingOff -ErrorAction SilentlyContinue } else { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling' -Name PowerThrottlingOff -Value ([int]$u.Throttle) -Type DWord } } catch { }
+    foreach ($i in @($u.Geraete)) { try { $d = Get-CimInstance -Namespace root\wmi -ClassName MSPower_DeviceEnable -ErrorAction Stop | Where-Object { $_.InstanceName -eq $i }; if ($d) { Set-CimInstance -InputObject $d -Property @{ Enable = $true } } } catch { } }
+    if (@($u.Bios).Count) { try { foreach ($b in @($u.Bios)) { $null = (Get-WmiObject -Namespace root\wmi -Class Lenovo_SetBiosSetting).SetBiosSetting($b) }; $null = (Get-WmiObject -Namespace root\wmi -Class Lenovo_SaveBiosSettings).SaveBiosSettings() } catch { } }
+    Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
+    return 'Zurückgestellt: vorheriger Energieplan, Gerätestromsparen, Hintergrund-Drosselung' + $(if (@($u.Bios).Count) { ', Lenovo-Thermik' } else { '' }) + '. (Startbeschleunigung separat über deren Rückgängig.)'
+}
 function Get-OkPhaseDefs {
     # Schlüssel, Titel, Gewicht für den Fortschritt, Glyph
     @(
         @('ScoreBefore', 'Zustand vorher', 4, 0xE9D9), @('Restore', 'Wiederherstellungspunkt', 3, 0xE777), @('Clean', 'Aufräumen', 16, 0xE74D),
         @('Windows', 'Windows-Updates', 26, 0xE895), @('Drivers', 'Treiber und Firmware', 16, 0xE964), @('Programs', 'Programme und Virenschutz', 14, 0xE71D),
-        @('Repair', 'Optimieren und Systemprüfung', 10, 0xE90F), @('AutoRepair', 'Fehler automatisch beheben', 10, 0xE90F), @('Security', 'Sicherheit', 3, 0xE72E), @('Backup', 'Datensicherung', 2, 0xE8F7),
+        @('Repair', 'Optimieren und Systemprüfung', 10, 0xE90F), @('AutoRepair', 'Fehler automatisch beheben', 10, 0xE90F), @('Ultra', 'Arbeitsmaschine: maximale Leistung', 3, 0xE945), @('Security', 'Sicherheit', 3, 0xE72E), @('Backup', 'Datensicherung', 2, 0xE8F7),
         @('ScoreAfter', 'Zustand nachher', 4, 0xE9D9), @('Report', 'Bericht', 2, 0xE8A5)
     )
 }
@@ -18853,7 +18913,7 @@ function Invoke-OkJob {
     $t0 = Get-Date
     $Script:OkPhases = [System.Collections.Generic.List[object]]::new()
     $autoRep = $false; try { $autoRep = [bool]$Script:JobOpts.AutoRepair } catch { }
-    $plan = @{ ScoreBefore = $true; Restore = [bool]$C.Optimize.RestorePoint; Clean = $true; Windows = ((Get-OkOpt 'Updates') -and [bool]$C.Update.WindowsUpdate); Drivers = (Get-OkOpt 'Drivers'); Programs = (Get-OkOpt 'Programs'); Repair = (Get-OkOpt 'Repair'); AutoRepair = $autoRep; Security = $true; Backup = $true; ScoreAfter = $true; Report = $true }
+    $plan = @{ Ultra = (Get-OkOpt 'Ultra'); ScoreBefore = $true; Restore = [bool]$C.Optimize.RestorePoint; Clean = $true; Windows = ((Get-OkOpt 'Updates') -and [bool]$C.Update.WindowsUpdate); Drivers = (Get-OkOpt 'Drivers'); Programs = (Get-OkOpt 'Programs'); Repair = (Get-OkOpt 'Repair'); AutoRepair = $autoRep; Security = $true; Backup = $true; ScoreAfter = $true; Report = $true }
     foreach ($d in (Get-OkPhaseDefs)) { $Script:OkPhases.Add([pscustomobject]@{ Key = $d[0]; Title = $d[1]; Weight = $d[2]; Glyph = $d[3]; State = $(if ($plan[$d[0]]) { 'wait' } else { 'skip' }); Info = $(if ($plan[$d[0]]) { '' } else { 'abgewählt' }); Started = ''; Seconds = 0 }) }
     Save-OkPhases
     Write-PLog ('Ein-Klick-Optimierung: {0}' -f (($Script:OkPhases | Where-Object { $_.State -eq 'wait' } | ForEach-Object { $_.Title }) -join ' > '))
@@ -18985,6 +19045,7 @@ function Invoke-OkJob {
         }
     }
     # 8. Sicherheit
+    if ($plan.Ultra) { & $run 'Ultra' { $r = @(Invoke-UltraPerformance | Where-Object { $_ -like '✓*' }); @('ok', ('{0} Einstellungen auf maximale Leistung' -f $r.Count)) } }
     & $run 'Security' {
         $script:OkSec = @(Get-OkSecurityItems)
         $bad = @($script:OkSec | Where-Object { $_.State -ne 'ok' })
@@ -22762,6 +22823,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.6: Neu: "Arbeitsmaschine" - die Ein-Klick-Optimierung stellt jetzt auch alles auf maximale Leistung (Energieplan Maximale Leistung, CPU 100 % mit Turbo, kein Stromsparen bei SSD/NVMe, PCIe, USB und WLAN, keine Hintergrund-Drosselung, Lenovo-Kühlung auf Leistung, plus Startbeschleunigung). Abwählbar bei "Dabei", einzeln auf der Seite Optimieren, mit Rückgängig. "Fehler automatisch beheben" ist für neue Installationen jetzt standardmäßig an.',
     'Version 15.5.2: Behoben: Windows Hello Gesichtserkennung meldete nicht an, wenn die Richtlinie "erweiterter Täuschungsschutz" gesetzt ist und die Infrarot-Kamera diesen nicht unterstützt (z.B. ThinkPad T490). "Systemstart beschleunigen" erkennt das und entfernt die Richtlinie (umkehrbar).',
     'Version 15.5.1: "Systemstart beschleunigen" kann jetzt mehr (Erkenntnisse aus der Startaufzeichnung am ThinkPad T490): Windows-Schnellstart, Sperrbildschirm überspringen, keine Autostart-Wartezeit nach der Anmeldung, schnelleres Herunterfahren, Intel Graphics Command Center und Telemetrie verzögert, Angebot für Windows Hello Gesichtserkennung bei Infrarot-Kamera. Alles weiter mit Rückgängig.',
     'Version 15.5: Neu: "BitLocker komplett reparieren (1 Klick)" auf der Seite Sicherheit - repariert Wiederherstellungsumgebung (WinRE) und Startkonfiguration (verwaiste und doppelte Einträge), entfernt störende Richtlinien, ersetzt das Start-Passwort durch den TPM-Schutz, lässt den ersten Start pausiert und prüft beim zweiten, ob wirklich keine Abfrage kam. Bei zu großer Secure-Boot-Sperrliste führt es zuerst durch deren Verkleinerung. Neu: "Systemstart beschleunigen" auf der Seite Optimieren - Zusatz-Dienste starten nach dem Desktop, unnötige Autostart-Apps aus, Startmenü 3 s, bei Lenovo BIOS-Schnellstart und Netzwerk-Start aus; mit Startzeit-Messung und Rückgängig. Alles erarbeitet am ThinkPad T490.',
@@ -23729,7 +23791,7 @@ $pageTune = @"
         <StackPanel>
           <TextBlock Text="Systemstart beschleunigen" FontSize="15" FontWeight="SemiBold" Foreground="#1F2A44"/>
           <TextBlock Text="Ein Klick: Zusatz-Dienste von Drittherstellern starten nach dem Desktop statt davor, unnötige Autostart-Apps aus, Startmenü-Wartezeit 3 s, bei Lenovo BIOS-Schnellstart an und Netzwerk-Start aus. Windows, Virenschutz, Treiber, WLAN/VPN und Sync-Programme bleiben unberührt. Alles umkehrbar." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,8"/>
-          <WrapPanel><Button x:Name="BtnBootSpeed" Content="Start beschleunigen" Padding="14,7" Margin="0,0,8,8"/><Button x:Name="BtnBootSpeedUndo" Content="Rückgängig" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8" IsEnabled="False"/><Button x:Name="BtnBootMeasure" Content="Startzeit messen" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8"/></WrapPanel>
+          <WrapPanel><Button x:Name="BtnBootSpeed" Content="Start beschleunigen" Padding="14,7" Margin="0,0,8,8"/><Button x:Name="BtnBootSpeedUndo" Content="Rückgängig" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8" IsEnabled="False"/><Button x:Name="BtnBootMeasure" Content="Startzeit messen" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8"/><Button x:Name="BtnUltra" Content="Arbeitsmaschine: maximale Leistung" Padding="14,7" Margin="0,0,8,8" ToolTip="Energieplan Maximale Leistung, kein Stromsparen bei CPU/SSD/PCIe/USB/WLAN, Lenovo-Thermik auf Leistung, plus Startbeschleunigung"/><Button x:Name="BtnUltraUndo" Content="Leistung zurückstellen" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8"/></WrapPanel>
           <TextBlock x:Name="BootSpeedInfo" Text="" FontWeight="SemiBold" Foreground="#1F2A44" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>
@@ -25412,7 +25474,7 @@ $okHeroCard = @'
       <CheckBox x:Name="OneClick_Drivers" Content="Treiber und Firmware" VerticalAlignment="Center" Margin="0,0,16,6"/>
       <CheckBox x:Name="OneClick_Programs" Content="Programme und Virenschutz" VerticalAlignment="Center" Margin="0,0,16,6"/>
       <CheckBox x:Name="OneClick_Repair" Content="Optimieren und Systemprüfung" VerticalAlignment="Center" Margin="0,0,16,6"/>
-      <CheckBox x:Name="OneClick_AutoRepair" Content="Fehler automatisch beheben" VerticalAlignment="Center" Margin="0,0,24,6" ToolTip="Erkennt selbst Probleme (Dienste, Windows Update, Netzwerk, WMI ...) und behebt sie mit sicheren Reparaturen - ohne Rückfragen."/>
+      <CheckBox x:Name="OneClick_Ultra" Content="Arbeitsmaschine (maximale Leistung)" VerticalAlignment="Center" Margin="0,0,16,6" ToolTip="Energieplan Maximale Leistung, CPU/SSD/PCIe/USB/WLAN ohne Stromsparen, schnellerer Start, bei Lenovo Thermik auf Leistung - umkehrbar auf der Seite Optimieren"/><CheckBox x:Name="OneClick_AutoRepair" Content="Fehler automatisch beheben" VerticalAlignment="Center" Margin="0,0,24,6" ToolTip="Erkennt selbst Probleme (Dienste, Windows Update, Netzwerk, WMI ...) und behebt sie mit sicheren Reparaturen - ohne Rückfragen."/>
       <CheckBox x:Name="Schedule_OneClick" VerticalAlignment="Center" Margin="0,0,10,6" ToolTip="Die geplante automatische Pflege (Seite Zeitplan) führt dann die komplette Ein-Klick-Optimierung aus - mit Bericht und Handy-Benachrichtigung."><TextBlock Text="Als automatische Pflege planen" FontWeight="SemiBold"/></CheckBox>
       <TextBlock x:Name="OkSchedInfo" Text="" Foreground="#6B7890" FontSize="12" VerticalAlignment="Center" Margin="0,0,0,6"/>
     </WrapPanel>
@@ -45487,6 +45549,12 @@ $ui.BtnBootSpeed.Add_Click({
     $ui.BootSpeedInfo.Text = 'Wird eingerichtet ...'
     try { $res = @(Invoke-BootSpeedup); $ui.BootSpeedInfo.Text = ($res -join "`n"); $ui.BtnBootSpeedUndo.IsEnabled = $true; if (@($res | Where-Object { $_ -like 'Tipp: Dieser PC hat eine Infrarot*' }).Count -and (Confirm-Ui "Dieser PC hat eine Infrarot-Kamera.`n`nJetzt Windows Hello Gesichtserkennung einrichten? Dann reicht beim Start ein Blick in die Kamera statt PIN-Tippen.")) { Start-Process 'ms-settings:signinoptions' } } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message }
 })
+$ui.BtnUltra.Add_Click({
+    if (-not (Confirm-Ui "Arbeitsmaschine: alles auf maximale Leistung?`n`n- Energieplan 'Maximale Leistung': CPU immer 100 % mit Turbo`n- Kein Stromsparen bei SSD/NVMe, PCIe, USB, WLAN (auch am Akku)`n- Geräte werden nicht mehr zum Stromsparen abgeschaltet, keine Hintergrund-Drosselung`n- Lenovo: Kühlung auf Leistung`n- Dazu alles aus 'Start beschleunigen'`n`nAkku hält kürzer, Lüfter läuft öfter. Umkehrbar.")) { return }
+    $ui.BootSpeedInfo.Text = 'Wird eingerichtet ...'
+    try { $ui.BootSpeedInfo.Text = (@(Invoke-UltraPerformance) -join "`n"); $ui.BtnBootSpeedUndo.IsEnabled = $true } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message }
+})
+$ui.BtnUltraUndo.Add_Click({ try { $ui.BootSpeedInfo.Text = Undo-UltraPerformance } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message } })
 $ui.BtnBootSpeedUndo.Add_Click({ try { $ui.BootSpeedInfo.Text = Undo-BootSpeedup; $ui.BtnBootSpeedUndo.IsEnabled = $false } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message } })
 $ui.BtnBootMeasure.Add_Click({ try { $ui.BootSpeedInfo.Text = Get-BootSpeedText } catch { $ui.BootSpeedInfo.Text = 'Messung nicht lesbar: ' + $_.Exception.Message } })
 try { if (Test-Path -LiteralPath $BootSpeedUndo) { $ui.BtnBootSpeedUndo.IsEnabled = $true } } catch { }
