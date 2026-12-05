@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.2.3'
+$AppVersion = '15.2.4'
 # 14.9: Startzeit messen (Prozessstart bis Fenster sichtbar) - Ergebnis in startzeit.json und Einstellungen > Stabilität
 $Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
 $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
@@ -8716,8 +8716,10 @@ function Install-CatalogDriver($Entry) {
     $null = & (Join-Path $env:windir 'System32\expand.exe') -F:* $cab $x 2>&1
     $infs = @(Get-ChildItem -LiteralPath $x -Recurse -Filter '*.inf' -ErrorAction SilentlyContinue)
     if (-not $infs.Count) { throw ('Im Paket ist kein Treiber (.inf): ' + $Entry.Title) }
-    $o = (& (Join-Path $env:windir 'System32\pnputil.exe') /add-driver (Join-Path $x '*.inf') /subdirs /install 2>&1 | Out-String)
-    $code = $LASTEXITCODE
+    # Ausgabe von pnputil kommt in der OEM-Codepage (sonst kaputte Umlaute)
+    $oe = [Console]::OutputEncoding
+    try { [Console]::OutputEncoding = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage) } catch { }
+    try { $o = (& (Join-Path $env:windir 'System32\pnputil.exe') /add-driver (Join-Path $x '*.inf') /subdirs /install 2>&1 | Out-String); $code = $LASTEXITCODE } finally { try { [Console]::OutputEncoding = $oe } catch { } }
     Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
     if ($code -eq 3010) { $Script:RebootNeeded = $true }
     return [pscustomobject]@{ Code = $code; Text = (($o -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 3) -join ' ') }
@@ -8792,7 +8794,7 @@ function Invoke-ProblemDriversStep([bool]$AllowPack = $true) {
     $catN = 0; try { $catN = [int](@(Invoke-CatalogProblemDrivers)[-1]) } catch { Write-PLog ('Microsoft-Katalog: ' + $_.Exception.Message) 'WARN' }
     $left = @(Get-ProblemDevices | Where-Object { $_.Code -in 1, 10, 18, 28, 31, 37, 39, 48, 52 })
     if (-not $left.Count) { Write-PLog 'Alle Geräte haben jetzt einen funktionierenden Treiber.' 'OK'; return }
-    if ($catN -gt 0) { $Script:RebootNeeded = $true; Write-PLog ('Neuer Treiber aus dem Microsoft-Katalog installiert - das Gerät wird erst nach einem Neustart frei (Code 48 bleibt bis dahin). Bitte neu starten; das große Hersteller-Paket ist dafür nicht nötig.') 'OK'; return }
+    if ($catN -gt 0) { $Script:RebootNeeded = $true; $Script:CatalogPending = $true; Write-PLog ('Neuer Treiber aus dem Microsoft-Katalog installiert - das Gerät wird erst nach einem Neustart frei (Code 48 bleibt bis dahin). Bitte neu starten; das große Hersteller-Paket ist dafür nicht nötig.') 'OK'; return }
     # dasselbe Hersteller-Paket nicht immer wieder für dieselben Geräte laden
     $pk = Join-Path $DataDir 'treiberpaket-versucht.txt'; $sig = (@($left | ForEach-Object { $_.InstanceId + ':' + $_.Code }) | Sort-Object) -join ';'
     try { if ((Test-Path -LiteralPath $pk) -and ((Get-Content -LiteralPath $pk -Raw -Encoding UTF8).Trim() -eq $sig)) { Write-PLog 'Das Hersteller-Treiberpaket wurde für diese Geräte schon ohne Erfolg versucht - wird nicht erneut geladen.'; foreach ($d in $left) { Write-PLog ('   noch offen: ' + (Get-ProblemDeviceAdvice $d)) 'WARN' }; return } } catch { }
@@ -8968,7 +8970,8 @@ function Invoke-DriverRepairJob {
     }
     $left = @(); try { $left = @(Get-ProblemDevices) } catch { }
     Write-PLog ('===== Reparatur fertig nach {0:N0} Minuten: {1} Gerät(e) sofort repariert, {2} neu eingerichtet, noch mit Fehler: {3}' -f ((Get-Date) - $t0).TotalMinutes, $fixed, $removed, $left.Count) $(if ($left.Count) { 'WARN' } else { 'OK' })
-    foreach ($d in $left) { Write-PLog ('   noch offen: ' + (Get-ProblemDeviceAdvice $d)) 'WARN' }
+    if ($Script:CatalogPending) { foreach ($d in $left) { Write-PLog ('   {0} (Code {1}): neuer Treiber ist installiert und wird nach dem Neustart aktiv.' -f $d.Name, $d.Code) 'OK' } }
+    else { foreach ($d in $left) { Write-PLog ('   noch offen: ' + (Get-ProblemDeviceAdvice $d)) 'WARN' } }
     if ($left.Count -or $removed) { Write-PLog 'Bitte einmal neu starten - manche Geräte werden erst danach fertig eingerichtet (PC-Tools startet nicht von selbst neu).' 'WARN' }
 }
 
@@ -22724,6 +22727,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.2.4: Verbessert: Nach einem Treiber aus dem Microsoft-Katalog meldet PC-Tools klar "wird nach dem Neustart aktiv" statt "noch offen"; Umlaute in den Meldungen von pnputil werden richtig angezeigt.',
     'Version 15.2.3: Behoben: Treiber aus dem Microsoft Update-Katalog wurden nicht erkannt (Seite in deutscher Sprache) - jetzt wird z.B. der neue Intel-Management-Engine-Treiber gefunden und installiert. Danach reicht ein Neustart; das große Hersteller-Paket wird nur noch geladen, wenn der Katalog nichts hat, und nicht immer wieder für dieselben Geräte.',
     'Version 15.2.2: Verbessert: Treiber-Problem beheben sucht im Microsoft Update-Katalog jetzt auch nur nach Hersteller- und Geräte-Kennung (z.B. PCI\VEN_8086&DEV_9DE0) - so werden z.B. neuere Intel-Management-Engine-Treiber gefunden. Code 48 (Treiber von Windows gesperrt) wird verständlich erklärt.',
     'Version 15.2.1: Verbessert: Das Fenster "Was ist neu" ist neu gestaltet - gut lesbar im hellen und dunklen Design, mit PC-Tools-Symbol oben, farbigen Symbolen und Kennzeichnung NEU/BEHOBEN für jeden Punkt.',
