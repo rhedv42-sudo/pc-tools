@@ -25972,6 +25972,55 @@ foreach ($n in 'Tabs', 'LogBox', 'Progress', 'StatusText', 'InfoOS', 'InfoModel'
     $ui[$n] = $window.FindName($n)
 }
 foreach ($m in [regex]::Matches($xaml, 'x:Name="([^"]+)"')) { $n = $m.Groups[1].Value; if (-not $ui.ContainsKey($n)) { $c = $window.FindName($n); if ($c) { $ui[$n] = $c } } }
+# ---------------------------------------------------------------- 14.9: schneller Start - Arbeit nach dem Anzeigen bzw. erst beim Öffnen einer Seite
+# Nach dem Anzeigen: Aufgaben laufen einzeln nacheinander, das Fenster bleibt dazwischen bedienbar.
+# Beim Öffnen einer Seite: Aufbau erst dann (spätestens aber am Ende der Nach-dem-Anzeigen-Liste, damit alles bereit ist).
+$script:AfterShow = [System.Collections.Generic.Queue[object]]::new()
+$script:LazyTabs = @{}
+$script:LazyDone = @{}
+function Add-AfterShow([string]$Name, [scriptblock]$Do) { $script:AfterShow.Enqueue([pscustomobject]@{ Name = $Name; Do = $Do }) }
+function Register-LazyTab([string]$Key, [string[]]$Tabs, [scriptblock]$Do) {
+    $script:LazyDone[$Key] = $false
+    foreach ($t in $Tabs) { if (-not $script:LazyTabs.ContainsKey($t)) { $script:LazyTabs[$t] = [System.Collections.Generic.List[string]]::new() }; $script:LazyTabs[$t].Add($Key) }
+    Set-Variable -Scope Script -Name ('LazyDo_' + $Key) -Value $Do
+    Add-AfterShow ('Vorladen: ' + $Key) ([scriptblock]::Create("Invoke-LazyLoad '$Key'"))
+}
+function Invoke-LazyLoad([string]$Key) {
+    if (-not $script:LazyDone.ContainsKey($Key) -or $script:LazyDone[$Key]) { return }
+    $script:LazyDone[$Key] = $true
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    try { & (Get-Variable -Scope Script -Name ('LazyDo_' + $Key) -ValueOnly) } catch { try { Add-Content -LiteralPath $script:GuiErrLog -Value ('{0:yyyy-MM-dd HH:mm:ss}  v{1}  Seite laden ({2}): {3}' -f (Get-Date), $AppVersion, $Key, $_.Exception.ToString()) -Encoding UTF8 } catch { } }
+    try { $script:LazyTimes.Add([pscustomobject]@{ Schritt = 'Seite: ' + $Key; Ms = [int]$sw.ElapsedMilliseconds }) } catch { }
+}
+$script:LazyTimes = [System.Collections.Generic.List[object]]::new()
+$ui.Tabs.Add_SelectionChanged({
+    param($s, $e)
+    if ($e.OriginalSource -ne $s -or -not $s.SelectedItem) { return }
+    $n = [string]$s.SelectedItem.Name
+    if ($script:LazyTabs.ContainsKey($n)) { foreach ($k in @($script:LazyTabs[$n])) { Invoke-LazyLoad $k } }
+})
+$script:AfterShowTimer = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Background)
+$script:AfterShowTimer.Interval = [TimeSpan]::FromMilliseconds(15)
+$script:AfterShowTimer.Add_Tick({
+    if (-not $script:AfterShow.Count) {
+        $script:AfterShowTimer.Stop()
+        Add-StartMark 'Alles im Hintergrund geladen'
+        try { [pscustomobject]@{ Version = $AppVersion; Zeit = (Get-Date).ToString('s'); SichtbarMs = $script:VisibleMs; GesamtMs = @($Script:StartMarks)[-1].Ms; Schritte = $Script:StartMarks.ToArray(); Nachladen = $script:LazyTimes.ToArray() } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $DataDir 'startzeit.json') -Encoding UTF8 } catch { }
+        return
+    }
+    $it = $script:AfterShow.Dequeue()
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    try { & $it.Do } catch { try { Add-Content -LiteralPath $script:GuiErrLog -Value ('{0:yyyy-MM-dd HH:mm:ss}  v{1}  Nach dem Start ({2}): {3}' -f (Get-Date), $AppVersion, $it.Name, $_.Exception.ToString()) -Encoding UTF8 } catch { } }
+    if ($it.Name -notlike 'Vorladen:*') { try { $script:LazyTimes.Add([pscustomobject]@{ Schritt = $it.Name; Ms = [int]$sw.ElapsedMilliseconds }) } catch { } }
+})
+$script:VisibleMs = 0
+$window.Add_ContentRendered({
+    if ($script:VisibleMs) { return }
+    Add-StartMark 'Fenster sichtbar'; $script:VisibleMs = @($Script:StartMarks)[-1].Ms
+    # die gerade offene Seite zuerst fertig aufbauen
+    try { $n = [string]$ui.Tabs.SelectedItem.Name; if ($script:LazyTabs.ContainsKey($n)) { foreach ($k in @($script:LazyTabs[$n])) { Invoke-LazyLoad $k } } } catch { }
+    $script:AfterShowTimer.Start()
+})
 $RunButtons = 'BtnAnalyze', 'BtnCheckUpd', 'BtnCheckUpd2', 'BtnRunAll', 'BtnRunClean', 'BtnRunOpt', 'BtnRunUpd', 'BtnSchedule', 'BtnSave', 'BtnNinInstall', 'BtnNinAudit', 'BtnProfInstall', 'BtnTbLoadAll', 'BtnTbUsb', 'BtnKsInstallSel', 'BtnKsInstallAll', 'BtnRsBuild'
 
 function Set-UiFromConfig($Cfg) {
@@ -44682,8 +44731,7 @@ if ($ui.NdocDevGrid) {
         $set = Read-NdocJson 'einstellungen.json' $null
         if ($set) { $ui.NdocTitle.Text = [string]$set.Title; $ui.NdocSite.Text = [string]$set.Site; $ui.NdocAuthor.Text = [string]$set.Author; $ui.NdocLogo.Text = [string]$set.LogoPath; $ui.NdocHaUrl.Text = [string]$set.HaUrl; $ui.NdocFbUser.Text = [string]$set.FbUser
             if ($set.HaToken) { try { $ss = ConvertTo-SecureString ([string]$set.HaToken) -ErrorAction Stop; $ui.NdocHaToken.Password = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($ss)); $ui.NdocHaSave.IsChecked = $true } catch { } } }
-        $ui.NdocAuto.IsChecked = [bool](Get-ScheduledTask -TaskName 'PC-Tools Netzwerk-Dokumentation' -ErrorAction SilentlyContinue)
-        if ($ui.NdocAuto.IsChecked) { $ui.NdocAutoState.Text = 'aktiv' }
+        Register-LazyTab 'NetzDoku' @('TabNetDoc') { $ui.NdocAuto.IsChecked = [bool](Get-ScheduledTask -TaskName 'PC-Tools Netzwerk-Dokumentation' -ErrorAction SilentlyContinue); if ($ui.NdocAuto.IsChecked) { $ui.NdocAutoState.Text = 'aktiv' } }
     } catch { }
     $script:NdocSaveSet = {
         $tok = ''
@@ -44994,11 +45042,9 @@ if (-not $Script:IsPortable -and -not (Test-Path -LiteralPath $lnkMarker)) {
 }
 try { Move-OldShortcuts } catch { }
 Update-ShortcutStatus
-Update-AvStatus
-Build-NiniteList
-try { Import-CustomProfiles } catch { }
-Build-Profiles
-try { Build-Tweaks } catch { }; try { Build-Autostart; if (Test-Path -LiteralPath $AutoUndoFile) { $ui.BtnAutoUndo.IsEnabled = $true } } catch { }
+Add-AfterShow 'Virenschutz-Status' { Update-AvStatus }
+Register-LazyTab 'Programme' @('TabInstall', 'TabSetup', 'TabKiosk', 'TabWizard') { Build-NiniteList; try { Import-CustomProfiles } catch { }; Build-Profiles }
+Register-LazyTab 'Tuning' @('TabTune') { try { Build-Tweaks } catch { }; try { Build-Autostart; if (Test-Path -LiteralPath $AutoUndoFile) { $ui.BtnAutoUndo.IsEnabled = $true } } catch { } }
 try { Build-MonitorPage } catch { }
 # Komplett-Reparatur.cmd im Programmordner sicherstellen (wird bewusst NICHT ueber das Update-Manifest verteilt)
 try {
@@ -45013,9 +45059,11 @@ try { Set-AiEnabledView } catch { }
 Update-SettingsInfo
 # Neue/aktualisierte Konfiguration sofort speichern und Zeitplan einrichten, falls aktiv und noch nicht vorhanden
 if (-not (Test-Path -LiteralPath $ConfigFile) -or -not (Get-Content -LiteralPath $ConfigFile -Raw -ErrorAction SilentlyContinue | Select-String '"ConfigVersion"')) { $null = Save-All -Quiet }
-elseif ($startCfg.Schedule.Enabled -and -not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) { $null = Save-All -Quiet }
+elseif ($startCfg.Schedule.Enabled) { Add-AfterShow 'Zeitplan prüfen' { if (-not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) { $null = Save-All -Quiet } } }
 Update-Overview
-$script:SecLoaded = $true; try { Update-Security } catch { }; try { Update-Ampel } catch { }
+$script:SecLoaded = $true
+Add-AfterShow 'Sicherheit' { Update-Security }
+Add-AfterShow 'Ampel' { Update-Ampel }
 Resume-RunningJob
 Update-SysInfo
 try { Update-Load } catch { }
@@ -45759,7 +45807,7 @@ try {
 try { if (Test-Path -LiteralPath $SvcUndoFile) { $ui.BtnSvcUndo.IsEnabled = $true } } catch { }
 try { Update-Win10Card; if ($ui.W10Card.Visibility -eq 'Visible') { $ui.StatusText.Text = 'Hinweis: Windows 10 - Sicherheitsupdates nur noch über ESU. Details auf der Übersicht.' } } catch { }
 try { if (Test-Path -LiteralPath $BenchFile) { Show-BenchHistory } } catch { }
-$window.Add_ContentRendered({ try { $null = Set-A11yNames $window; Update-A11yState } catch { } })
+Add-AfterShow 'Bedienungshilfen' { $null = Set-A11yNames $ui.Tabs.SelectedItem; try { $null = Set-A11yNames $ui.BtnCancel.Parent } catch { }; Update-A11yState }
 $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s) { try { $null = Set-A11yNames $s.SelectedItem } catch { } } })
 Add-SearchEntry 'Dienste optimieren' 'Tuning' 'dienste services optimieren telemetrie xbox fax deaktivieren manuell' '&#xE912;' { $ui.Tabs.SelectedItem = $ui.TabTune }
 Add-SearchEntry 'Schnellsten DNS-Server finden' 'Netzwerk' 'dns vergleich benchmark schnell server cloudflare quad9 google' '&#xE774;' { $ui.Tabs.SelectedItem = $ui.TabNet }
@@ -45807,10 +45855,6 @@ if ($env:PCTOOLS_UITEST) {
 $timer.Start(); $bgTimer.Start(); $dkTimer.Start(); $liveTimer.Start()
 Set-SplashStatus 'Fast fertig ...'
 Add-StartMark 'Knöpfe verbunden und Daten geladen'
-$window.Add_ContentRendered({
-    Add-StartMark 'Fenster sichtbar'
-    try { [pscustomobject]@{ Version = $AppVersion; Zeit = (Get-Date).ToString('s'); GesamtMs = @($Script:StartMarks)[-1].Ms; Schritte = $Script:StartMarks.ToArray() } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $DataDir 'startzeit.json') -Encoding UTF8 } catch { }
-})
 [void]$window.ShowDialog()
 Close-PflegeSplash
 $timer.Stop(); $bgTimer.Stop(); $dkTimer.Stop(); $liveTimer.Stop()
