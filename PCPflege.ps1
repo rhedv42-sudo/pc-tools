@@ -32705,7 +32705,7 @@ function Update-WizSummary {
         $b = New-Object Windows.Controls.Border; $b.CornerRadius = '14'; $b.Padding = '10,4'; $b.Margin = '0,0,8,6'
         $b.Background = (New-Object Windows.Media.BrushConverter).ConvertFromString($(if ($on) { '#FFFFFF' } else { '#40FFFFFF' }))
         $t = New-Object Windows.Controls.TextBlock; $t.Text = '{0}  {1}' -f $i, $st[1]; $t.FontWeight = 'SemiBold'
-        $t.Foreground = (New-Object Windows.Media.BrushConverter).ConvertFromString($(if ($on) { '#2D3FA8' } else { '#FFFFFF' })); $t.TextDecorations = $(if ($on) { $null } else { [Windows.TextDecorations]::Strikethrough })
+        $t.Foreground = (New-Object Windows.Media.BrushConverter).ConvertFromString($(if ($on) { '#2D3FA8' } else { '#FFFFFF' })); if (-not $on) { $t.TextDecorations = [Windows.TextDecorations]::Strikethrough }
         $b.Child = $t; [void]$ui.WizSteps.Children.Add($b)
     }
     try {
