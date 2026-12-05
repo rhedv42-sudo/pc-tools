@@ -18,6 +18,75 @@ $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
 $Script:StartPre = 0; try { $Script:StartPre = [int]((Get-Date) - (Get-Process -Id $PID).StartTime).TotalMilliseconds } catch { }
 function Add-StartMark([string]$Name) { try { $Script:StartMarks.Add([pscustomobject]@{ Schritt = $Name; Ms = [int]$Script:StartSw.ElapsedMilliseconds + $Script:StartPre }) } catch { } }
 Add-StartMark 'Skript eingelesen (PowerShell gestartet und Programmdatei übersetzt)'
+# ---------------------------------------------------------------- Ladeanzeige (Splash) auf eigenem Thread, zeigt beim Start den Fortschritt
+function Show-PflegeSplash {
+    try {
+        $sync = [hashtable]::Synchronized(@{ Status = 'Wird geladen ...'; Ver = [string]$AppVersion; Close = $false; Dark = [bool]$Script:Dark })
+        $rs = [runspacefactory]::CreateRunspace(); $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
+        $rs.SessionStateProxy.SetVariable('sync', $sync)
+        $ps = [powershell]::Create(); $ps.Runspace = $rs
+        [void]$ps.AddScript({
+            try {
+                Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+                $bg = if ($sync.Dark) { '#15181E' } else { '#FFFFFF' }
+                $fg = if ($sync.Dark) { '#E8ECF4' } else { '#1F2A44' }
+                $sub = if ($sync.Dark) { '#98A2B6' } else { '#6B7890' }
+                $track = if ($sync.Dark) { '#2A303A' } else { '#E3E8F2' }
+                $xaml = @"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" WindowStartupLocation="CenterScreen" WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize" ShowInTaskbar="True" Topmost="True" Width="440" Height="210" Title="PC-Tools">
+  <Border Background="$bg" CornerRadius="16" BorderBrush="#2D7FF9" BorderThickness="1">
+    <Grid Margin="34,28">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <StackPanel Orientation="Horizontal">
+        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE950;" FontSize="30" Foreground="#2D7FF9" VerticalAlignment="Center"/>
+        <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+          <TextBlock Text="PC-Tools" FontSize="26" FontWeight="SemiBold" Foreground="$fg"/>
+          <TextBlock Text="Version $($sync.Ver)  ·  by RH" FontSize="12" Foreground="$sub"/>
+        </StackPanel>
+      </StackPanel>
+      <ProgressBar Grid.Row="2" Height="7" IsIndeterminate="True" Foreground="#2D7FF9" Background="$track" BorderThickness="0" VerticalAlignment="Bottom" Margin="0,0,0,12"/>
+      <TextBlock x:Name="S" Grid.Row="3" Text="Wird geladen ..." FontSize="13" Foreground="$sub" TextTrimming="CharacterEllipsis"/>
+    </Grid>
+  </Border>
+</Window>
+"@
+                $w = [Windows.Markup.XamlReader]::Parse($xaml)
+                $s = $w.FindName('S')
+                $t = New-Object Windows.Threading.DispatcherTimer
+                $t.Interval = [TimeSpan]::FromMilliseconds(120)
+                $t.Add_Tick({ try { $s.Text = [string]$sync.Status; if ($sync.Close) { $t.Stop(); $w.Close() } } catch { } })
+                $w.Add_SourceInitialized({ $t.Start() })
+                [void]$w.ShowDialog()
+            } catch { }
+        })
+        $h = $ps.BeginInvoke()
+        $Script:Splash = @{ Sync = $sync; PS = $ps; RS = $rs; Handle = $h }
+    } catch { $Script:Splash = $null }
+}
+function Set-SplashStatus([string]$Text) { try { if ($Script:Splash) { $Script:Splash.Sync.Status = $Text } } catch { } }
+function Close-PflegeSplash {
+    if (-not $Script:Splash) { return }
+    try { $Script:Splash.Sync.Close = $true; Start-Sleep -Milliseconds 120 } catch { }
+    try { if ($Script:Splash.Handle.AsyncWaitHandle.WaitOne(3000)) { $Script:Splash.PS.EndInvoke($Script:Splash.Handle) } else { $Script:Splash.PS.Stop() } } catch { }
+    try { $Script:Splash.PS.Dispose() } catch { }
+    try { $Script:Splash.RS.Close() } catch { }
+    $Script:Splash = $null
+}
+# 14.9: Startbild sofort zeigen (nur beim normalen Start der Oberfläche mit Administratorrechten)
+$Script:Splash = $null
+if ($PSBoundParameters.Count -eq 0) {
+    try {
+        if (([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            $Script:Dark = $false
+            try {
+                $th = ''; $cf = Join-Path $(if ($env:PCPFLEGE_DATA) { $env:PCPFLEGE_DATA } else { Join-Path $env:ProgramData 'PCPflege' }) 'config.json'
+                if (Test-Path -LiteralPath $cf) { $th = [string](Get-Content -LiteralPath $cf -Raw -Encoding UTF8 | ConvertFrom-Json).Settings.Theme }
+                if ($th -like 'Dunkel*') { $Script:Dark = $true } elseif ($th -notlike 'Hell*') { $Script:Dark = ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name AppsUseLightTheme -ErrorAction SilentlyContinue).AppsUseLightTheme -eq 0) }
+            } catch { }
+            Show-PflegeSplash
+        }
+    } catch { }
+}
 $DefaultUpdateSource = 'github:rhedv42-sudo/pc-tools@stable'
 # Portabel (USB-Stick): Datei portable.txt neben dem Skript -> Einstellungen/Protokolle im Ordner Daten auf dem Stick
 $Script:IsPortable = [bool]($PSScriptRoot -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'portable.txt')))
@@ -21360,63 +21429,8 @@ function Get-ThemeDark {
     return ($v -eq 0)
 }
 $Script:Dark = Get-ThemeDark
-# ---------------------------------------------------------------- Ladeanzeige (Splash) auf eigenem Thread, zeigt beim Start den Fortschritt
-$Script:Splash = $null
-function Show-PflegeSplash {
-    try {
-        $sync = [hashtable]::Synchronized(@{ Status = 'Wird geladen ...'; Ver = [string]$AppVersion; Close = $false; Dark = [bool]$Script:Dark })
-        $rs = [runspacefactory]::CreateRunspace(); $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
-        $rs.SessionStateProxy.SetVariable('sync', $sync)
-        $ps = [powershell]::Create(); $ps.Runspace = $rs
-        [void]$ps.AddScript({
-            try {
-                Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
-                $bg = if ($sync.Dark) { '#15181E' } else { '#FFFFFF' }
-                $fg = if ($sync.Dark) { '#E8ECF4' } else { '#1F2A44' }
-                $sub = if ($sync.Dark) { '#98A2B6' } else { '#6B7890' }
-                $track = if ($sync.Dark) { '#2A303A' } else { '#E3E8F2' }
-                $xaml = @"
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" WindowStartupLocation="CenterScreen" WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize" ShowInTaskbar="True" Topmost="True" Width="440" Height="210" Title="PC-Tools">
-  <Border Background="$bg" CornerRadius="16" BorderBrush="#2D7FF9" BorderThickness="1">
-    <Grid Margin="34,28">
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <StackPanel Orientation="Horizontal">
-        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE950;" FontSize="30" Foreground="#2D7FF9" VerticalAlignment="Center"/>
-        <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-          <TextBlock Text="PC-Tools" FontSize="26" FontWeight="SemiBold" Foreground="$fg"/>
-          <TextBlock Text="Version $($sync.Ver)  ·  by RH" FontSize="12" Foreground="$sub"/>
-        </StackPanel>
-      </StackPanel>
-      <ProgressBar Grid.Row="2" Height="7" IsIndeterminate="True" Foreground="#2D7FF9" Background="$track" BorderThickness="0" VerticalAlignment="Bottom" Margin="0,0,0,12"/>
-      <TextBlock x:Name="S" Grid.Row="3" Text="Wird geladen ..." FontSize="13" Foreground="$sub" TextTrimming="CharacterEllipsis"/>
-    </Grid>
-  </Border>
-</Window>
-"@
-                $w = [Windows.Markup.XamlReader]::Parse($xaml)
-                $s = $w.FindName('S')
-                $t = New-Object Windows.Threading.DispatcherTimer
-                $t.Interval = [TimeSpan]::FromMilliseconds(120)
-                $t.Add_Tick({ try { $s.Text = [string]$sync.Status; if ($sync.Close) { $t.Stop(); $w.Close() } } catch { } })
-                $w.Add_SourceInitialized({ $t.Start() })
-                [void]$w.ShowDialog()
-            } catch { }
-        })
-        $h = $ps.BeginInvoke()
-        $Script:Splash = @{ Sync = $sync; PS = $ps; RS = $rs; Handle = $h }
-    } catch { $Script:Splash = $null }
-}
-function Set-SplashStatus([string]$Text) { try { if ($Script:Splash) { $Script:Splash.Sync.Status = $Text } } catch { } }
-function Close-PflegeSplash {
-    if (-not $Script:Splash) { return }
-    try { $Script:Splash.Sync.Close = $true; Start-Sleep -Milliseconds 120 } catch { }
-    try { if ($Script:Splash.Handle.AsyncWaitHandle.WaitOne(3000)) { $Script:Splash.PS.EndInvoke($Script:Splash.Handle) } else { $Script:Splash.PS.Stop() } } catch { }
-    try { $Script:Splash.PS.Dispose() } catch { }
-    try { $Script:Splash.RS.Close() } catch { }
-    $Script:Splash = $null
-}
 Add-StartMark 'Vorbereitung (Rechte, Einstellungen)'
-Show-PflegeSplash
+if (-not $Script:Splash) { Show-PflegeSplash }
 Add-StartMark 'Startbild angezeigt'
 $ThemeMap = @{
     '#F4F6FA' = '#15181E'; '#E2E7F0' = '#2C323D'; '#6B7890' = '#98A2B6'; '#E3E8F2' = '#2A303A'; '#EEF2F8' = '#262B34'; '#F8FAFD' = '#1D2129'
@@ -45058,9 +45072,9 @@ Set-UiFromConfig $startCfg
 try { Set-AiEnabledView } catch { }
 Update-SettingsInfo
 # Neue/aktualisierte Konfiguration sofort speichern und Zeitplan einrichten, falls aktiv und noch nicht vorhanden
-if (-not (Test-Path -LiteralPath $ConfigFile) -or -not (Get-Content -LiteralPath $ConfigFile -Raw -ErrorAction SilentlyContinue | Select-String '"ConfigVersion"')) { $null = Save-All -Quiet }
+if (-not (Test-Path -LiteralPath $ConfigFile) -or -not (Get-Content -LiteralPath $ConfigFile -Raw -ErrorAction SilentlyContinue | Select-String '"ConfigVersion"')) { Add-AfterShow 'Erste Einrichtung speichern' { $null = Save-All -Quiet } }
 elseif ($startCfg.Schedule.Enabled) { Add-AfterShow 'Zeitplan prüfen' { if (-not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) { $null = Save-All -Quiet } } }
-Update-Overview
+Add-AfterShow 'Übersicht' { Update-Overview }
 $script:SecLoaded = $true
 Add-AfterShow 'Sicherheit' { Update-Security }
 Add-AfterShow 'Ampel' { Update-Ampel }
