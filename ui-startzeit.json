@@ -1,90 +1,94 @@
 ﻿{
-    "Version":  "15.4",
-    "Zeit":  "2026-12-05T20:17:39",
-    "SichtbarMs":  16080,
-    "GesamtMs":  31256,
+    "Version":  "15.5",
+    "Zeit":  "2026-12-05T21:51:07",
+    "SichtbarMs":  26966,
+    "GesamtMs":  44282,
     "Schritte":  [
                      {
                          "Schritt":  "Skript eingelesen (PowerShell gestartet und Programmdatei übersetzt)",
-                         "Ms":  2311
+                         "Ms":  2239
                      },
                      {
                          "Schritt":  "Vorbereitung (Rechte, Einstellungen)",
-                         "Ms":  4259
+                         "Ms":  10351
                      },
                      {
                          "Schritt":  "Startbild angezeigt",
-                         "Ms":  4260
+                         "Ms":  10351
                      },
                      {
                          "Schritt":  "Grundlagen geladen",
-                         "Ms":  4385
+                         "Ms":  10473
                      },
                      {
                          "Schritt":  "Seiten zusammengesetzt",
-                         "Ms":  6026
+                         "Ms":  11770
                      },
                      {
                          "Schritt":  "Sprache geladen",
-                         "Ms":  6039
+                         "Ms":  11844
                      },
                      {
                          "Schritt":  "Oberfläche erzeugt (XAML)",
-                         "Ms":  8418
+                         "Ms":  18588
                      },
                      {
                          "Schritt":  "Knöpfe verbunden und Daten geladen",
-                         "Ms":  15146
+                         "Ms":  24500
                      },
                      {
                          "Schritt":  "Fenster sichtbar",
-                         "Ms":  16080
+                         "Ms":  26966
                      },
                      {
                          "Schritt":  "Alles im Hintergrund geladen",
-                         "Ms":  31256
+                         "Ms":  44282
                      }
                  ],
     "Nachladen":  [
                       {
+                          "Schritt":  "Seite: Startzeit",
+                          "Ms":  339
+                      },
+                      {
                           "Schritt":  "Seite: BitLockerZustand",
-                          "Ms":  110
+                          "Ms":  35
                       },
                       {
                           "Schritt":  "Seite: NetzDoku",
-                          "Ms":  2802
+                          "Ms":  1438
                       },
                       {
                           "Schritt":  "Virenschutz-Status",
-                          "Ms":  1181
+                          "Ms":  2241
                       },
                       {
                           "Schritt":  "Seite: Programme",
-                          "Ms":  1382
+                          "Ms":  992
                       },
                       {
                           "Schritt":  "Seite: Tuning",
-                          "Ms":  1359
+                          "Ms":  1142
                       },
                       {
                           "Schritt":  "Erste Einrichtung speichern",
-                          "Ms":  2892
+                          "Ms":  2171
                       },
                       {
                           "Schritt":  "Übersicht",
-                          "Ms":  798
+                          "Ms":  507
                       },
                       {
                           "Schritt":  "Sicherheit",
-                          "Ms":  41
+                          "Ms":  57
                       },
                       {
                           "Schritt":  "Ampel",
-                          "Ms":  1323
+                          "Ms":  843
                       },
                       {
                           "Schritt":  "Bedienungshilfen",
-                          "Ms":  36
+                          "Ms":  52
                       }
                   ]
 }
