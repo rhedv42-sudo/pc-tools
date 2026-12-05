@@ -66,7 +66,8 @@ jobs:
           if (Test-Path $sz) {
             Copy-Item $sz (Join-Path $out 'startzeit.json')
             $z = Get-Content $sz -Raw | ConvertFrom-Json
-            Write-Host ("::notice::Startzeit bis Fenster sichtbar: {0:N1} Sekunden" -f ($z.GesamtMs / 1000))
+            Write-Host ("::notice::Startzeit bis Fenster sichtbar: {0:N1} Sekunden, alles fertig geladen nach {1:N1} Sekunden" -f ($(if ($z.SichtbarMs) { $z.SichtbarMs } else { $z.GesamtMs }) / 1000), ($z.GesamtMs / 1000))
+            foreach ($m in @($z.Nachladen)) { Write-Host ("Nachladen {0,6:N0} ms  {1}" -f $m.Ms, $m.Schritt) }
             $prev = 0; foreach ($m in $z.Schritte) { Write-Host ("Startzeit  {0,7:N0} ms  (+{1,6:N0})  {2}" -f $m.Ms, ($m.Ms - $prev), $m.Schritt); $prev = $m.Ms }
           } else { Write-Host '::warning::startzeit.json fehlt' }
           # Nur das Einlesen/Übersetzen der Programmdatei messen (ohne Ausführung)
