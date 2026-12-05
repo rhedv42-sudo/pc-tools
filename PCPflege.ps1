@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.2.1'
+$AppVersion = '15.2.2'
 # 14.9: Startzeit messen (Prozessstart bis Fenster sichtbar) - Ergebnis in startzeit.json und Einstellungen > Stabilität
 $Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
 $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
@@ -8688,6 +8688,7 @@ function Find-CatalogDriver([string]$HwId) {
         $id = $m.Groups[1].Value; $tr = $m.Value
         $title = ([regex]::Match($tr, '(?s)id="' + $id + '_link"[^>]*>(.*?)</a>').Groups[1].Value -replace '<[^>]+>', '' -replace '\s+', ' ').Trim()
         $cells = @([regex]::Matches($tr, '(?s)<td[^>]*>(.*?)</td>') | ForEach-Object { ($_.Groups[1].Value -replace '<[^>]+>', ' ' -replace '&nbsp;', ' ' -replace '\s+', ' ').Trim() })
+        if (-not $cells.Count) { continue }
         $date = $null; foreach ($c in $cells) { if ($c -match '^(\d{1,2})/(\d{1,2})/(\d{4})$') { $date = Get-Date -Year $Matches[3] -Month $Matches[1] -Day $Matches[2] } }
         $ver = ''; foreach ($c in $cells) { if ($c -match '^\d+(\.\d+){1,3}$') { $ver = $c } }
         $prod = ($cells -join ' | ')
@@ -8695,6 +8696,7 @@ function Find-CatalogDriver([string]$HwId) {
         if ($prod -notmatch 'Windows 1[01]') { continue }
         [pscustomobject]@{ Id = $id; Title = $title; Date = $date; Version = $ver; Win11 = ($prod -match 'Windows 11') }
     }
+    if (-not @($out).Count -and $html -match '_link' ) { Write-PLog ('   Katalog-Antwort für {0} enthält Treffer, die PC-Tools nicht lesen konnte.' -f $HwId) 'WARN' }
     return @($out | Sort-Object @{ e = { $_.Win11 }; Descending = $true }, @{ e = { $_.Date }; Descending = $true })
 }
 function Install-CatalogDriver($Entry) {
@@ -8726,7 +8728,12 @@ function Invoke-CatalogProblemDrivers {
     foreach ($d in $left) {
         if (Test-PCancel) { return }
         $done = $false
-        foreach ($h in @($d.HwIds | Where-Object { $_ } | Select-Object -First 4)) {
+        # Suchbegriffe: genaue ID, ohne Revision, nur Hersteller+Gerät (der Katalog findet viele Treiber nur so)
+        $terms = [System.Collections.Generic.List[string]]::new()
+        foreach ($h in @($d.HwIds | Where-Object { $_ })) {
+            foreach ($v in @($h, ($h -replace '&REV_[0-9A-Fa-f]+$', ''), ($h -replace '^((PCI|HDAUDIO\\FUNC_01|USB)\\(VEN|VID)_[0-9A-Fa-f]{4}&(DEV|PID)_[0-9A-Fa-f]{4}).*$', '$1'))) { if ($v -and -not $terms.Contains($v) -and $v -notmatch '&CC_') { $terms.Add($v) } }
+        }
+        foreach ($h in @($terms | Select-Object -First 5)) {
             $q = $h
             $hits = @(); try { $hits = @(Find-CatalogDriver $q) } catch { Write-PLog ('   Katalog nicht erreichbar: ' + $_.Exception.Message) 'WARN'; return }
             if (-not $hits.Count) { continue }
@@ -8756,6 +8763,7 @@ function Get-ProblemDeviceAdvice($d) {
         default { '' }
     }
     $t = ('{0} (Code {1}){2}' -f $d.Name, $d.Code, $(if ($what) { ' = ' + $what } else { '' }))
+    if ([int]$d.Code -eq 48) { $t += "`n      Code 48: Windows sperrt den installierten Treiber, weil er bekannte Probleme hat - es braucht einen NEUEREN Treiber (alter Treiber reicht nicht)." }
     $t += ("`n      Hardware-ID: {0}`n      Microsoft-Katalog: https://www.catalog.update.microsoft.com/Search.aspx?q={1}" -f $hw, [uri]::EscapeDataString($hw))
     if ($mk -match 'Lenovo') { $t += ("`n      Lenovo-Treiber für {0}: https://pcsupport.lenovo.com/de/de/search?query={1}" -f $md, [uri]::EscapeDataString($md)) }
     elseif ($mk -match 'HP|Hewlett') { $t += "`n      HP-Treiber: https://support.hp.com/de-de/drivers" }
@@ -8769,12 +8777,14 @@ function Invoke-ProblemDriversStep([bool]$AllowPack = $true) {
     if ($Script:CheckOnly -or -not $AllowPack) { return }
     $left = @(Get-ProblemDevices | Where-Object { $_.Code -in 1, 10, 18, 28, 31, 37, 39, 48, 52 })
     if (-not $left.Count) { Write-PLog 'Alle Geräte haben jetzt einen funktionierenden Treiber.' 'OK'; return }
+    # erst der Microsoft-Katalog (schnell, nur das passende Paket), dann das große Hersteller-Paket
+    try { Invoke-CatalogProblemDrivers } catch { Write-PLog ('Microsoft-Katalog: ' + $_.Exception.Message) 'WARN' }
+    $left = @(Get-ProblemDevices | Where-Object { $_.Code -in 1, 10, 18, 28, 31, 37, 39, 48, 52 })
+    if (-not $left.Count) { Write-PLog 'Alle Geräte haben jetzt einen funktionierenden Treiber.' 'OK'; return }
     $mk = ''; try { $mk = [string](Get-CimInstance Win32_ComputerSystem).Manufacturer } catch { }
-    if ($mk -notmatch 'Lenovo|HP|Hewlett|Dell') { try { Invoke-CatalogProblemDrivers } catch { Write-PLog ('Microsoft-Katalog: ' + $_.Exception.Message) 'WARN' }; $left = @(Get-ProblemDevices | Where-Object { $_.Code -in 1, 10, 18, 28, 31, 37, 39, 48, 52 }); if (-not $left.Count) { Write-PLog 'Alle Geräte haben jetzt einen funktionierenden Treiber.' 'OK'; return } }
     if ($mk -notmatch 'Lenovo|HP|Hewlett|Dell') { Write-PLog ('Noch {0} Gerät(e) ohne passenden Treiber. Für "{1}" gibt es kein automatisches Hersteller-Paket - Treiber bitte beim Hersteller laden (Seite Treiber zeigt die Hardware-ID).' -f $left.Count, $mk) 'WARN'; return }
     Write-PLog ('Noch {0} Gerät(e) ohne passenden Treiber - lade das Treiberpaket des Herstellers (installiert nur passende, neuere Treiber) ...' -f $left.Count)
     try { Invoke-OemDriverPack } catch { Write-PLog ('Hersteller-Treiberpaket: ' + $_.Exception.Message) 'WARN' }
-    if (@(Get-ProblemDevices | Where-Object { $_.Code -in 1, 10, 18, 28, 31, 37, 39, 48, 52 }).Count) { try { Invoke-CatalogProblemDrivers } catch { Write-PLog ('Microsoft-Katalog: ' + $_.Exception.Message) 'WARN' } }
     $left2 = @(Get-ProblemDevices | Where-Object { $_.Code -in 1, 10, 18, 28, 31, 37, 39, 48, 52 })
     if ($left2.Count) { Write-PLog ('Weiterhin ohne Treiber: {0}. Bitte einmal neu starten und erneut prüfen; sonst den Treiber auf der Herstellerseite suchen.' -f ((@($left2 | ForEach-Object { '{0} (Code {1})' -f $_.Name, $_.Code })) -join ', ')) 'WARN' }
     else { Write-PLog 'Alle Geräte haben jetzt einen funktionierenden Treiber.' 'OK' }
@@ -22698,6 +22708,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.2.2: Verbessert: Treiber-Problem beheben sucht im Microsoft Update-Katalog jetzt auch nur nach Hersteller- und Geräte-Kennung (z.B. PCI\VEN_8086&DEV_9DE0) - so werden z.B. neuere Intel-Management-Engine-Treiber gefunden. Code 48 (Treiber von Windows gesperrt) wird verständlich erklärt.',
     'Version 15.2.1: Verbessert: Das Fenster "Was ist neu" ist neu gestaltet - gut lesbar im hellen und dunklen Design, mit PC-Tools-Symbol oben, farbigen Symbolen und Kennzeichnung NEU/BEHOBEN für jeden Punkt.',
     'Version 15.2: Neu oben auf der Seite Treiber: "Treiber-Problem beheben" - repariert alle Geräte mit Fehler bis zum Ende und nutzt jetzt zusätzlich den Microsoft Update-Katalog (Treiber über die Hardware-ID, nur von Microsoft signiert). Bleibt ein Gerät übrig, nennt PC-Tools, was es ist, die Hardware-ID und direkte Links zum Treiber.',
     'Version 15.1: BitLocker - TPM-Problem beheben mit einem Klick: Erkennt PC-Tools, dass der Windows-Firmwareschutz (System Guard Secure Launch) das Firmware-Mess-Protokoll verdeckt (z.B. ThinkPad T490/X390), schaltet es ihn aus, prüft nach dem Neustart das Protokoll, richtet den TPM-Schutz ein und bietet danach an, das Start-Passwort zu entfernen. Klappt es nicht, wird alles zurückgedreht.',
