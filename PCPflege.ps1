@@ -1289,6 +1289,18 @@ function Install-OemTool($Info) {
     else { Write-PLog ('{0}: Installation fehlgeschlagen (Code {1})' -f $Info.Tool, $code) 'WARN' }
 }
 
+# 14.9: Vor BIOS-/Firmware-Updates BitLocker bis zum nächsten Neustart aussetzen (nur bei TPM-Schutz) - sonst droht die Wiederherstellungsabfrage
+function Suspend-BitLockerForFirmware([string]$Why) {
+    if ($Script:CheckOnly -or $Script:BlFwSuspended) { return }
+    try {
+        $bl = Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop
+        if ([string]$bl.ProtectionStatus -ne 'On') { return }
+        if (-not @($bl.KeyProtector | Where-Object { [string]$_.KeyProtectorType -like 'Tpm*' }).Count) { Write-PLog 'BitLocker nutzt kein TPM (z.B. Start-Passwort) - Aussetzen vor dem Firmware-Update nicht nötig.'; return }
+        $null = Suspend-BitLocker -MountPoint $env:SystemDrive -RebootCount 1 -ErrorAction Stop
+        $Script:BlFwSuspended = $true
+        Write-PLog ('BitLocker bis zum nächsten Neustart ausgesetzt ({0}) - verhindert die Wiederherstellungsabfrage, danach automatisch wieder aktiv.' -f $Why) 'OK'
+    } catch { Write-PLog ('BitLocker konnte vor dem Firmware-Update nicht ausgesetzt werden: ' + $_.Exception.Message) 'WARN' }
+}
 function Invoke-OemUpdates {
     $info = Get-OemInfo
     Write-PLog ('Hersteller: {0} {1}' -f $info.Vendor, $info.Model)
@@ -1302,6 +1314,7 @@ function Invoke-OemUpdates {
 
     $fw  = [bool]$Script:Cfg.Update.OEMFirmware
     if (-not $Script:CheckOnly) { try { Invoke-DsBeforeDriverUpdate ('Hersteller-Update ' + $info.Vendor) } catch { } }
+    if ($fw -and $info.Vendor -ne 'Dell') { Suspend-BitLockerForFirmware ('BIOS/Firmware über ' + $info.Tool) }
     $exe = $info.Exe
     $rep = Join-Path $Script:DataDir 'OEM'
     New-Item $rep -ItemType Directory -Force | Out-Null
@@ -3343,6 +3356,7 @@ function Invoke-WUDrivers([string[]]$Ids = @(), [switch]$SkipRisky, [switch]$Dir
     Write-PLog ('Windows Update: {0} Treiber verfügbar' -f $coll.Count)
     if ($Script:CheckOnly -or $coll.Count -eq 0) { return }
     try { Invoke-DsBeforeDriverUpdate 'Treiber aus Windows Update' } catch { }
+    foreach ($u in $coll) { if ([string]$u.DriverClass -match '^Firmware$') { Suspend-BitLockerForFirmware ('Firmware aus Windows Update: ' + $u.Title); break } }
     Set-PStatus ('Windows Update: Download von {0} Treiber(n)' -f $coll.Count)
     $dl = $session.CreateUpdateDownloader(); $dl.Updates = $coll; $null = $dl.Download()
     $inst = New-Object -ComObject Microsoft.Update.UpdateColl
@@ -22487,7 +22501,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
-    'Version 14.9: PC-Tools startet deutlich schneller: Das Startbild erscheint sofort, das Fenster ist in etwa der Hälfte der Zeit da (im Test 11,7 statt 24,7 Sekunden). Was nicht sofort gebraucht wird (Virenschutz-Status, Ampel, Programmliste, Tuning, Netzwerk-Doku), lädt im Hintergrund nach oder erst beim Öffnen der Seite. Die Startzeit wird in startzeit.json im Datenordner festgehalten. Behoben: Schrittleiste im Einrichtungs-Assistenten mit abgewählten Schritten.',
+    'Version 14.9: PC-Tools startet deutlich schneller: Das Startbild erscheint sofort, das Fenster ist in etwa der Hälfte der Zeit da (im Test 11,7 statt 24,7 Sekunden). Was nicht sofort gebraucht wird (Virenschutz-Status, Ampel, Programmliste, Tuning, Netzwerk-Doku), lädt im Hintergrund nach oder erst beim Öffnen der Seite. Die Startzeit wird in startzeit.json im Datenordner festgehalten. Neu: Vor BIOS- und Firmware-Updates (Hersteller-Tool oder Windows Update) setzt PC-Tools BitLocker bei TPM-Schutz bis zum nächsten Neustart aus - so kommt nach dem Update keine Wiederherstellungsabfrage. Behoben: Schrittleiste im Einrichtungs-Assistenten mit abgewählten Schritten.',
     'Version 14.8: Neu: Dienste optimieren (Seite Tuning, sichere Liste, umkehrbar). Neu: Schnellsten DNS-Server finden und einstellen (Seite Netzwerk). Neu: Alle WLAN-Profile mit Kennwörtern für den neuen PC sichern. Neu: Leistungstest für Prozessor, Arbeitsspeicher und SSD mit Vorher-nachher-Vergleich (Seite Hardware-Test). Neu: Leere Ordner finden und in den Papierkorb verschieben (Seite Speicherplatz). Neu: Kindersicherung mit Microsoft Family einrichten (Seite Sicherheit). Neu: Hinweis für Windows-10-PCs zu den erweiterten Sicherheitsupdates (ESU, bis 12.10.2027) mit Windows-11-Check. Neu: Treiber ohne Internet mit Snappy Driver Installer Origin (optional, Seite Treiber). Neu: Fehler melden - freiwillig, ohne persönliche Daten, du siehst alles vorher (Seite Einstellungen). Verbessert: Bildschirmleser lesen jetzt alle Knöpfe und Felder vor.',
     'Version 14.7: Neu auf der Seite Treiber: Treiber-Optimierung mit einem Klick - ohne Rückfragen: Wiederherstellungspunkt, Treiber sichern, alte Treiberpakete entfernen, alle Treiber aus Windows Update, Hersteller-Tool (Dell, HP, Lenovo und neu Fujitsu DeskUpdate - wird automatisch installiert) mit BIOS und Firmware, Grafik direkt von NVIDIA und Intel, Intel WLAN und Bluetooth, Geräte ohne Treiber, Hardware neu erkennen. Neu: Alle Treiber reparieren - startet Geräte mit Fehler neu, richtet sie neu ein, sucht passende Treiber, startet Ton- und Bluetooth-Dienste neu und räumt alte Geister-Geräte auf. Neu: Anzeige, welche Treiberquellen es für deinen PC gibt (auch ASUS, Acer, MSI, Surface, Framework u.a.), Hinweis bei Firmen-Richtlinien und WSUS. Neu auf der Seite Tuning: Taskleiste aufräumen - unnötige Symbole unten rechts in den Überlauf, Copilot-, Widgets-, Chat- und Taskansicht-Knopf weg, überflüssige Autostarts aus, alles umkehrbar. Der KI-Assistent ist ab dieser Version ausgeschaltet und lässt sich unter Einstellungen > KI-Assistent wieder einschalten.',
     'Version 14.6.2: Nach einigen Pflegeläufen fragt PC-Tools einmal freundlich, ob du das Projekt mit einem Stern auf GitHub unterstützen möchtest - mit "Später" und "Nicht mehr fragen", nie im Einfach-Modus. Es wird dabei nichts übertragen.',
