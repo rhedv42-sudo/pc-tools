@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.5.1'
+$AppVersion = '15.5.2'
 # 14.9: Startzeit messen (Prozessstart bis Fenster sichtbar) - Ergebnis in startzeit.json und Einstellungen > Stabilität
 $Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
 $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
@@ -22762,6 +22762,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.5.2: Behoben: Windows Hello Gesichtserkennung meldete nicht an, wenn die Richtlinie "erweiterter Täuschungsschutz" gesetzt ist und die Infrarot-Kamera diesen nicht unterstützt (z.B. ThinkPad T490). "Systemstart beschleunigen" erkennt das und entfernt die Richtlinie (umkehrbar).',
     'Version 15.5.1: "Systemstart beschleunigen" kann jetzt mehr (Erkenntnisse aus der Startaufzeichnung am ThinkPad T490): Windows-Schnellstart, Sperrbildschirm überspringen, keine Autostart-Wartezeit nach der Anmeldung, schnelleres Herunterfahren, Intel Graphics Command Center und Telemetrie verzögert, Angebot für Windows Hello Gesichtserkennung bei Infrarot-Kamera. Alles weiter mit Rückgängig.',
     'Version 15.5: Neu: "BitLocker komplett reparieren (1 Klick)" auf der Seite Sicherheit - repariert Wiederherstellungsumgebung (WinRE) und Startkonfiguration (verwaiste und doppelte Einträge), entfernt störende Richtlinien, ersetzt das Start-Passwort durch den TPM-Schutz, lässt den ersten Start pausiert und prüft beim zweiten, ob wirklich keine Abfrage kam. Bei zu großer Secure-Boot-Sperrliste führt es zuerst durch deren Verkleinerung. Neu: "Systemstart beschleunigen" auf der Seite Optimieren - Zusatz-Dienste starten nach dem Desktop, unnötige Autostart-Apps aus, Startmenü 3 s, bei Lenovo BIOS-Schnellstart und Netzwerk-Start aus; mit Startzeit-Messung und Rückgängig. Alles erarbeitet am ThinkPad T490.',
     'Version 15.4: Neu: BitLocker ohne Start-Passwort klappt jetzt auch auf Lenovo (getestet am ThinkPad T490): PC-Tools kürzt die Secure-Boot-Sperrliste, setzt einen eigenen Plattform-Schlüssel in der Form, die das Lenovo-BIOS annimmt, tauscht Start-Passwort gegen TPM-Schutz und lässt den ersten Neustart pausiert, damit keine Wiederherstellungs-Abfrage kommt. Rückweg: Sperrliste wiederherstellen.',
@@ -45454,6 +45455,15 @@ function Invoke-BootSpeedup {
     try {
         $ir = @(Get-PnpDevice -Class Camera, Image -ErrorAction SilentlyContinue | Where-Object { $_.Present -and $_.FriendlyName -match 'IR|Infrarot|Infrared' })
         $faceSet = $false; try { $faceSet = [bool](Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WinBio\AccountInfo' -ErrorAction Stop | Where-Object { (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).EnrolledFactors -band 2 }) } catch { }
+        # Richtlinie "erweiterter Täuschungsschutz" verlangt besondere Kameras - mit normaler IR-Kamera (z.B. ThinkPad T490) klappt die Anmeldung per Gesicht dann nicht
+        $fk = 'HKLM:\SOFTWARE\Policies\Microsoft\Biometrics\FacialFeatures'
+        $eas = (Get-ItemProperty -LiteralPath $fk -Name EnhancedAntiSpoofing -ErrorAction SilentlyContinue).EnhancedAntiSpoofing
+        if ($ir.Count -and $eas -eq 1) {
+            $u.Reg += [pscustomobject]@{ Pfad = $fk; Name = 'EnhancedAntiSpoofing'; Alt = 1; Typ = 'DWord' }
+            Remove-ItemProperty -LiteralPath $fk -Name EnhancedAntiSpoofing -ErrorAction SilentlyContinue; $null = & gpupdate /target:computer /force 2>&1
+            try { Restart-Service WbioSrvc -Force -ErrorAction Stop } catch { }
+            $out.Add('✓ Richtlinie "erweiterter Täuschungsschutz" entfernt - sonst lehnt Windows die Gesichtserkennung mit dieser Kamera ab.')
+        }
         if ($ir.Count -and -not $faceSet) { $out.Add('Tipp: Dieser PC hat eine Infrarot-Kamera - mit Windows Hello Gesichtserkennung entfällt das PIN-Tippen beim Start. Einrichten: Einstellungen -> Konten -> Anmeldeoptionen.'); $u.Hello = $true }
         elseif (-not $ir.Count -and @(Get-PnpDevice -Class Biometric -ErrorAction SilentlyContinue | Where-Object Present).Count) { $out.Add('Tipp: Mit Windows Hello Fingerabdruck entfällt das PIN-Tippen beim Start (Einstellungen -> Konten -> Anmeldeoptionen).') }
     } catch { }
