@@ -1,2 +1,2 @@
-powershell [2628]: PC-Tools
-WindowsTerminal [2608]: C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent
+powershell [3228]: PC-Tools
+WindowsTerminal [2636]: C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent
