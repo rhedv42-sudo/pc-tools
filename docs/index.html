@@ -73,8 +73,9 @@ footer a{margin-right:16px}
 .feat li:before{content:"";position:absolute;left:0;top:8px;width:18px;height:18px;border-radius:50%;background:#16a34a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/12px no-repeat}
 .feat figcaption{font-size:13px;color:var(--muted);margin-top:8px;text-align:center}
 .gal{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
-.gal button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px;cursor:zoom-in;color:var(--text);font:inherit;font-size:13px;text-align:center}
+.gal a,.gal button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px;cursor:zoom-in;color:var(--text);font:inherit;font-size:13px;text-align:center}
 .gal img{width:100%;height:120px;object-fit:cover;object-position:top;border-radius:8px;display:block;margin-bottom:6px}
+.gal a{cursor:pointer;text-decoration:none;display:block}
 .why{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
 .why .card b{display:block;font-size:17px;margin-bottom:4px}
 .note{font-size:13px;color:var(--muted);margin-top:10px}
@@ -93,7 +94,7 @@ dialog.lb .x{position:fixed;top:14px;right:18px;background:#fff;color:#111;borde
  <div class="wrap">
   <nav>
    <div class="logo"><svg width="30" height="30" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#fff" opacity=".18"/><rect x="12" y="16" width="40" height="26" rx="3" fill="#fff"/><circle cx="32" cy="29" r="7" fill="#22C55E"/><rect x="24" y="46" width="16" height="4" fill="#fff"/></svg>PC-Tools</div>
-   <div class="links"><a href="#bilder">So sieht es aus</a><a href="#funktionen">Funktionen</a><a href="erste-schritte.html">Erste Schritte</a><a href="#vergleich">Vergleich</a><a href="#app">Meine PCs &amp; App</a><a href="#faq">Fragen</a><a href="#neu">Neuigkeiten</a><a href="https://github.com/rhedv42-sudo/pc-tools">GitHub</a></div>
+   <div class="links"><a href="#bilder">So sieht es aus</a><a href="bildschirmfotos.html">Bildschirmfotos &amp; Videos</a><a href="#funktionen">Funktionen</a><a href="erste-schritte.html">Erste Schritte</a><a href="#vergleich">Vergleich</a><a href="#app">Meine PCs &amp; App</a><a href="#faq">Fragen</a><a href="#neu">Neuigkeiten</a><a href="https://github.com/rhedv42-sudo/pc-tools">GitHub</a></div>
   </nav>
   <div class="hero">
    <div>
@@ -123,6 +124,21 @@ dialog.lb .x{position:fixed;top:14px;right:18px;background:#fff;color:#111;borde
 <div class="feat"><figure style="margin:0"><img src="img/bitlocker-pdf-klein.webp" data-full="img/bitlocker-pdf.webp" width="600" height="744" loading="lazy" alt="Beispielseite der BitLocker-Schlüssel-PDF (mit Beispielschlüssel)" data-cap="Beispielseite der BitLocker-Schlüssel-PDF (mit Beispielschlüssel)" style="max-width:420px;margin:0 auto"><figcaption>Beispielseite der BitLocker-Schlüssel-PDF (mit Beispielschlüssel) – zum Vergrößern anklicken</figcaption></figure><div class="ftxt"><span class="kick">Zum Abheften</span><h3>Der Schlüssel als PDF – mit allen Infos</h3><p>Alle Angaben zum PC, Schlüssel-ID, Kurzkennung und der 48-stellige Schlüssel groß lesbar, dazu eine Schritt-für-Schritt-Anleitung für den Notfall. Jede gespeicherte Kopie wird geprüft.</p><ul><li>Für USB-Stick, Cloud oder Aktenordner</li><li>Funktioniert auch für mehrere Laufwerke</li><li>Erstellt direkt auf dem PC – nichts geht ins Internet</li></ul></div></div>
  <div class="gal"><button type="button" data-full="img/uebersicht.webp" data-cap="Übersicht mit Ampel, Score, Auslastung und Schnellaktionen"><img src="img/uebersicht-klein.webp" alt="Übersicht mit Ampel, Score, Auslastung und Schnellaktionen" loading="lazy">Ein Blick genügt</button><button type="button" data-full="img/einfach.webp" data-cap="Der Einfach-Modus mit großer Ampel und den Knöpfen „Alles reparieren“ und „Hilfe holen“"><img src="img/einfach-klein.webp" alt="Der Einfach-Modus mit großer Ampel und den Knöpfen „Alles reparieren“ und „Hilfe holen“" loading="lazy">Einfach-Modus</button><button type="button" data-full="img/hilfe.webp" data-cap="Das Fenster „Hilfe holen“ mit Nachricht, Versandwegen und Inhalt des Berichts"><img src="img/hilfe-klein.webp" alt="Das Fenster „Hilfe holen“ mit Nachricht, Versandwegen und Inhalt des Berichts" loading="lazy">„Hilfe holen“ statt langer Telefonate</button><button type="button" data-full="img/meine-pcs.webp" data-cap="Meine PCs mit Hilferuf, Statistik und Tabelle aller PCs"><img src="img/meine-pcs-klein.webp" alt="Meine PCs mit Hilferuf, Statistik und Tabelle aller PCs" loading="lazy">Meine PCs</button><button type="button" data-full="img/android.webp" data-cap="Die Android-App: PC-Liste, PC-Details mit Hilferuf und Auftrag mit Fingerabdruck-Bestätigung"><img src="img/android-klein.webp" alt="Die Android-App: PC-Liste, PC-Details mit Hilferuf und Auftrag mit Fingerabdruck-Bestätigung" loading="lazy">Die PC-Tools-App für Android</button><button type="button" data-full="img/bitlocker.webp" data-cap="Der BitLocker-Assistent mit Prüfung und Auswahl der Sicherungsorte"><img src="img/bitlocker-klein.webp" alt="Der BitLocker-Assistent mit Prüfung und Auswahl der Sicherungsorte" loading="lazy">BitLocker ohne Angst um den Schlüssel</button></div>
  <p class="note">Abbildungen: nachgebaute Darstellungen der Oberfläche von Version 14.6 mit Beispieldaten (PC-Namen, Werte und Schlüssel sind ausgedacht). Das Programm passt sich an die Windows-Anzeige an und kann leicht abweichen.</p>
+</div></section>
+
+<section id="echt" style="padding-top:0"><div class="wrap">
+ <h2>Echte Bildschirmfotos und Videos</h2>
+ <p class="lead">Jede Seite von PC-Tools und PC-Tools Classic als echtes Bildschirmfoto, mit Beschreibung, was die Seite kann – dazu kurze Rundgang-Videos. Alles wird bei jeder neuen Version automatisch auf einem Windows-Testrechner neu aufgenommen.</p>
+ <div class="gal">
+  <a href="bildschirmfotos.html#pctools"><img src="screens/TabOverview-klein.webp" alt="PC-Tools: Übersicht" loading="lazy">PC-Tools: Übersicht</a>
+  <a href="bildschirmfotos.html#pctools"><img src="screens/TabTune-klein.webp" alt="PC-Tools: Tuning" loading="lazy">PC-Tools: Tuning</a>
+  <a href="bildschirmfotos.html#classic"><img src="screens/classic-uebersicht-klein.webp" alt="PC-Tools Classic: Übersicht" loading="lazy">Classic: Übersicht</a>
+  <a href="bildschirmfotos.html#classic"><img src="screens/classic-updates-klein.webp" alt="PC-Tools Classic: Updates" loading="lazy">Classic: Updates</a>
+ </div>
+ <p><a class="btn main" href="bildschirmfotos.html">Alle Bildschirmfotos und Videos ansehen</a></p>
+ <h3 style="margin-top:28px">Noch Windows 7, 8 oder 8.1? – PC-Tools Classic</h3>
+ <p>Auf älteren PCs startet automatisch <b>PC-Tools Classic</b>: dieselbe Datei herunterladen, PC-Tools erkennt das Windows und öffnet die passende Version. Classic läuft mit dem PowerShell 2.0, das schon in Windows 7 steckt, und kann aufräumen, Autostart ausmisten, Windows-Updates und Treiber installieren, Programme aktualisieren (NinitePro, Chocolatey oder Ninite), Daten sichern, Systemdateien prüfen und zeigt, ob der PC Windows 10 oder 11 kann.</p>
+ <p class="note">Wichtig: Windows 7, 8 und 8.1 bekommen keine Sicherheitsupdates mehr. Classic hilft beim Pflegen und beim sicheren Umstieg – ersetzt aber kein aktuelles Windows.</p>
 </div></section>
 
 <section style="padding-top:0"><div class="wrap">

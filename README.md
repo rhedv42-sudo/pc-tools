@@ -37,6 +37,23 @@ Treiber-Optimierung: Sie arbeiten ohne Rückfrage, legen aber vorher einen Wiede
 Die Sicherheits- und Netzwerkprüfungen dienen dem **Finden und Beheben** von Schwachstellen im eigenen Netz –
 PC-Tools ist kein Angriffswerkzeug: [ZWECK.md](ZWECK.md).
 
+## Bildschirmfotos und Videos
+
+Echte Aufnahmen aus dem automatischen Oberflächentest – **alle Seiten mit Beschreibung und kurze Rundgang-Videos:**
+**[➜ Bildschirmfotos und Videos ansehen](https://rhedv42-sudo.github.io/pc-tools/bildschirmfotos.html)** (wird bei jeder Version automatisch neu erstellt)
+
+| PC-Tools (Windows 10/11) | | PC-Tools Classic (Windows 7/8/8.1) | |
+|---|---|---|---|
+| <img src="docs/screens/TabOverview-klein.webp" width="200" alt="Übersicht"><br>Übersicht | <img src="docs/screens/TabTune-klein.webp" width="200" alt="Tuning"><br>Tuning | <img src="docs/screens/classic-uebersicht-klein.webp" width="200" alt="Classic Übersicht"><br>Übersicht | <img src="docs/screens/classic-updates-klein.webp" width="200" alt="Classic Updates"><br>Updates |
+
+### PC-Tools Classic für Windows 7, 8 und 8.1
+
+Auf Windows älter als 10 startet automatisch **PC-Tools Classic** (`PCToolsClassic.ps1`) – gleicher Download, keine
+Zusatzinstallation, läuft mit PowerShell 2.0. Funktionen: Aufräumen, Autostart, Windows-Updates und Treiber über
+Windows Update, Programm-Updates (NinitePro, Chocolatey oder Ninite), Datensicherung, Systemprüfung und
+Umstiegs-Check für Windows 10/11. Diese Windows-Versionen bekommen keine Sicherheitsupdates mehr – Classic hilft
+beim Pflegen und beim Umstieg, ersetzt aber kein aktuelles Windows.
+
 ## Download und Installation
 
 Ausführlich mit Bildern: **[Erste Schritte](https://rhedv42-sudo.github.io/pc-tools/erste-schritte.html)**.
