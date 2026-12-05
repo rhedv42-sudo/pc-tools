@@ -1,0 +1,12 @@
+Seiten: 8 Fehler: 2
+Übersicht: ok
+Aufräumen: ok
+Autostart: ok
+Updates: ok
+Treiber: ok
+Sicherung: ok
+Systemprüfung: ok
+Umstieg: ok
+---
+Exception setting "SelectedIndex": "Cannot convert argument "val2", with value: "160939618304", for "Max" to type "System.Int32": "Cannot convert value "160939618304" to type "System.Int32". Error: "Value was either too large or too small for an Int32."""
+Cannot convert argument "val2", with value: "160939618304", for "Max" to type "System.Int32": "Cannot convert value "160939618304" to type "System.Int32". Error: "Value was either too large or too small for an Int32.""
