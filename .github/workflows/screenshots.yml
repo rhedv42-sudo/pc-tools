@@ -34,6 +34,7 @@ jobs:
           if (-not $f) { Write-Host '::error::ffmpeg fehlt'; exit 1 }
           & $f -hide_banner -version | Select-Object -First 1
           "FFMPEG=$f" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          exit 0
       - name: Aufnahmen machen (PC-Tools und Classic)
         shell: powershell
         run: |
