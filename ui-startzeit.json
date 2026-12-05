@@ -1,86 +1,86 @@
 ﻿{
     "Version":  "14.9.0",
-    "Zeit":  "2026-12-05T13:42:18",
-    "SichtbarMs":  14566,
-    "GesamtMs":  28247,
+    "Zeit":  "2026-12-05T13:43:14",
+    "SichtbarMs":  14792,
+    "GesamtMs":  27772,
     "Schritte":  [
                      {
                          "Schritt":  "Skript eingelesen (PowerShell gestartet und Programmdatei übersetzt)",
-                         "Ms":  2285
+                         "Ms":  2307
                      },
                      {
                          "Schritt":  "Vorbereitung (Rechte, Einstellungen)",
-                         "Ms":  4735
+                         "Ms":  4576
                      },
                      {
                          "Schritt":  "Startbild angezeigt",
-                         "Ms":  4737
+                         "Ms":  4577
                      },
                      {
                          "Schritt":  "Grundlagen geladen",
-                         "Ms":  4857
+                         "Ms":  4786
                      },
                      {
                          "Schritt":  "Seiten zusammengesetzt",
-                         "Ms":  6014
+                         "Ms":  6067
                      },
                      {
                          "Schritt":  "Sprache geladen",
-                         "Ms":  6027
+                         "Ms":  6081
                      },
                      {
                          "Schritt":  "Oberfläche erzeugt (XAML)",
-                         "Ms":  8175
+                         "Ms":  8311
                      },
                      {
                          "Schritt":  "Knöpfe verbunden und Daten geladen",
-                         "Ms":  13532
+                         "Ms":  13809
                      },
                      {
                          "Schritt":  "Fenster sichtbar",
-                         "Ms":  14566
+                         "Ms":  14792
                      },
                      {
                          "Schritt":  "Alles im Hintergrund geladen",
-                         "Ms":  28247
+                         "Ms":  27772
                      }
                  ],
     "Nachladen":  [
                       {
                           "Schritt":  "Seite: NetzDoku",
-                          "Ms":  1000
+                          "Ms":  2053
                       },
                       {
                           "Schritt":  "Virenschutz-Status",
-                          "Ms":  1209
+                          "Ms":  1030
                       },
                       {
                           "Schritt":  "Seite: Programme",
-                          "Ms":  1353
+                          "Ms":  1305
                       },
                       {
                           "Schritt":  "Seite: Tuning",
-                          "Ms":  1496
+                          "Ms":  1234
                       },
                       {
                           "Schritt":  "Erste Einrichtung speichern",
-                          "Ms":  2721
+                          "Ms":  2833
                       },
                       {
                           "Schritt":  "Übersicht",
-                          "Ms":  596
+                          "Ms":  637
                       },
                       {
                           "Schritt":  "Sicherheit",
-                          "Ms":  65
+                          "Ms":  73
                       },
                       {
                           "Schritt":  "Ampel",
-                          "Ms":  1170
+                          "Ms":  1501
                       },
                       {
                           "Schritt":  "Bedienungshilfen",
-                          "Ms":  32
+                          "Ms":  23
                       }
                   ]
 }
