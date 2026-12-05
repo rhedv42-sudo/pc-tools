@@ -45443,7 +45443,6 @@ $ui.BtnBootSpeed.Add_Click({
 $ui.BtnBootSpeedUndo.Add_Click({ try { $ui.BootSpeedInfo.Text = Undo-BootSpeedup; $ui.BtnBootSpeedUndo.IsEnabled = $false } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message } })
 $ui.BtnBootMeasure.Add_Click({ try { $ui.BootSpeedInfo.Text = Get-BootSpeedText } catch { $ui.BootSpeedInfo.Text = 'Messung nicht lesbar: ' + $_.Exception.Message } })
 try { if (Test-Path -LiteralPath $BootSpeedUndo) { $ui.BtnBootSpeedUndo.IsEnabled = $true } } catch { }
-try { Register-LazyTab 'Startzeit' @('TabTune') { try { $ui.BootSpeedInfo.Text = Get-BootSpeedText } catch { } } } catch { }
 Add-SearchEntry 'Systemstart beschleunigen' 'Optimieren' 'start schneller booten bios autostart dienste verzögert langsam hochfahren' '&#xE945;' { $ui.Tabs.SelectedItem = $ui.TabTune }
 Add-SearchEntry 'BitLocker komplett reparieren' 'Sicherheit' 'bitlocker tpm wiederherstellung abfrage schlüssel passwort winre startkonfiguration reparieren' '&#xE72E;' { $ui.Tabs.SelectedItem = $ui.TabSecurity }
 try { if ((Test-Path -LiteralPath $SbFixFile) -or (Test-Path -LiteralPath $SbMarkFile)) { Add-AfterShow 'BitLocker-Sperrliste' { if (Test-Path -LiteralPath $SbFixFile) { $ui.Tabs.SelectedItem = $ui.TabSecurity }; Resume-SbDbxFix } } } catch { }
