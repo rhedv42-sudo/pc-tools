@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.7'
+$AppVersion = '15.7.1'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -9210,15 +9210,37 @@ function Get-ScHealthScore {
     } catch { Add-ScPart 'Disk' 'Datenträger' 15 7.5 ('Zustand nicht lesbar: ' + $_.Exception.Message) }
 
     # ---- Akku (5, entfällt ohne Akku)
+    # 15.7.1: mehrere Quellen - ThinkPads (z.B. T490) antworten in root\wmi oft langsam oder gar nicht
     try {
-        $des = 0; $full = 0
-        try { $des = [double]@(Get-CimInstance -Namespace root\wmi -ClassName BatteryStaticData @cimOpt)[0].DesignedCapacity; $full = [double]@(Get-CimInstance -Namespace root\wmi -ClassName BatteryFullChargedCapacity @cimOpt)[0].FullChargedCapacity } catch { }
+        $des = 0.0; $full = 0.0; $cycN = 0; $src = ''
+        try { $des = [double](@(Get-CimInstance -Namespace root\wmi -ClassName BatteryStaticData -ErrorAction Stop -OperationTimeoutSec 15) | Measure-Object DesignedCapacity -Sum).Sum; $full = [double](@(Get-CimInstance -Namespace root\wmi -ClassName BatteryFullChargedCapacity -ErrorAction Stop -OperationTimeoutSec 15) | Measure-Object FullChargedCapacity -Sum).Sum } catch { }
+        try { $cycN = [int](@(Get-CimInstance -Namespace root\wmi -ClassName BatteryCycleCount -ErrorAction Stop -OperationTimeoutSec 10) | Measure-Object CycleCount -Maximum).Maximum } catch { }
+        $wb = @(); try { $wb = @(Get-CimInstance Win32_Battery -ErrorAction Stop -OperationTimeoutSec 10) } catch { }
+        if (-not ($des -gt 0 -and $full -gt 0) -and $wb.Count) { $d2 = [double]($wb | Measure-Object DesignCapacity -Sum).Sum; $f2 = [double]($wb | Measure-Object FullChargeCapacity -Sum).Sum; if ($d2 -gt 0 -and $f2 -gt 0) { $des = $d2; $full = $f2 } }
+        $isLaptop = $false; try { $cs = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop; $isLaptop = ([int]$cs.PCSystemType -eq 2) } catch { }
+        $hasBat = ($wb.Count -gt 0 -or $isLaptop)
+        if (-not ($des -gt 0 -and $full -gt 0) -and $hasBat) {
+            # letzte Quelle: Windows-Akkubericht (powercfg)
+            try {
+                $rx = Join-Path $env:TEMP ('PCTools-Akku-{0}.xml' -f $PID)
+                $null = & powercfg.exe /batteryreport /xml /output $rx 2>&1
+                if (Test-Path -LiteralPath $rx) {
+                    $xt = [IO.File]::ReadAllText($rx); Remove-Item -LiteralPath $rx -Force -ErrorAction SilentlyContinue
+                    foreach ($bm in [regex]::Matches($xt, '(?s)<Battery>(.*?)</Battery>')) {
+                        $mD = [regex]::Match($bm.Groups[1].Value, '<DesignCapacity>(\d+)</DesignCapacity>'); $mF = [regex]::Match($bm.Groups[1].Value, '<FullChargeCapacity>(\d+)</FullChargeCapacity>'); $mC = [regex]::Match($bm.Groups[1].Value, '<CycleCount>(\d+)</CycleCount>')
+                        if ($mD.Success -and $mF.Success) { $des += [double]$mD.Groups[1].Value; $full += [double]$mF.Groups[1].Value; $src = ' (Windows-Akkubericht)' }
+                        if ($mC.Success -and [int]$mC.Groups[1].Value -gt $cycN) { $cycN = [int]$mC.Groups[1].Value }
+                    }
+                }
+            } catch { }
+        }
         if ($des -gt 0 -and $full -gt 0) {
             $h = [math]::Min(100, $full * 100 / $des)
             $bp = if ($h -ge 80) { 5 } elseif ($h -ge 70) { 4 } elseif ($h -ge 60) { 3 } elseif ($h -ge 50) { 2 } elseif ($h -ge 40) { 1 } else { 0 }
-            $cyc = ''; try { $cc = @(Get-CimInstance -Namespace root\wmi -ClassName BatteryCycleCount @cimOpt)[0].CycleCount; if ($cc) { $cyc = (', {0} Ladezyklen' -f $cc) } } catch { }
-            Add-ScPart 'Battery' 'Akku' 5 $bp ('{0:N0} % der Originalkapazität{1}' -f $h, $cyc)
-        } else { Add-ScPart 'Battery' 'Akku' 0 0 'kein Akku (Desktop-PC) - zählt nicht mit' }
+            $cyc = $(if ($cycN -gt 0) { ', {0} Ladezyklen' -f $cycN } else { '' })
+            Add-ScPart 'Battery' 'Akku' 5 $bp ('{0:N0} % der Originalkapazität ({1:N1} von {2:N1} Wh){3}{4}' -f $h, ($full / 1000), ($des / 1000), $cyc, $src)
+        } elseif ($hasBat) { Add-ScPart 'Battery' 'Akku' 0 0 'Akku vorhanden, aber Windows liefert keine Kapazitätswerte - zählt nicht mit (Seite Hardware-Test > Akkubericht)' }
+        else { Add-ScPart 'Battery' 'Akku' 0 0 'kein Akku (Desktop-PC) - zählt nicht mit' }
     } catch { Add-ScPart 'Battery' 'Akku' 0 0 'nicht lesbar - zählt nicht mit' }
 
     # ---- Stabilität (15, letzte 30 Tage)
@@ -22828,6 +22850,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.7.1: Behoben: Der Zustands-Score meldete bei manchen Laptops (z.B. ThinkPad T490) "kein Akku (Desktop-PC)", obwohl ein Akku verbaut ist. PC-Tools fragt den Akku jetzt über drei Wege ab (Windows-Akkudaten mit längerer Wartezeit, Win32_Battery und den Windows-Akkubericht) und zeigt die Kapazität in Wh. Laptops werden nie mehr als Desktop-PC bezeichnet.',
     'Version 15.7: Neu: PC-Tools Classic für Windows 7, 8 und 8.1 - wird automatisch erkannt und gestartet (Installer, Startdatei und Programm). Schlank und ohne Zusatzinstallation (PowerShell 2.0): Übersicht mit Sicherheitswarnung, Aufräumen, Autostart (umkehrbar), Geräte mit Treiberproblem samt Katalog-Suche, Datensicherung auf USB/NAS, Systemprüfung und Umstiegs-Check für Windows 10/11.',
     'Version 15.6: Neu: "Arbeitsmaschine" - die Ein-Klick-Optimierung stellt jetzt auch alles auf maximale Leistung (Energieplan Maximale Leistung, CPU 100 % mit Turbo, kein Stromsparen bei SSD/NVMe, PCIe, USB und WLAN, keine Hintergrund-Drosselung, Lenovo-Kühlung auf Leistung, plus Startbeschleunigung). Abwählbar bei "Dabei", einzeln auf der Seite Optimieren, mit Rückgängig. "Fehler automatisch beheben" ist für neue Installationen jetzt standardmäßig an.',
     'Version 15.5.2: Behoben: Windows Hello Gesichtserkennung meldete nicht an, wenn die Richtlinie "erweiterter Täuschungsschutz" gesetzt ist und die Infrarot-Kamera diesen nicht unterstützt (z.B. ThinkPad T490). "Systemstart beschleunigen" erkennt das und entfernt die Richtlinie (umkehrbar).',
