@@ -3,7 +3,7 @@
 param([string]$UiDir, [string]$ClassicDir, [string]$UiVideo = '', [string]$ClassicVideo = '', [string]$Ffmpeg = 'ffmpeg')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$out = Join-Path $root 'docs\screens'
+$out = Join-Path (Join-Path $root 'docs') 'screens'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 Get-ChildItem $out -Include *.webp, *.mp4 -Recurse -ErrorAction SilentlyContinue | Remove-Item -Force
 $ver = (Select-String -Path (Join-Path $root 'PCPflege.ps1') -Pattern "^\`$AppVersion = '([^']+)'").Matches[0].Groups[1].Value
@@ -122,5 +122,5 @@ lb.addEventListener('click',()=>lb.close());
 </script>
 </body></html>
 "@
-[IO.File]::WriteAllText((Join-Path $root 'docs\bildschirmfotos.html'), $html, (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText((Join-Path (Join-Path $root 'docs') 'bildschirmfotos.html'), $html, (New-Object Text.UTF8Encoding $false))
 Write-Host ("Galerie: {0} PC-Tools-Seiten, {1} Classic-Seiten, Videos: {2}/{3}" -f $ui.Count, $cl.Count, $uv, $cv)
