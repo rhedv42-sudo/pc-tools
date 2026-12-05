@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.4'
+$AppVersion = '15.5'
 # 14.9: Startzeit messen (Prozessstart bis Fenster sichtbar) - Ergebnis in startzeit.json und Einstellungen > Stabilität
 $Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
 $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
@@ -22733,7 +22733,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
         '<TextBlock x:Name="BlInfo" Text="Schützt die Daten, wenn der Laptop gestohlen wird. Den Wiederherstellungsschlüssel unbedingt außerhalb des PCs aufbewahren (USB-Stick, Ausdruck, Microsoft-Konto)." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>',
         (New-White (New-DataGrid 'BlGrid' @('Laufwerk|Drive|80', 'Zustand|State|170', 'Verschlüsselt|Pct|100', 'Methode|Method|130', 'Entsperren über|Protectors|*') 'Height="140"')),
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnBlPdf" Content="Schlüssel als PDF sichern ..." ToolTip="Ausführliche PDF mit Schlüssel, Geräte-Angaben und Anleitung - auf USB-Stick, Cloud-Ordner oder zum Drucken"/><Button x:Name="BtnBlWizard" Content="BitLocker-Assistent ..." ToolTip="Schritt für Schritt: prüfen, verschlüsseln und den Schlüssel an mehreren sicheren Orten ablegen"/><Button x:Name="BtnBlOneClick" Content="C: mit einem Klick verschlüsseln" Style="{StaticResource Sec}" ToolTip="Verschlüsselt das Windows-Laufwerk und legt den Wiederherstellungsschlüssel automatisch im PC-Tools-Ordner ab."/><Button x:Name="BtnBlKeyFolder" Content="Schlüssel-Ordner öffnen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlOn" Content="Anderes Laufwerk verschlüsseln ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlKey" Content="Schlüssel auf USB-Stick sichern ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlSuspend" Content="Für 1 Neustart aussetzen (BIOS-Update)" Style="{StaticResource Sec}"/><Button x:Name="BtnBlResume" Content="Fortsetzen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlOff" Content="Entschlüsseln" Style="{StaticResource Sec}"/><Button x:Name="BtnBlMsSave" Content="Im Microsoft-Konto sichern"/><Button x:Name="BtnBlOnline" Content="Schlüssel im Microsoft-Konto ansehen" Style="{StaticResource Sec}"/></WrapPanel>',
-        '<Border Background="#F4F6FA" CornerRadius="8" Padding="12,10" Margin="0,10,0,0"><StackPanel><TextBlock Text="Zustand und Diagnose" FontWeight="SemiBold" Foreground="#1F2A44"/><StackPanel x:Name="BlHealthPanel" Margin="0,6,0,6"><TextBlock Text="Wird beim Öffnen der Seite geprüft ..." Foreground="#6B7890" FontSize="12"/></StackPanel><WrapPanel><Button x:Name="BtnBlTpmFix" Content="TPM-Problem beheben ..." Visibility="Collapsed"/><Button x:Name="BtnBlTpmFixUndo" Content="Firmwareschutz wieder einschalten" Style="{StaticResource Sec}" Visibility="Collapsed"/><Button x:Name="BtnBlDbxFix" Content="Ohne Start-Passwort: Sperrliste verkleinern ..." Visibility="Collapsed" ToolTip="Nur auf Wunsch: macht den TPM-Schutz trotz BIOS-Fehler möglich - mit Sicherheits-Abstrichen, umkehrbar"/><Button x:Name="BtnBlDbxUndo" Content="Sperrliste wiederherstellen" Style="{StaticResource Sec}" Visibility="Collapsed"/><Button x:Name="BtnBlHealth" Content="Neu prüfen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlDiag" Content="Diagnose-Paket erstellen ..." Style="{StaticResource Sec}" ToolTip="ZIP mit TPM-, Secure-Boot- und BitLocker-Angaben für Microsoft oder den PC-Hersteller - ohne Wiederherstellungsschlüssel"/><Button x:Name="BtnBlPwTest" Content="Start-Passwort testen (US-Tastatur) ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlFeedback" Content="An Microsoft melden (Feedback-Hub)" Style="{StaticResource Sec}"/><Button x:Name="BtnSbCert" Content="Secure-Boot-Zertifikate 2023 einspielen ..." Style="{StaticResource Sec}" ToolTip="Offizieller Windows-Weg (KB5068202), 1-2 Neustarts"/></WrapPanel></StackPanel></Border>')) +
+        '<Border Background="#F4F6FA" CornerRadius="8" Padding="12,10" Margin="0,10,0,0"><StackPanel><TextBlock Text="Zustand und Diagnose" FontWeight="SemiBold" Foreground="#1F2A44"/><StackPanel x:Name="BlHealthPanel" Margin="0,6,0,6"><TextBlock Text="Wird beim Öffnen der Seite geprüft ..." Foreground="#6B7890" FontSize="12"/></StackPanel><WrapPanel><Button x:Name="BtnBlFixAll" Content="BitLocker komplett reparieren (1 Klick)" ToolTip="Startkonfiguration und WinRE reparieren, Start-Passwort durch TPM ersetzen, bei Bedarf BIOS-Protokoll-Überlauf beheben - mit Prüfung nach dem Neustart"/><Button x:Name="BtnBlTpmFix" Content="TPM-Problem beheben ..." Visibility="Collapsed"/><Button x:Name="BtnBlTpmFixUndo" Content="Firmwareschutz wieder einschalten" Style="{StaticResource Sec}" Visibility="Collapsed"/><Button x:Name="BtnBlDbxFix" Content="Ohne Start-Passwort: Sperrliste verkleinern ..." Visibility="Collapsed" ToolTip="Nur auf Wunsch: macht den TPM-Schutz trotz BIOS-Fehler möglich - mit Sicherheits-Abstrichen, umkehrbar"/><Button x:Name="BtnBlDbxUndo" Content="Sperrliste wiederherstellen" Style="{StaticResource Sec}" Visibility="Collapsed"/><Button x:Name="BtnBlHealth" Content="Neu prüfen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlDiag" Content="Diagnose-Paket erstellen ..." Style="{StaticResource Sec}" ToolTip="ZIP mit TPM-, Secure-Boot- und BitLocker-Angaben für Microsoft oder den PC-Hersteller - ohne Wiederherstellungsschlüssel"/><Button x:Name="BtnBlPwTest" Content="Start-Passwort testen (US-Tastatur) ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlFeedback" Content="An Microsoft melden (Feedback-Hub)" Style="{StaticResource Sec}"/><Button x:Name="BtnSbCert" Content="Secure-Boot-Zertifikate 2023 einspielen ..." Style="{StaticResource Sec}" ToolTip="Offizieller Windows-Weg (KB5068202), 1-2 Neustarts"/></WrapPanel></StackPanel></Border>')) +
     (New-Card 'Passwort-Check' @(
         '<TextBlock Text="Prüft, ob Passwörter in bekannten Datenlecks auftauchen (Have I Been Pwned). Das Passwort verlässt den PC nie: nur die ersten 5 Zeichen seines SHA-1-Fingerabdrucks werden abgefragt, der Vergleich passiert hier auf dem PC." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>',
         '<WrapPanel><TextBlock Text="Ein Passwort prüfen:" VerticalAlignment="Center" Margin="0,0,8,8" Foreground="#1F2A44"/><PasswordBox x:Name="PwOne" Width="260" Padding="4,5" Margin="0,0,8,8" VerticalAlignment="Center"/><Button x:Name="BtnPwOne" Content="Prüfen"/><TextBlock x:Name="PwOneInfo" Text="" VerticalAlignment="Center" FontWeight="SemiBold" Margin="4,0,0,8" TextWrapping="Wrap" MaxWidth="520"/></WrapPanel>',
@@ -22762,6 +22762,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.5: Neu: "BitLocker komplett reparieren (1 Klick)" auf der Seite Sicherheit - repariert Wiederherstellungsumgebung (WinRE) und Startkonfiguration (verwaiste und doppelte Einträge), entfernt störende Richtlinien, ersetzt das Start-Passwort durch den TPM-Schutz, lässt den ersten Start pausiert und prüft beim zweiten, ob wirklich keine Abfrage kam. Bei zu großer Secure-Boot-Sperrliste führt es zuerst durch deren Verkleinerung. Neu: "Systemstart beschleunigen" auf der Seite Optimieren - Zusatz-Dienste starten nach dem Desktop, unnötige Autostart-Apps aus, Startmenü 3 s, bei Lenovo BIOS-Schnellstart und Netzwerk-Start aus; mit Startzeit-Messung und Rückgängig. Alles erarbeitet am ThinkPad T490.',
     'Version 15.4: Neu: BitLocker ohne Start-Passwort klappt jetzt auch auf Lenovo (getestet am ThinkPad T490): PC-Tools kürzt die Secure-Boot-Sperrliste, setzt einen eigenen Plattform-Schlüssel in der Form, die das Lenovo-BIOS annimmt, tauscht Start-Passwort gegen TPM-Schutz und lässt den ersten Neustart pausiert, damit keine Wiederherstellungs-Abfrage kommt. Rückweg: Sperrliste wiederherstellen.',
     'Version 15.3.1: Behoben: Sperrliste verkleinern spielt die Secure-Boot-Listen jetzt mit Unterschrift ein (sonst "Falsche Authentifizierungsdaten"). Bei Lenovo vorübergehend ausgeblendet.',
     'Version 15.3: Neu: BitLocker ohne Start-Passwort trotz zu kleinem BIOS-Mess-Protokoll - auf Wunsch verkleinert PC-Tools die Secure-Boot-Sperrliste (gesperrte Zertifikate bleiben, alte Einzel-Hashes fallen weg), sichert vorher alles, führt durch den einen BIOS-Schritt, richtet den TPM-Schutz ein und prüft nach dem Neustart, dass der PC ohne Passwort startet. Mit klarem Risiko-Hinweis und Rückweg "Sperrliste wiederherstellen". Behoben: Die neue Ursachen-Erkennung aus 15.2.5 lief im Hintergrund nicht.',
@@ -23720,6 +23721,14 @@ $pageTune = @"
           <TextBlock Text="Ein Klick gegen den Symbol-Salat unten rechts: Symbole, die man nicht braucht, wandern in den Überlauf (^), Copilot-, Widgets-, Chat- und Taskansicht-Knopf verschwinden, die Suche wird zum Symbol, und überflüssige Programme (Updater, Launcher, Chat, Spiele-Clients) starten nicht mehr mit Windows. Windows-Sicherheit, Lautstärke, Netzwerk, Akku und Uhr bleiben. Eine Rückfrage vorher, alles umkehrbar." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,8"/>
           <WrapPanel><Button x:Name="BtnTrayClean" Content="Taskleiste aufräumen" Padding="14,7" Margin="0,0,8,8"/><Button x:Name="BtnTrayUndo" Content="Rückgängig" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8" IsEnabled="False"/><Button x:Name="BtnTraySettings" Content="Windows-Einstellungen Taskleiste" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8"/></WrapPanel>
           <TextBlock x:Name="TrayInfo" Text="" FontWeight="SemiBold" Foreground="#1F2A44" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+      <Border Background="White" CornerRadius="10" Padding="18,12" Margin="0,0,0,14" BorderBrush="#E2E7F0" BorderThickness="1">
+        <StackPanel>
+          <TextBlock Text="Systemstart beschleunigen" FontSize="15" FontWeight="SemiBold" Foreground="#1F2A44"/>
+          <TextBlock Text="Ein Klick: Zusatz-Dienste von Drittherstellern starten nach dem Desktop statt davor, unnötige Autostart-Apps aus, Startmenü-Wartezeit 3 s, bei Lenovo BIOS-Schnellstart an und Netzwerk-Start aus. Windows, Virenschutz, Treiber, WLAN/VPN und Sync-Programme bleiben unberührt. Alles umkehrbar." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,8"/>
+          <WrapPanel><Button x:Name="BtnBootSpeed" Content="Start beschleunigen" Padding="14,7" Margin="0,0,8,8"/><Button x:Name="BtnBootSpeedUndo" Content="Rückgängig" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8" IsEnabled="False"/><Button x:Name="BtnBootMeasure" Content="Startzeit messen" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8"/></WrapPanel>
+          <TextBlock x:Name="BootSpeedInfo" Text="" FontWeight="SemiBold" Foreground="#1F2A44" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>
       <Border Background="White" CornerRadius="10" Padding="18,12" Margin="0,0,0,14" BorderBrush="#E2E7F0" BorderThickness="1">
@@ -45224,6 +45233,7 @@ function Resume-SbDbxFix {
             $sb = $false; try { $sb = [bool](Confirm-SecureBootUEFI -ErrorAction Stop) } catch { }
             if (-not $sb) { [Windows.MessageBox]::Show((T ('Secure Boot ist noch aus. Bitte im BIOS unter Security -> Secure Boot einschalten (F10), dann PC-Tools wieder öffnen.')), $title, 'OK', 'Warning') | Out-Null; Save-SbFix ([pscustomobject]@{ Schritt = 'Pruefen'; Ordner = $fx.Ordner; Seit = (Get-Date).ToString('o'); AvailableUpdatesVorher = $fx.AvailableUpdatesVorher }); return }
             if ((Test-SrtmLogHasFirmware) -ne $true) { [Windows.MessageBox]::Show((T ("Leider fehlt das Firmware-Mess-Protokoll auch mit kleiner Sperrliste - das BIOS hat noch ein anderes Problem. Es bleibt beim Start-Passwort (nichts verloren).`n`nEmpfehlung: 'Sperrliste wiederherstellen' für den vollen Schutz.")), $title, 'OK', 'Warning') | Out-Null; return }
+            try { $null = Repair-BlBootChain } catch { }
             # Start-Passwort und TPM gehen nicht gleichzeitig (0x803100AC): kurz pausieren, Passwort raus, TPM rein
             $mp = $env:SystemDrive; $null = Suspend-BitLocker -MountPoint $mp -RebootCount 0 -ErrorAction Stop
             $st = Get-BlUnlockState
@@ -45244,11 +45254,20 @@ function Resume-SbDbxFix {
         }
         'OhnePasswort' {
             $st = Get-BlUnlockState
-            $ok = ($st.HasTpm -and -not $st.HasPassword -and $st.On -and (Test-SrtmLogHasFirmware) -eq $true)
+            # 1. Start nach dem Einrichten lief pausiert - erst der 2. Start ist der echte Test
+            if (-not $fx.PSObject.Properties['Neustarts'] -or [int]$fx.Neustarts -lt 1) {
+                Save-SbFix ([pscustomobject]@{ Schritt = 'OhnePasswort'; Ordner = $fx.Ordner; Seit = (Get-Date).ToString('o'); AvailableUpdatesVorher = $fx.AvailableUpdatesVorher; Neustarts = 1 })
+                if (Confirm-Ui "Erster Start nach dem Einrichten ist durch (lief pausiert).`n`nJetzt der Test: noch einmal neu starten - es sollte keine Abfrage kommen. Danach PC-Tools öffnen.`n`nJetzt neu starten?") { & shutdown.exe /r /t 5 | Out-Null }
+                return
+            }
+            $rec = @(Get-BlRecoveryEvents 1 | Where-Object { $_.TimeCreated -gt [datetime]$fx.Seit })
+            $ok = ($st.HasTpm -and -not $st.HasPassword -and $st.On -and -not $rec.Count)
             Remove-Item -LiteralPath $SbFixFile -Force -ErrorAction SilentlyContinue
-            if ($ok) {
-                @{ Seit = (Get-Date).ToString('o'); Ordner = $fx.Ordner } | ConvertTo-Json | Set-Content -LiteralPath $SbMarkFile -Encoding UTF8
-                [Windows.MessageBox]::Show((T ("Alles läuft: Der PC ist ohne Passwort gestartet, BitLocker ist aktiv und nutzt den TPM-Chip.`n`nPC-Tools achtet ab jetzt darauf, dass Windows die Sperrliste nicht wieder auffüllt. Vor BIOS-Updates setzt es BitLocker automatisch kurz aus.")), $title, 'OK', 'Information') | Out-Null
+            if ($rec.Count -and $st.HasTpm) {
+                [Windows.MessageBox]::Show((T ("Beim Test-Start kam die Wiederherstellungs-Abfrage.`n`nBitte 'BitLocker komplett reparieren' noch einmal ausführen - es repariert dabei Startkonfiguration und Wiederherstellungsumgebung. Hilft das nicht: 'Diagnose-Paket erstellen' und das Start-Passwort wieder einrichten (BitLocker-Assistent).")), $title, 'OK', 'Warning') | Out-Null
+            } elseif ($ok) {
+                if ($fx.Ordner) { @{ Seit = (Get-Date).ToString('o'); Ordner = $fx.Ordner } | ConvertTo-Json | Set-Content -LiteralPath $SbMarkFile -Encoding UTF8 }
+                [Windows.MessageBox]::Show((T ("Alles läuft: Der PC ist ohne Passwort gestartet, BitLocker ist aktiv und nutzt den TPM-Chip." + $(if ($fx.Ordner) { "`n`nPC-Tools achtet ab jetzt darauf, dass Windows die Sperrliste nicht wieder auffüllt." } else { '' }) + "`n`nTipp: Den Wiederherstellungsschlüssel sicher aufbewahren (BitLocker-Assistent -> Schlüssel sichern).")), $title, 'OK', 'Information') | Out-Null
             } else {
                 [Windows.MessageBox]::Show((T ('Der TPM-Schutz ist nicht vollständig aktiv (TPM: {0}, Start-Passwort: {1}, Schutz an: {2}). Bitte unter Sicherheit -> BitLocker "Schutz reparieren" verwenden.' -f $st.HasTpm, $st.HasPassword, $st.On)), $title, 'OK', 'Warning') | Out-Null
             }
@@ -45258,6 +45277,175 @@ function Resume-SbDbxFix {
 }
 $ui.BtnBlDbxFix.Add_Click({ try { Start-SbDbxFix } catch { Show-UiError ('Sperrliste verkleinern: ' + $_.Exception.Message) } })
 $ui.BtnBlDbxUndo.Add_Click({ try { Undo-SbDbxFix } catch { Show-UiError ('Sperrliste wiederherstellen: ' + $_.Exception.Message) } })
+# ---- 15.5: BitLocker komplett reparieren (1 Klick) - Erkenntnisse vom ThinkPad T490 (05.12.2026)
+# Startkette prüfen: Wiederherstellungsumgebung neu eintragen, verwaiste/doppelte Starteinträge löschen, störende BitLocker-Richtlinien entfernen
+function Get-BcdEntries([string]$Type = 'osloader') {
+    $txt = (& bcdedit /enum $Type /v 2>&1 | Out-String)
+    $res = @()
+    foreach ($blk in ($txt -split "(\r?\n){2,}")) {
+        $id = ([regex]::Match($blk, '(?m)^(identifier|Bezeichner)\s+(\{[^}]+\})')).Groups[2].Value
+        if (-not $id) { continue }
+        $res += [pscustomobject]@{ Id = $id; Device = ([regex]::Match($blk, '(?m)^device\s+(.+)$')).Groups[1].Value.Trim(); Path = ([regex]::Match($blk, '(?m)^path\s+(.+)$')).Groups[1].Value.Trim(); Desc = ([regex]::Match($blk, '(?m)^description\s+(.+)$')).Groups[1].Value.Trim() }
+    }
+    return $res
+}
+function Repair-BlBootChain {
+    $out = [System.Collections.Generic.List[string]]::new()
+    try { $null = & bcdedit /export (Join-Path $DataDir ('BCD-Sicherung-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))) 2>&1; $out.Add('✓ Startkonfiguration gesichert (PC-Tools-Datenordner).') } catch { }
+    # Wiederherstellungsumgebung: aus und wieder ein -> Windows trägt sie frisch und richtig in die Startkonfiguration ein
+    $null = & reagentc /disable 2>&1
+    $r = (& reagentc /enable 2>&1 | Out-String)
+    if ($LASTEXITCODE -ne 0) {
+        $x = Join-Path $env:windir 'System32\Recovery\REAgent.xml'
+        if (Test-Path -LiteralPath $x) { Rename-Item -LiteralPath $x -NewName ('REAgent-' + (Get-Date -Format 'yyyyMMddHHmmss') + '.old') -Force -ErrorAction SilentlyContinue }
+        $r = (& reagentc /enable 2>&1 | Out-String)
+    }
+    $out.Add($(if ($LASTEXITCODE -eq 0) { '✓ Wiederherstellungsumgebung (WinRE) neu eingetragen.' } else { '! WinRE ließ sich nicht einschalten: ' + (($r -replace '\s+', ' ').Trim()) }))
+    # verwaiste und doppelte Einträge
+    $cur = (Get-BcdEntries '{current}' | Select-Object -First 1)
+    $rs = ([regex]::Match((& bcdedit /enum '{current}' /v 2>&1 | Out-String), 'recoverysequence\s+(\{[^}]+\})')).Groups[1].Value
+    foreach ($e in @(Get-BcdEntries 'osloader')) {
+        if (-not $cur -or $e.Id -eq $cur.Id -or $e.Id -eq $rs) { continue }
+        $why = ''
+        if ($e.Device -match '\$WINDOWS\.~BT' -and -not (Test-Path -LiteralPath (Join-Path $env:SystemDrive '$WINDOWS.~BT'))) { $why = 'Rest eines abgeschlossenen Updates' }
+        elseif ($e.Device -match '\[unknown\]|\[unbekannt\]') { $why = 'zeigt auf ein Laufwerk, das es nicht mehr gibt' }
+        elseif ($e.Device -eq $cur.Device -and $e.Path -eq $cur.Path -and $e.Desc -eq $cur.Desc) { $why = 'doppelter Windows-Eintrag' }
+        if ($why) { $d = (& bcdedit /delete $e.Id /cleanup 2>&1 | Out-String); $out.Add($(if ($LASTEXITCODE -eq 0) { '✓ Starteintrag gelöscht (' + $why + '): ' + $e.Desc } else { '! Starteintrag nicht löschbar: ' + $e.Desc })) }
+    }
+    # Richtlinien, die BitLocker vom empfohlenen Secure-Boot-Profil (PCR 7, 11) abhalten
+    $k = 'HKLM:\SOFTWARE\Policies\Microsoft\FVE'
+    try {
+        $p = Get-ItemProperty -LiteralPath $k -ErrorAction Stop
+        if ($null -ne $p.OSAllowSecureBootForIntegrity -and [int]$p.OSAllowSecureBootForIntegrity -eq 0) { Remove-ItemProperty -LiteralPath $k -Name OSAllowSecureBootForIntegrity -ErrorAction SilentlyContinue; $out.Add('✓ Richtlinie entfernt, die Secure Boot für BitLocker abschaltete.') }
+        foreach ($n in 'OSUseEnhancedBcdProfile', 'OSBcdAdditionalExcludedSettings', 'OSBcdAdditionalSecurityCriticalSettings') { if ($p.PSObject.Properties[$n]) { Remove-ItemProperty -LiteralPath $k -Name $n -ErrorAction SilentlyContinue } }
+        if (Test-Path -LiteralPath "$k\OSPlatformValidation_UEFI") { Remove-Item -LiteralPath "$k\OSPlatformValidation_UEFI" -Recurse -Force -ErrorAction SilentlyContinue; $out.Add('✓ Festes TPM-Profil entfernt (BitLocker wählt wieder selbst).') }
+        $null = & gpupdate /target:computer /force 2>&1
+    } catch { }
+    return $out.ToArray()
+}
+# Start-Passwort gegen TPM tauschen (beides gleichzeitig geht nicht), Profil prüfen, nächsten Start pausieren
+function Reset-BlTpmProtector {
+    $mp = $env:SystemDrive; $out = [System.Collections.Generic.List[string]]::new()
+    $null = Suspend-BitLocker -MountPoint $mp -RebootCount 0 -ErrorAction Stop
+    $v = Get-BitLockerVolume -MountPoint $mp -ErrorAction Stop
+    foreach ($kp in @($v.KeyProtector | Where-Object { [string]$_.KeyProtectorType -like 'Tpm*' -or [string]$_.KeyProtectorType -eq 'Password' })) { $null = Remove-BitLockerKeyProtector -MountPoint $mp -KeyProtectorId $kp.KeyProtectorId -ErrorAction Stop -WarningAction SilentlyContinue }
+    if (-not @((Get-BitLockerVolume -MountPoint $mp).KeyProtector | Where-Object { [string]$_.KeyProtectorType -eq 'RecoveryPassword' }).Count) { $null = Add-BitLockerKeyProtector -MountPoint $mp -RecoveryPasswordProtector -ErrorAction Stop -WarningAction SilentlyContinue; $out.Add('! Neuer Wiederherstellungsschlüssel angelegt - bitte sichern (Assistent oder Microsoft-Konto).') }
+    try { $null = Add-BitLockerKeyProtector -MountPoint $mp -TpmProtector -ErrorAction Stop -WarningAction SilentlyContinue }
+    catch {
+        $err = $_.Exception.Message
+        $pw = Read-BlStartPassword ('Der TPM-Schutz ließ sich nicht einrichten (' + $err + '). Bitte ein Start-Passwort festlegen - dann ist alles wie vorher.')
+        if ($pw) { Set-BlPasswordPolicy; $null = Add-BitLockerKeyProtector -MountPoint $mp -PasswordProtector -Password $pw -ErrorAction Stop -WarningAction SilentlyContinue; $null = Resume-BitLocker -MountPoint $mp; $out.Add('✗ TPM ging nicht (' + $err + ') - Start-Passwort wieder eingerichtet.') }
+        else { $out.Add('✗ TPM ging nicht (' + $err + ') - BitLocker bleibt pausiert, bis unter BitLocker "Schutz reparieren" ein Start-Passwort festgelegt wird.') }
+        return [pscustomobject]@{ Ok = $false; Text = $out.ToArray() }
+    }
+    $prof = ((& manage-bde -protectors -get $mp -Type TPM 2>&1 | Out-String) -replace '\s+', ' ')
+    $p711 = ($prof -match '7, 11')
+    $out.Add($(if ($p711) { '✓ TPM-Schutz eingerichtet (PCR 7, 11 über Secure Boot - Startkonfiguration und BIOS-Updates lösen keine Abfrage aus).' } else { '✓ TPM-Schutz eingerichtet (klassisches Profil - vor BIOS-Updates pausiert PC-Tools BitLocker automatisch).' }))
+    try { Remove-Item -LiteralPath (Get-BlFallbackFile) -Force -ErrorAction SilentlyContinue } catch { }
+    $null = Resume-BitLocker -MountPoint $mp; $null = Suspend-BitLocker -MountPoint $mp -RebootCount 1
+    $out.Add('✓ Nächster Start ist pausiert: Windows speichert dabei die neuen Startwerte im TPM.')
+    return [pscustomobject]@{ Ok = $true; P711 = $p711; Text = $out.ToArray() }
+}
+function Invoke-BlFixAll {
+    $st = $null; try { $st = Get-BlUnlockState } catch { }
+    if (-not $st -or -not $st.Encrypted) { if (Confirm-Ui "Das Systemlaufwerk ist nicht mit BitLocker verschlüsselt.`n`nJetzt den BitLocker-Assistenten öffnen?") { try { Show-BlWizard } catch { } }; return }
+    $sbOn = $false; try { $sbOn = [bool](Confirm-SecureBootUEFI -ErrorAction Stop) } catch { }
+    $fw = Test-SrtmLogHasFirmware; $tb = Test-BlTcgLogBroken
+    $sbz = $null; try { $sbz = Get-SecureBootVarSizes } catch { }
+    # Fall 1: Firmware-Protokoll läuft über (zu große Sperrliste) -> erst Sperrliste kürzen (führt durch BIOS-Schritt, macht danach automatisch hier weiter)
+    if ($sbOn -and ($fw -eq $false -or $tb -eq $true) -and $sbz -and $sbz.Total -gt 30000 -and -not (Test-Path -LiteralPath $SbFixFile)) { Start-SbDbxFix; return }
+    if ($fw -eq $false -or $tb -eq $true) {
+        [Windows.MessageBox]::Show((T ("Das Mess-Protokoll der Firmware ist unvollständig - die Ursache ist nicht die Sperrliste (Secure-Boot-Listen {0:N0} KB). Der TPM-Schutz geht so nicht, das Start-Passwort bleibt die sichere Lösung.`n`nBitte 'Diagnose-Paket erstellen' und an den Hersteller melden." -f $(if ($sbz) { $sbz.Total / 1KB } else { 0 }))), (T ('PC-Tools - BitLocker')), 'OK', 'Warning') | Out-Null; return
+    }
+    $q = "BitLocker komplett reparieren?`n`nPC-Tools macht jetzt in einem Durchgang:`n1. Startkonfiguration sichern, Wiederherstellungsumgebung (WinRE) neu eintragen, verwaiste und doppelte Starteinträge löschen.`n2. Richtlinien entfernen, die BitLocker vom empfohlenen Secure-Boot-Profil abhalten.`n3. Start-Passwort durch TPM-Schutz ersetzen (PC startet ohne Eingabe; der Wiederherstellungsschlüssel bleibt gültig).`n4. Nächsten Start pausieren, damit keine Wiederherstellungs-Abfrage kommt.`n`nDanach zweimal neu starten - PC-Tools prüft beim Öffnen, ob alles klappt.`n`nWiederherstellungsschlüssel bereithalten. Fortfahren?"
+    if (-not (Confirm-Ui $q)) { return }
+    $lines = [System.Collections.Generic.List[string]]::new()
+    foreach ($l in @(Repair-BlBootChain)) { $lines.Add($l) }
+    $res = Reset-BlTpmProtector; foreach ($l in @($res.Text)) { $lines.Add($l) }
+    if ($res.Ok) {
+        $fx = Read-SbFix
+        Save-SbFix ([pscustomobject]@{ Schritt = 'OhnePasswort'; Ordner = $(if ($fx) { $fx.Ordner } else { $null }); Seit = (Get-Date).ToString('o'); AvailableUpdatesVorher = $(if ($fx) { $fx.AvailableUpdatesVorher } else { $null }); Neustarts = 0 })
+        $lines.Add(''); $lines.Add('Jetzt zweimal neu starten: der erste Start läuft pausiert, beim zweiten sollte keine Abfrage kommen. Danach PC-Tools öffnen.')
+    }
+    [Windows.MessageBox]::Show((T ($lines -join "`n")), (T ('PC-Tools - BitLocker komplett reparieren')), 'OK', $(if ($res.Ok) { 'Information' } else { 'Warning' })) | Out-Null
+    Show-BlHealth
+    if ($res.Ok -and (Confirm-Ui 'Jetzt neu starten?')) { & shutdown.exe /r /t 5 /c 'PC-Tools: BitLocker-Reparatur' | Out-Null }
+}
+
+# ---- 15.5: Systemstart beschleunigen (Dienste verzögert, Autostart-Bremsen, Lenovo-BIOS-Schnellstart) - alles umkehrbar
+$BootSpeedUndo = Join-Path $DataDir 'startbeschleunigung-rueckgaengig.json'
+function Get-BootEvTimes([int]$N = 5) {
+    $r = @()
+    foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 100 } -MaxEvents $N -ErrorAction SilentlyContinue)) {
+        $d = @{}; ([xml]$e.ToXml()).Event.EventData.Data | ForEach-Object { $d[$_.Name] = $_.'#text' }
+        $r += [pscustomobject]@{ Zeit = $e.TimeCreated; Gesamt = [math]::Round([int]$d.BootTime / 1000, 1); BisDesktop = [math]::Round([int]$d.MainPathBootTime / 1000, 1); Danach = [math]::Round([int]$d.BootPostBootTime / 1000, 1) }
+    }
+    return $r
+}
+function Get-BootSpeedText {
+    $fw = $null; try { $fw = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -ErrorAction Stop).FwPOSTTime } catch { }
+    $t = @(Get-BootEvTimes 5)
+    $s = $(if ($fw) { 'BIOS: {0:N1} s' -f ($fw / 1000) } else { 'BIOS: unbekannt' })
+    if ($t.Count) { $s += ('  |  letzter Windows-Start: {0:N1} s bis Desktop, {1:N1} s danach (Schnitt der letzten {2}: {3:N1} s)' -f $t[0].BisDesktop, $t[0].Danach, $t.Count, (($t | Measure-Object BisDesktop -Average).Average)) }
+    $slow = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 101, 102, 103, 106, 109 } -MaxEvents 10 -ErrorAction SilentlyContinue | ForEach-Object { ([regex]::Match([string]$_.Message, '(?:Dateiname|File Name)\s*:\s*(\S+)')).Groups[1].Value } | Where-Object { $_ } | Select-Object -Unique -First 6)
+    if ($slow.Count) { $s += "`nBremsen laut Windows: " + ($slow -join ', ') }
+    return $s
+}
+function Invoke-BootSpeedup {
+    $u = @{ Dienste = @(); Apps = @(); Bios = @(); Timeout = $null; Seit = (Get-Date).ToString('o') }
+    $out = [System.Collections.Generic.List[string]]::new()
+    $skip = 'Defender|WinDefend|Security|Antivir|ESET|ekrn|Kaspersky|avp|Bitdefender|Sophos|CrowdStrike|Sentinel|Malwarebytes|Audio|Realtek|Synaptics|Elan|Wacom|Thunderbolt|Bluetooth|WLAN|Wireless|Wi-?Fi|Intel\(R\) (Management|Dynamic|Thermal|Platform|Rapid)|Lenovo.*(Hotkey|Power|PM)|LITSSVC|ImController|System Interface|PCPflege|PC-Tools|TPM|BitLocker|VPN|Forti|Cisco|WireGuard|OpenVPN|Tailscale|ZeroTier|Docker|Hyper-V|vmcompute|Spooler|Print|Graphics Driver|NVIDIA Display|AMD External|Firewall|Backup|Veeam|ClickToRun|Click-to-Run|OneDrive|Dropbox|Nextcloud|Synology|Sync'
+    $n = 0
+    foreach ($s in @(Get-CimInstance Win32_Service -ErrorAction SilentlyContinue | Where-Object { $_.StartMode -eq 'Auto' -and $_.PathName -and $_.PathName -notmatch '(?i)\\Windows\\(system32|SysWOW64|servicing)\\|Windows Defender' })) {
+        if ((Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$($s.Name)" -Name DelayedAutostart -ErrorAction SilentlyContinue).DelayedAutostart -eq 1) { continue }
+        if (($s.Name + ' ' + $s.DisplayName + ' ' + $s.PathName) -match $skip) { continue }
+        $null = & sc.exe config $s.Name start= delayed-auto 2>&1
+        if ($LASTEXITCODE -eq 0) { $u.Dienste += $s.Name; $n++ }
+    }
+    $out.Add(('✓ {0} Dienste starten jetzt verzögert (nach dem Desktop statt davor).' -f $n))
+    foreach ($kk in @(Get-ChildItem 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match 'IntelGraphicsExperience|AppUp\.IntelGraphics|RealtekAudioControl|DolbyAccess|ThunderboltControlCenter' })) {
+        foreach ($t in @(Get-ChildItem $kk.PSPath -ErrorAction SilentlyContinue | Where-Object { (Get-ItemProperty $_.PSPath -Name State -ErrorAction SilentlyContinue).State -in 2, 4 })) { $u.Apps += $t.PSPath; Set-ItemProperty $t.PSPath -Name State -Value 1; $out.Add('✓ Autostart aus: ' + ($kk.PSChildName -replace '_.*$', '')) }
+    }
+    try { $to = ([regex]::Match((& bcdedit /enum '{bootmgr}' 2>&1 | Out-String), 'timeout\s+(\d+)')).Groups[1].Value; if ($to -and [int]$to -gt 3) { $u.Timeout = [int]$to; $null = & bcdedit /timeout 3 2>&1; $out.Add('✓ Wartezeit im Startmenü: 3 s') } } catch { }
+    # Lenovo: BIOS-Schnellstart, Netzwerk-Start (PXE) im BIOS aus - spart Sekunden vor Windows. Secure Boot/TPM bleiben unberührt.
+    try {
+        $set = @(Get-WmiObject -Namespace root\wmi -Class Lenovo_BiosSetting -ErrorAction Stop | ForEach-Object { $_.CurrentSetting } | Where-Object { $_ })
+        $want = [ordered]@{ 'BootMode' = 'Quick'; 'IPv4NetworkStack' = 'Disable'; 'IPv6NetworkStack' = 'Disable'; 'UefiPxeBootPriority' = $null }
+        $chg = 0
+        foreach ($name in @($want.Keys)) {
+            $cur = $set | Where-Object { $_ -like ($name + ',*') } | Select-Object -First 1; if (-not $cur -or -not $want[$name]) { continue }
+            $val = (($cur -split ',')[1] -split ';')[0]
+            if ($val -eq $want[$name]) { continue }
+            $r = (Get-WmiObject -Namespace root\wmi -Class Lenovo_SetBiosSetting).SetBiosSetting($name + ',' + $want[$name]).return
+            if ($r -eq 'Success') { $u.Bios += ($name + ',' + $val); $chg++; $out.Add(('✓ BIOS: {0} {1} -> {2}' -f $name, $val, $want[$name])) } else { $out.Add(('! BIOS: {0} nicht änderbar ({1})' -f $name, $r)) }
+        }
+        if ($chg) { $sv = (Get-WmiObject -Namespace root\wmi -Class Lenovo_SaveBiosSettings).SaveBiosSettings().return; if ($sv -ne 'Success') { $out.Add('! BIOS-Einstellungen nicht gespeichert (' + $sv + ') - ist ein BIOS-Kennwort gesetzt?') } }
+    } catch { }
+    $u | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $BootSpeedUndo -Encoding UTF8
+    $out.Add('Rückgängig jederzeit mit "Rückgängig". Wirkung ab dem übernächsten Start messen (der erste danach baut Caches neu auf).')
+    return $out.ToArray()
+}
+function Undo-BootSpeedup {
+    $u = Get-Content -LiteralPath $BootSpeedUndo -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($n in @($u.Dienste)) { $null = & sc.exe config $n start= auto 2>&1 }
+    foreach ($p in @($u.Apps)) { try { Set-ItemProperty $p -Name State -Value 2 } catch { } }
+    if ($u.Timeout) { $null = & bcdedit /timeout ([int]$u.Timeout) 2>&1 }
+    if (@($u.Bios).Count) { try { foreach ($b in @($u.Bios)) { $null = (Get-WmiObject -Namespace root\wmi -Class Lenovo_SetBiosSetting).SetBiosSetting($b) }; $null = (Get-WmiObject -Namespace root\wmi -Class Lenovo_SaveBiosSettings).SaveBiosSettings() } catch { } }
+    Remove-Item -LiteralPath $BootSpeedUndo -Force -ErrorAction SilentlyContinue
+    return ('Zurückgestellt: {0} Dienste, {1} Apps{2}.' -f @($u.Dienste).Count, @($u.Apps).Count, $(if (@($u.Bios).Count) { ', BIOS-Einstellungen' } else { '' }))
+}
+$ui.BtnBlFixAll.Add_Click({ try { Invoke-BlFixAll } catch { Show-UiError ('BitLocker komplett reparieren: ' + $_.Exception.Message) } })
+$ui.BtnBootSpeed.Add_Click({
+    if (-not (Confirm-Ui "Systemstart beschleunigen?`n`n- Zusatz-Dienste (Updater, Fernwartung, Cloud-Clients von Drittherstellern usw.) starten verzögert - sie laufen weiter, nur nach dem Desktop.`n- Unnötige Autostart-Apps (z.B. Intel Graphics Command Center) aus.`n- Wartezeit im Startmenü 3 s.`n- Lenovo: BIOS-Schnellstart an, Netzwerk-Start (PXE) aus.`n`nNicht angefasst: Windows, Virenschutz, Treiber, WLAN/VPN, Sync-Programme. Alles umkehrbar.")) { return }
+    $ui.BootSpeedInfo.Text = 'Wird eingerichtet ...'
+    try { $ui.BootSpeedInfo.Text = (@(Invoke-BootSpeedup) -join "`n"); $ui.BtnBootSpeedUndo.IsEnabled = $true } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message }
+})
+$ui.BtnBootSpeedUndo.Add_Click({ try { $ui.BootSpeedInfo.Text = Undo-BootSpeedup; $ui.BtnBootSpeedUndo.IsEnabled = $false } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message } })
+$ui.BtnBootMeasure.Add_Click({ try { $ui.BootSpeedInfo.Text = Get-BootSpeedText } catch { $ui.BootSpeedInfo.Text = 'Messung nicht lesbar: ' + $_.Exception.Message } })
+try { if (Test-Path -LiteralPath $BootSpeedUndo) { $ui.BtnBootSpeedUndo.IsEnabled = $true } } catch { }
+try { Register-LazyTab 'Startzeit' @('TabTune') { try { $ui.BootSpeedInfo.Text = Get-BootSpeedText } catch { } } } catch { }
+Add-SearchEntry 'Systemstart beschleunigen' 'Optimieren' 'start schneller booten bios autostart dienste verzögert langsam hochfahren' '&#xE945;' { $ui.Tabs.SelectedItem = $ui.TabTune }
+Add-SearchEntry 'BitLocker komplett reparieren' 'Sicherheit' 'bitlocker tpm wiederherstellung abfrage schlüssel passwort winre startkonfiguration reparieren' '&#xE72E;' { $ui.Tabs.SelectedItem = $ui.TabSecurity }
 try { if ((Test-Path -LiteralPath $SbFixFile) -or (Test-Path -LiteralPath $SbMarkFile)) { Add-AfterShow 'BitLocker-Sperrliste' { if (Test-Path -LiteralPath $SbFixFile) { $ui.Tabs.SelectedItem = $ui.TabSecurity }; Resume-SbDbxFix } } } catch { }
 try { if (Test-Path -LiteralPath $BlFixFile) { Add-AfterShow 'BitLocker-TPM-Reparatur fortsetzen' { $ui.Tabs.SelectedItem = $ui.TabSecurity; Resume-BlTpmFix } } } catch { }
 $ui.BtnBlDiag.Add_Click({ Start-BlDiag })
