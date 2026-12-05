@@ -52,6 +52,7 @@ jobs:
             Write-Host ("::notice::{0} Seiten geöffnet in {1} Sekunden, {2} ohne Bildschirmfoto" -f @($j.Tabs).Count, $j.Seconds, $bad.Count)
             foreach ($b in $bad) { Write-Host ("::warning::Seite {0}: {1}" -f $b.Tab, $b.Error) }
             if (@($j.Tabs).Count -lt 20) { Write-Host '::error::Zu wenige Seiten geöffnet.'; $fail++ }
+            if ($null -ne $j.TouchScroll) { if ([int]$j.TouchScroll -lt 0) { Write-Host '::error::Touch-Scrollen ist nicht aktiv (PcTools.TouchScroll fehlt)'; $fail++ } else { Write-Host ('::notice::Touch-Scrollen in {0} Bildlaufbereichen eingeschaltet' -f $j.TouchScroll) } }
           }
           $gl = Join-Path $data 'Logs\Oberflaeche-Fehler.log'
           if (Test-Path $gl) {

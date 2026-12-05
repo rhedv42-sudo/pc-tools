@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.7.1'
+$AppVersion = '15.7.2'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -22850,6 +22850,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.7.2: Neu: Mit dem Finger scrollen - auf Touchscreens (z.B. ThinkPad T490, Surface) lassen sich jetzt alle Seiten, Listen, Tabellen und Fenster von PC-Tools per Wischen verschieben, mit Schwung und ohne dass das Fenster am Listenende wackelt. Schieberegler, Bildlaufleisten und Eingabefelder bleiben per Finger normal bedienbar.',
     'Version 15.7.1: Behoben: Der Zustands-Score meldete bei manchen Laptops (z.B. ThinkPad T490) "kein Akku (Desktop-PC)", obwohl ein Akku verbaut ist. PC-Tools fragt den Akku jetzt über drei Wege ab (Windows-Akkudaten mit längerer Wartezeit, Win32_Battery und den Windows-Akkubericht) und zeigt die Kapazität in Wh. Laptops werden nie mehr als Desktop-PC bezeichnet.',
     'Version 15.7: Neu: PC-Tools Classic für Windows 7, 8 und 8.1 - wird automatisch erkannt und gestartet (Installer, Startdatei und Programm). Schlank und ohne Zusatzinstallation (PowerShell 2.0): Übersicht mit Sicherheitswarnung, Aufräumen, Autostart (umkehrbar), Geräte mit Treiberproblem samt Katalog-Suche, Datensicherung auf USB/NAS, Systemprüfung und Umstiegs-Check für Windows 10/11.',
     'Version 15.6: Neu: "Arbeitsmaschine" - die Ein-Klick-Optimierung stellt jetzt auch alles auf maximale Leistung (Energieplan Maximale Leistung, CPU 100 % mit Turbo, kein Stromsparen bei SSD/NVMe, PCIe, USB und WLAN, keine Hintergrund-Drosselung, Lenovo-Kühlung auf Leistung, plus Startbeschleunigung). Abwählbar bei "Dabei", einzeln auf der Seite Optimieren, mit Rückgängig. "Fehler automatisch beheben" ist für neue Installationen jetzt standardmäßig an.',
@@ -26313,9 +26314,90 @@ $xaml = @"
 </Window>
 "@
 
+# ---- 15.7.2: Touch-Bedienung - mit dem Finger scrollen (Touchscreen, z.B. ThinkPad T490)
+# WPF scrollt per Finger nur, wenn PanningMode gesetzt ist (Standard: aus). Das wird hier für ALLE Bildlaufbereiche
+# in allen Fenstern nachgerüstet - auch in Listen, Tabellen und Dialogen. Schieberegler und Bildlaufleisten bleiben per Finger bedienbar.
+$TouchCs = @'
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+namespace PcTools {
+    public static class TouchScroll {
+        static bool installed;
+        [ThreadStatic] static DependencyObject lastTouch;
+        public static int Count;
+        public static void Install() {
+            if (installed) return; installed = true;
+            EventManager.RegisterClassHandler(typeof(ScrollViewer), FrameworkElement.LoadedEvent, new RoutedEventHandler(OnLoaded), true);
+            EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(OnWinLoaded), true);
+            EventManager.RegisterClassHandler(typeof(Window), UIElement.PreviewTouchDownEvent, new EventHandler<TouchEventArgs>(OnTouchDown), true);
+            EventManager.RegisterClassHandler(typeof(ScrollViewer), UIElement.ManipulationStartingEvent, new EventHandler<ManipulationStartingEventArgs>(OnStarting), true);
+            // Am Ende der Liste nicht das ganze Fenster mitwackeln lassen
+            EventManager.RegisterClassHandler(typeof(Window), UIElement.ManipulationBoundaryFeedbackEvent, new EventHandler<ManipulationBoundaryFeedbackEventArgs>(OnBoundary), true);
+        }
+        public static void Enable(ScrollViewer sv) {
+            if (sv == null) return;
+            try {
+                if (sv.PanningMode == PanningMode.None) {
+                    sv.PanningMode = PanningMode.VerticalFirst; sv.PanningDeceleration = 0.003; sv.PanningRatio = 1.0; Count++;
+                }
+                if (!sv.IsManipulationEnabled && sv.PanningMode != PanningMode.None) sv.IsManipulationEnabled = true;
+            } catch { }
+        }
+        static void OnLoaded(object sender, RoutedEventArgs e) { Enable(sender as ScrollViewer); }
+        static void OnWinLoaded(object sender, RoutedEventArgs e) {
+            var w = sender as Window; if (w == null) return;
+            Walk(w);
+            // später erzeugte Seiten (z.B. beim ersten Öffnen eines Reiters) gedrosselt nachziehen
+            var tm = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background, w.Dispatcher) { Interval = TimeSpan.FromMilliseconds(600) };
+            tm.Tick += (s2, e2) => { tm.Stop(); try { Walk(w); } catch { } };
+            w.LayoutUpdated += (s3, e3) => { if (!tm.IsEnabled) tm.Start(); };
+            w.Closed += (s4, e4) => tm.Stop();
+        }
+        public static void Walk(DependencyObject root) {
+            if (root == null) return;
+            var st = new System.Collections.Generic.Stack<DependencyObject>(); st.Push(root);
+            while (st.Count > 0) {
+                var d = st.Pop();
+                var sv = d as ScrollViewer; if (sv != null) Enable(sv);
+                int n = 0;
+                if (d is Visual) { try { n = VisualTreeHelper.GetChildrenCount(d); } catch { n = 0; } }
+                for (int i = 0; i < n; i++) st.Push(VisualTreeHelper.GetChild(d, i));
+            }
+        }
+        static void OnTouchDown(object sender, TouchEventArgs e) { lastTouch = e.OriginalSource as DependencyObject; }
+        static void OnStarting(object sender, ManipulationStartingEventArgs e) {
+            // Finger auf Schieberegler, Bildlaufleiste oder Eingabefeld mit Cursor: wie Maus behandeln (ziehen statt Seite verschieben)
+            var d = lastTouch;
+            while (d != null && !(d is ScrollViewer)) {
+                if (d is Slider || d is ScrollBar || d is Thumb || d is GridSplitter || (d is TextBoxBase && ((UIElement)d).IsKeyboardFocusWithin) || (d is PasswordBox && ((UIElement)d).IsKeyboardFocusWithin)) { e.Cancel(); return; }
+                d = (d is Visual) ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+            }
+        }
+        static void OnBoundary(object sender, ManipulationBoundaryFeedbackEventArgs e) { e.Handled = true; }
+    }
+}
+'@
+function Initialize-TouchScroll {
+    if ('PcTools.TouchScroll' -as [type]) { [PcTools.TouchScroll]::Install(); return }
+    # einmal übersetzen und zwischenspeichern - spart bei jedem weiteren Start die Übersetzungszeit
+    $h = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($TouchCs))).Replace('-', '').Substring(0, 12)
+    $dll = Join-Path (Join-Path $DataDir 'Cache') ('PcToolsTouch-{0}.dll' -f $h)
+    $refs = @('PresentationFramework', 'PresentationCore', 'WindowsBase', 'System.Xaml', 'System')
+    try { if (Test-Path -LiteralPath $dll) { Add-Type -Path $dll -ErrorAction Stop } } catch { }
+    if (-not ('PcTools.TouchScroll' -as [type])) {
+        try { $null = New-Item (Split-Path $dll) -ItemType Directory -Force -ErrorAction Stop; Add-Type -TypeDefinition $TouchCs -ReferencedAssemblies $refs -OutputAssembly $dll -ErrorAction Stop; Add-Type -Path $dll -ErrorAction Stop }
+        catch { if (-not ('PcTools.TouchScroll' -as [type])) { Add-Type -TypeDefinition $TouchCs -ReferencedAssemblies $refs -ErrorAction Stop } }
+    }
+    [PcTools.TouchScroll]::Install()
+}
 Add-StartMark 'Seiten zusammengesetzt'
 Set-SplashStatus 'Oberfläche wird aufgebaut ...'
 try { $null = Initialize-I18n (Get-UiLang) -Download } catch { $script:I18nOn = $false }
+try { Initialize-TouchScroll } catch { try { Add-Content -LiteralPath (Join-Path $DataDir 'Logs\Oberflaeche-Fehler.log') -Value ('{0} Touch-Scrollen nicht aktiv: {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $_.Exception.Message) -Encoding UTF8 } catch { } }
 Add-StartMark 'Sprache geladen'
 try {
     $window = [Windows.Markup.XamlReader]::Parse((Convert-ThemeXaml $xaml))
@@ -46945,7 +47027,7 @@ if ($env:PCTOOLS_UITEST) {
                     $wn.Close()
                 } catch { try { Add-Content -LiteralPath (Join-Path $script:UiTestDir 'test-fehler.txt') -Value ('Was ist neu: ' + $_.Exception.ToString()) } catch { } } }
                 $Script:Dark = $dk0
-                [pscustomobject]@{ Version = $AppVersion; Tabs = $script:UiTestRes.ToArray(); Seconds = [int]((Get-Date) - $script:UiTestT0).TotalSeconds } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $script:UiTestDir 'ergebnis.json') -Encoding UTF8
+                [pscustomobject]@{ Version = $AppVersion; Tabs = $script:UiTestRes.ToArray(); Seconds = [int]((Get-Date) - $script:UiTestT0).TotalSeconds; TouchScroll = $(if ('PcTools.TouchScroll' -as [type]) { [PcTools.TouchScroll]::Count } else { -1 }) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $script:UiTestDir 'ergebnis.json') -Encoding UTF8
                 [Environment]::Exit(0)
             }
             $ui.Tabs.SelectedItem = $script:UiTestTabs[$script:UiTestIdx]
