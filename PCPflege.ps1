@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.2.5'
+$AppVersion = '15.3'
 # 14.9: Startzeit messen (Prozessstart bis Fenster sichtbar) - Ergebnis in startzeit.json und Einstellungen > Stabilität
 $Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
 $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
@@ -4486,7 +4486,7 @@ function Get-BlHealthReport {
         $tb = Test-BlTcgLogBroken
         $sl = Test-SecureLaunchRunning; $fw = Test-SrtmLogHasFirmware
         $sbz = $null; if ($tb -eq $true -or $fw -eq $false) { try { $sbz = Get-SecureBootVarSizes } catch { } }
-        if ($sbz -and $sbz.Total -gt 30000 -and -not $st.HasTpm) { $L.Add([pscustomobject]@{ Level = 'Gelb'; Fix = 'LogFull'; Text = ('Ursache gefunden: Die Secure-Boot-Listen sind zusammen {0:N0} KB groß (Sperrliste dbx allein {1:N0} KB). Das BIOS hat für sein Mess-Protokoll nur etwa 32 KB Platz - es läuft beim Start über, die Firmware-Messungen fehlen, und Windows kann den TPM-Chip nicht für BitLocker nutzen (Fehler 0x8007000D). Das lässt sich in Windows nicht reparieren; nur ein BIOS-Update des Herstellers mit größerem Speicher behebt es. Die Sperrliste zu verkleinern würde den Schutz gegen Bootkits schwächen - das macht PC-Tools bewusst nicht. Sichere Lösung: beim Start-Passwort bleiben. PC-Tools prüft nach jedem BIOS-Update erneut. Fürs Melden beim Hersteller: "Diagnose-Paket erstellen".' -f ($sbz.Total / 1KB), ($sbz.dbx / 1KB)) }) }
+        if ($sbz -and $sbz.Total -gt 30000 -and -not $st.HasTpm) { $L.Add([pscustomobject]@{ Level = 'Gelb'; Fix = 'LogFull'; Text = ('Ursache gefunden: Die Secure-Boot-Listen sind zusammen {0:N0} KB groß (Sperrliste dbx allein {1:N0} KB). Das BIOS hat für sein Mess-Protokoll nur etwa 32 KB Platz - es läuft beim Start über, die Firmware-Messungen fehlen, und Windows kann den TPM-Chip nicht für BitLocker nutzen (Fehler 0x8007000D). Das lässt sich in Windows nicht reparieren; nur ein BIOS-Update des Herstellers mit größerem Speicher behebt es. Sicherste Lösung: beim Start-Passwort bleiben. Wer kein Start-Passwort will, kann mit "Ohne Start-Passwort: Sperrliste verkleinern" die Sperrliste kürzen (Schutz gegen alte Bootprogramme wird schwächer, umkehrbar). PC-Tools prüft nach jedem BIOS-Update erneut. Fürs Melden beim Hersteller: "Diagnose-Paket erstellen".' -f ($sbz.Total / 1KB), ($sbz.dbx / 1KB)) }) }
         elseif (($tb -eq $true -or $fw -eq $false) -and $sl -and $fw -eq $false -and -not $st.HasTpm) { $L.Add([pscustomobject]@{ Level = 'Gelb'; Fix = 'SecureLaunch'; Text = 'Ursache gefunden: Der Windows-Firmwareschutz (System Guard Secure Launch über Intel TXT) läuft, und dabei gibt die Firmware ihr Mess-Protokoll nicht an Windows weiter - deshalb kann BitLocker den TPM-Chip nicht nutzen. Lösung mit einem Klick: "TPM-Problem beheben" schaltet den Firmwareschutz aus, prüft nach dem Neustart das Protokoll und richtet dann den TPM-Schutz ein (Start-Passwort bleibt zur Sicherheit, bis alles klappt). Umkehrbar.' }) }
         elseif ($tb -eq $true) { & $add 'Gelb' 'Mess-Protokoll der Firmware passt nicht zu den TPM-Werten: Windows kann den BitLocker-Schlüssel nicht an den TPM-Chip binden (Fehler 0x8007000D "Die Daten sind unzulässig"). Das ist ein Firmware-/Windows-Fehler, bekannt u.a. bei ThinkPad T490 und X390 (BIOS 2026, auch Windows 11 25H2). Sichere Lösung: Start-Passwort. PC-Tools meldet sich bei neuem BIOS oder großem Windows-Update. Für Microsoft/Lenovo: "Diagnose-Paket erstellen".' }
         elseif ($tb -eq $false) { & $add 'OK' 'TPM-Mess-Protokoll in Ordnung.' }
@@ -22733,7 +22733,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
         '<TextBlock x:Name="BlInfo" Text="Schützt die Daten, wenn der Laptop gestohlen wird. Den Wiederherstellungsschlüssel unbedingt außerhalb des PCs aufbewahren (USB-Stick, Ausdruck, Microsoft-Konto)." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>',
         (New-White (New-DataGrid 'BlGrid' @('Laufwerk|Drive|80', 'Zustand|State|170', 'Verschlüsselt|Pct|100', 'Methode|Method|130', 'Entsperren über|Protectors|*') 'Height="140"')),
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnBlPdf" Content="Schlüssel als PDF sichern ..." ToolTip="Ausführliche PDF mit Schlüssel, Geräte-Angaben und Anleitung - auf USB-Stick, Cloud-Ordner oder zum Drucken"/><Button x:Name="BtnBlWizard" Content="BitLocker-Assistent ..." ToolTip="Schritt für Schritt: prüfen, verschlüsseln und den Schlüssel an mehreren sicheren Orten ablegen"/><Button x:Name="BtnBlOneClick" Content="C: mit einem Klick verschlüsseln" Style="{StaticResource Sec}" ToolTip="Verschlüsselt das Windows-Laufwerk und legt den Wiederherstellungsschlüssel automatisch im PC-Tools-Ordner ab."/><Button x:Name="BtnBlKeyFolder" Content="Schlüssel-Ordner öffnen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlOn" Content="Anderes Laufwerk verschlüsseln ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlKey" Content="Schlüssel auf USB-Stick sichern ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlSuspend" Content="Für 1 Neustart aussetzen (BIOS-Update)" Style="{StaticResource Sec}"/><Button x:Name="BtnBlResume" Content="Fortsetzen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlOff" Content="Entschlüsseln" Style="{StaticResource Sec}"/><Button x:Name="BtnBlMsSave" Content="Im Microsoft-Konto sichern"/><Button x:Name="BtnBlOnline" Content="Schlüssel im Microsoft-Konto ansehen" Style="{StaticResource Sec}"/></WrapPanel>',
-        '<Border Background="#F4F6FA" CornerRadius="8" Padding="12,10" Margin="0,10,0,0"><StackPanel><TextBlock Text="Zustand und Diagnose" FontWeight="SemiBold" Foreground="#1F2A44"/><StackPanel x:Name="BlHealthPanel" Margin="0,6,0,6"><TextBlock Text="Wird beim Öffnen der Seite geprüft ..." Foreground="#6B7890" FontSize="12"/></StackPanel><WrapPanel><Button x:Name="BtnBlTpmFix" Content="TPM-Problem beheben ..." Visibility="Collapsed"/><Button x:Name="BtnBlTpmFixUndo" Content="Firmwareschutz wieder einschalten" Style="{StaticResource Sec}" Visibility="Collapsed"/><Button x:Name="BtnBlHealth" Content="Neu prüfen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlDiag" Content="Diagnose-Paket erstellen ..." Style="{StaticResource Sec}" ToolTip="ZIP mit TPM-, Secure-Boot- und BitLocker-Angaben für Microsoft oder den PC-Hersteller - ohne Wiederherstellungsschlüssel"/><Button x:Name="BtnBlPwTest" Content="Start-Passwort testen (US-Tastatur) ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlFeedback" Content="An Microsoft melden (Feedback-Hub)" Style="{StaticResource Sec}"/><Button x:Name="BtnSbCert" Content="Secure-Boot-Zertifikate 2023 einspielen ..." Style="{StaticResource Sec}" ToolTip="Offizieller Windows-Weg (KB5068202), 1-2 Neustarts"/></WrapPanel></StackPanel></Border>')) +
+        '<Border Background="#F4F6FA" CornerRadius="8" Padding="12,10" Margin="0,10,0,0"><StackPanel><TextBlock Text="Zustand und Diagnose" FontWeight="SemiBold" Foreground="#1F2A44"/><StackPanel x:Name="BlHealthPanel" Margin="0,6,0,6"><TextBlock Text="Wird beim Öffnen der Seite geprüft ..." Foreground="#6B7890" FontSize="12"/></StackPanel><WrapPanel><Button x:Name="BtnBlTpmFix" Content="TPM-Problem beheben ..." Visibility="Collapsed"/><Button x:Name="BtnBlTpmFixUndo" Content="Firmwareschutz wieder einschalten" Style="{StaticResource Sec}" Visibility="Collapsed"/><Button x:Name="BtnBlDbxFix" Content="Ohne Start-Passwort: Sperrliste verkleinern ..." Visibility="Collapsed" ToolTip="Nur auf Wunsch: macht den TPM-Schutz trotz BIOS-Fehler möglich - mit Sicherheits-Abstrichen, umkehrbar"/><Button x:Name="BtnBlDbxUndo" Content="Sperrliste wiederherstellen" Style="{StaticResource Sec}" Visibility="Collapsed"/><Button x:Name="BtnBlHealth" Content="Neu prüfen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlDiag" Content="Diagnose-Paket erstellen ..." Style="{StaticResource Sec}" ToolTip="ZIP mit TPM-, Secure-Boot- und BitLocker-Angaben für Microsoft oder den PC-Hersteller - ohne Wiederherstellungsschlüssel"/><Button x:Name="BtnBlPwTest" Content="Start-Passwort testen (US-Tastatur) ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlFeedback" Content="An Microsoft melden (Feedback-Hub)" Style="{StaticResource Sec}"/><Button x:Name="BtnSbCert" Content="Secure-Boot-Zertifikate 2023 einspielen ..." Style="{StaticResource Sec}" ToolTip="Offizieller Windows-Weg (KB5068202), 1-2 Neustarts"/></WrapPanel></StackPanel></Border>')) +
     (New-Card 'Passwort-Check' @(
         '<TextBlock Text="Prüft, ob Passwörter in bekannten Datenlecks auftauchen (Have I Been Pwned). Das Passwort verlässt den PC nie: nur die ersten 5 Zeichen seines SHA-1-Fingerabdrucks werden abgefragt, der Vergleich passiert hier auf dem PC." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>',
         '<WrapPanel><TextBlock Text="Ein Passwort prüfen:" VerticalAlignment="Center" Margin="0,0,8,8" Foreground="#1F2A44"/><PasswordBox x:Name="PwOne" Width="260" Padding="4,5" Margin="0,0,8,8" VerticalAlignment="Center"/><Button x:Name="BtnPwOne" Content="Prüfen"/><TextBlock x:Name="PwOneInfo" Text="" VerticalAlignment="Center" FontWeight="SemiBold" Margin="4,0,0,8" TextWrapping="Wrap" MaxWidth="520"/></WrapPanel>',
@@ -22762,6 +22762,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.3: Neu: BitLocker ohne Start-Passwort trotz zu kleinem BIOS-Mess-Protokoll - auf Wunsch verkleinert PC-Tools die Secure-Boot-Sperrliste (gesperrte Zertifikate bleiben, alte Einzel-Hashes fallen weg), sichert vorher alles, führt durch den einen BIOS-Schritt, richtet den TPM-Schutz ein und prüft nach dem Neustart, dass der PC ohne Passwort startet. Mit klarem Risiko-Hinweis und Rückweg "Sperrliste wiederherstellen". Behoben: Die neue Ursachen-Erkennung aus 15.2.5 lief im Hintergrund nicht.',
     'Version 15.2.5: Neu: BitLocker erkennt, wenn das BIOS zu wenig Platz für sein Mess-Protokoll hat (zu große Secure-Boot-Sperrliste, u.a. ThinkPad T490/X390) und erklärt es klar, statt sinnlose Reparaturen anzubieten. Treiber-Problem beheben erkennt Geräte, die Windows selbst sperrt (Code 48, Zugriff verweigert), lädt dafür nichts mehr herunter und blendet sie aus. Behoben: Ausblenden eines Geräts konnte andere PC-Tools-Einstellungen in der Registrierung löschen.',
     'Version 15.2.4: Verbessert: Nach einem Treiber aus dem Microsoft-Katalog meldet PC-Tools klar "wird nach dem Neustart aktiv" statt "noch offen"; Umlaute in den Meldungen von pnputil werden richtig angezeigt.',
     'Version 15.2.3: Behoben: Treiber aus dem Microsoft Update-Katalog wurden nicht erkannt (Seite in deutscher Sprache) - jetzt wird z.B. der neue Intel-Management-Engine-Treiber gefunden und installiert. Danach reicht ein Neustart; das große Hersteller-Paket wird nur noch geladen, wenn der Katalog nichts hat, und nicht immer wieder für dieselben Geräte.',
@@ -44893,12 +44894,14 @@ $ui.BtnBlWizard.Add_Click({ try { Show-BlWizard } catch { Show-UiError ('BitLock
 function Show-BlHealth {
     $ui.BlHealthPanel.Children.Clear()
     $w = New-Object Windows.Controls.TextBlock; $w.Text = 'Wird geprüft ...'; $w.Foreground = New-UiBrush '#6B7890'; $w.FontSize = 12; [void]$ui.BlHealthPanel.Children.Add($w)
-    Invoke-Bg -Script { Get-BlHealthReport } -Functions @('Get-BlHealthReport', 'Get-BlUnlockState', 'Get-BlFleetInfo', 'Test-BlTcgLogBroken', 'Read-BlFallback', 'Get-BlFallbackFile', 'Get-SecureBootCertState', 'Get-BlRecoveryEvents', 'Test-SecureLaunchRunning', 'Test-SrtmLogHasFirmware') -Done {
+    Invoke-Bg -Script { Get-BlHealthReport } -Functions @('Get-BlHealthReport', 'Get-BlUnlockState', 'Get-BlFleetInfo', 'Test-BlTcgLogBroken', 'Read-BlFallback', 'Get-BlFallbackFile', 'Get-SecureBootCertState', 'Get-BlRecoveryEvents', 'Test-SecureLaunchRunning', 'Test-SrtmLogHasFirmware', 'Get-SecureBootVarSizes') -Done {
         param($r, $e)
         $ui.BlHealthPanel.Children.Clear()
         $rows = @($r | Where-Object { $_ -and $_.Text })
         $ui.BtnBlTpmFix.Visibility = $(if (@($rows | Where-Object { $_.PSObject.Properties['Fix'] -and $_.Fix -eq 'SecureLaunch' }).Count) { 'Visible' } else { 'Collapsed' })
         $ui.BtnBlTpmFixUndo.Visibility = $(if (Test-Path -LiteralPath $BlFixFile) { 'Visible' } else { 'Collapsed' })
+        $ui.BtnBlDbxFix.Visibility = $(if (-not (Test-Path -LiteralPath $SbFixFile) -and @($rows | Where-Object { $_.PSObject.Properties['Fix'] -and $_.Fix -eq 'LogFull' }).Count) { 'Visible' } else { 'Collapsed' })
+        $ui.BtnBlDbxUndo.Visibility = $(if ((Test-Path -LiteralPath $SbFixFile) -or (Test-Path -LiteralPath $SbMarkFile)) { 'Visible' } else { 'Collapsed' })
         if ($e -and -not $rows.Count) { $rows = @([pscustomobject]@{ Level = 'Gelb'; Text = 'Prüfung nicht möglich: ' + $e.Message }) }
         foreach ($x in $rows) {
             $col = switch ($x.Level) { 'Rot' { '#DC2626' } 'Gelb' { '#B45309' } 'OK' { '#15803D' } default { '#475569' } }
@@ -45047,6 +45050,159 @@ function Resume-BlTpmFix {
 }
 $ui.BtnBlTpmFix.Add_Click({ try { Start-BlTpmFix } catch { Show-UiError ('TPM-Problem beheben: ' + $_.Exception.Message) } })
 $ui.BtnBlTpmFixUndo.Add_Click({ try { Undo-BlTpmFix } catch { Show-UiError $_.Exception.Message } })
+# ---- 15.3: Sperrliste (dbx) verkleinern, damit das BIOS-Mess-Protokoll wieder passt und BitLocker den TPM-Chip nutzen kann (nur auf Wunsch, mit Risiko-Hinweis)
+$SbFixFile = Join-Path $DataDir 'bitlocker-sperrliste.json'
+$SbMarkFile = Join-Path $DataDir 'sperrliste-verkleinert.json'
+function Save-SbFix($o) { try { $o | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $SbFixFile -Encoding UTF8 } catch { } }
+function Read-SbFix { try { Get-Content -LiteralPath $SbFixFile -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json } catch { $null } }
+function Test-SbSetupMode { try { return ([int](Get-SecureBootUEFI SetupMode -ErrorAction Stop).Bytes[0] -eq 1) } catch { return $false } }
+# Behält aus der Sperrliste nur die gesperrten Zertifikate (X509, wenige KB - z.B. das alte Windows-Zertifikat von 2011 gegen BlackLotus) und lässt die vielen Einzel-Hashes weg
+function Get-DbxReduced([byte[]]$B) {
+    $x509 = [guid]'a5c059a1-94e4-4aa7-87b5-ab155c2bf072'
+    $ms = New-Object IO.MemoryStream; $i = 0; $kept = 0; $dropped = 0
+    while ($i + 28 -le $B.Length) {
+        $g = New-Object guid (, [byte[]]$B[$i..($i + 15)])
+        $ls = [BitConverter]::ToUInt32($B, $i + 16); $hs = [BitConverter]::ToUInt32($B, $i + 20); $ss = [BitConverter]::ToUInt32($B, $i + 24)
+        if ($ls -lt 28 -or $i + $ls -gt $B.Length) { throw 'Sperrliste hat ein unbekanntes Format - PC-Tools ändert nichts.' }
+        $n = $(if ($ss) { [int](($ls - 28 - $hs) / $ss) } else { 0 })
+        if ($g -eq $x509) { $ms.Write($B, $i, $ls); $kept += $n } else { $dropped += $n }
+        $i += $ls
+    }
+    return [pscustomobject]@{ Bytes = $ms.ToArray(); Kept = $kept; Dropped = $dropped }
+}
+function Set-SbServicing([bool]$On) {
+    $k = 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot'
+    try { if ($On) { Enable-ScheduledTask -TaskPath '\Microsoft\Windows\PI\' -TaskName 'Secure-Boot-Update' -ErrorAction Stop | Out-Null } else { Disable-ScheduledTask -TaskPath '\Microsoft\Windows\PI\' -TaskName 'Secure-Boot-Update' -ErrorAction Stop | Out-Null } } catch { }
+    try { if (-not $On) { Set-ItemProperty -LiteralPath $k -Name AvailableUpdates -Value 0 -Type DWord -ErrorAction Stop } } catch { }
+}
+function Get-SbBiosHint {
+    $mk = ''; try { $mk = [string](Get-CimInstance Win32_ComputerSystem).Manufacturer } catch { }
+    if ($mk -match 'Lenovo') { return 'Im BIOS: Security -> Secure Boot -> "Clear All Secure Boot Keys" (bei manchen Modellen "Reset to Setup Mode") -> Yes -> F10 (Speichern und Beenden).' }
+    if ($mk -match 'HP|Hewlett') { return 'Im BIOS: Advanced (bzw. Sicherheit) -> Secure Boot Configuration -> "Clear Secure Boot Keys" -> F10.' }
+    if ($mk -match 'Dell') { return 'Im BIOS: Secure Boot -> Expert Key Management -> "Delete All Keys" -> Apply -> Exit.' }
+    return 'Im BIOS unter Secure Boot die Funktion "Alle Schlüssel löschen" bzw. "Setup Mode" wählen, speichern und neu starten.'
+}
+function Start-SbDbxFix {
+    if (-not (Confirm-SecureBootUEFI -ErrorAction SilentlyContinue)) { Show-UiError 'Secure Boot ist nicht eingeschaltet - dafür ist diese Reparatur nicht gedacht.'; return }
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmm'; $dir = Join-Path $DataDir ('SecureBoot-Sicherung-' + $stamp)
+    New-Item $dir -ItemType Directory -Force | Out-Null
+    $sz = @{}
+    foreach ($v in 'PK', 'KEK', 'db', 'dbx') {
+        $b = $null; try { $b = (Get-SecureBootUEFI $v -ErrorAction Stop).Bytes } catch { }
+        if (-not $b -and $v -ne 'dbx') { Show-UiError ('Secure-Boot-Liste {0} ist nicht lesbar - PC-Tools ändert nichts.' -f $v); return }
+        if ($b) { [IO.File]::WriteAllBytes((Join-Path $dir ($v + '.bin')), [byte[]]$b) }; $sz[$v] = $(if ($b) { $b.Length } else { 0 })
+    }
+    $red = Get-DbxReduced ([IO.File]::ReadAllBytes((Join-Path $dir 'dbx.bin')))
+    [IO.File]::WriteAllBytes((Join-Path $dir 'dbx-klein.bin'), [byte[]]$red.Bytes)
+    $neu = $sz.PK + $sz.KEK + $sz.db + $red.Bytes.Length
+    if ($neu -gt 22000) { Show-UiError ('Auch mit verkleinerter Sperrliste wären die Secure-Boot-Listen noch {0:N0} KB groß - das passt vermutlich nicht ins Mess-Protokoll. PC-Tools ändert nichts.' -f ($neu / 1KB)); return }
+    $q = ("TPM trotz BIOS-Fehler nutzen - Sperrliste verkleinern?`n`nWAS PASSIERT:`n- Die Secure-Boot-Sperrliste wird von {0:N0} KB auf {1:N0} KB verkleinert. Behalten werden die {2} gesperrten Zertifikate (u.a. das alte Windows-Zertifikat - Schutz gegen das Bootkit BlackLotus bleibt damit, wenn es schon gesperrt ist). Entfernt werden {3} einzeln gesperrte alte Bootprogramme.`n- Windows-Updates für die Sperrliste werden abgeschaltet (sonst wäre sie sofort wieder zu groß).`n- Danach richtet PC-Tools den TPM-Schutz ein; das Start-Passwort fällt weg.`n`nRISIKEN:`n- Einzeln gesperrte, alte Bootprogramme (auch Linux-/Rettungs-Bootloader) würden wieder starten - ein Angreifer mit Zugriff auf den PC könnte das ausnutzen.`n- Künftige Sperrlisten-Updates von Microsoft kommen nicht mehr an.`n- TPM ohne PIN ist schwächer als ein Start-Passwort (Mitlesen am TPM-Chip bei Zugriff auf das Gerät).`n`nABLAUF: PC-Tools sichert alle Listen (Ordner {4}), startet ins BIOS. Dort einmal 'Alle Secure-Boot-Schlüssel löschen'. Nach dem Start spielt PC-Tools alles wieder ein - mit kleiner Sperrliste - und prüft nach jedem Neustart. Rückweg jederzeit: 'Sperrliste wiederherstellen'.`n`nWiederherstellungsschlüssel bereithalten. Fortfahren?" -f ($sz.dbx / 1KB), ($red.Bytes.Length / 1KB), $red.Kept, $red.Dropped, $dir)
+    if (-not (Confirm-Ui $q 'Warning')) { return }
+    $old = $null; try { $old = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot' -Name AvailableUpdates -ErrorAction Stop).AvailableUpdates } catch { }
+    Set-SbServicing $false
+    Save-SbFix ([pscustomobject]@{ Schritt = 'BiosLoeschen'; Ordner = $dir; Seit = (Get-Date).ToString('o'); AvailableUpdatesVorher = $old })
+    $ui.BtnBlDbxUndo.Visibility = 'Visible'
+    $h = Get-SbBiosHint
+    if (Confirm-Ui ("Gesichert. Jetzt direkt ins BIOS neu starten?`n`n" + $h + "`n`nDanach startet Windows (Start-Passwort wie gewohnt) - PC-Tools öffnen, es macht automatisch weiter.")) { & shutdown.exe /r /fw /t 5 /c 'PC-Tools: Neustart ins BIOS (Secure-Boot-Schlüssel löschen)' | Out-Null }
+}
+function Invoke-SbEnroll($fx) {
+    $t = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $d = [string]$fx.Ordner
+    $small = Join-Path $d 'dbx-klein.bin'
+    if ((Test-Path -LiteralPath $small) -and (Get-Item -LiteralPath $small).Length -gt 0) { $null = Set-SecureBootUEFI -Name dbx -ContentFilePath $small -Time $t -ErrorAction Stop }
+    $null = Set-SecureBootUEFI -Name db -ContentFilePath (Join-Path $d 'db.bin') -Time $t -ErrorAction Stop
+    $null = Set-SecureBootUEFI -Name KEK -ContentFilePath (Join-Path $d 'KEK.bin') -Time $t -ErrorAction Stop
+    foreach ($v in 'db', 'KEK') {
+        $now = [byte[]](Get-SecureBootUEFI $v -ErrorAction Stop).Bytes; $want = [IO.File]::ReadAllBytes((Join-Path $d ($v + '.bin')))
+        if ([Convert]::ToBase64String($now) -ne [Convert]::ToBase64String($want)) { throw ('Liste {0} wurde nicht korrekt eingespielt - Plattform-Schlüssel wird NICHT gesetzt, Secure Boot bleibt aus (Windows startet normal).' -f $v) }
+    }
+    $null = Set-SecureBootUEFI -Name PK -ContentFilePath (Join-Path $d 'PK.bin') -Time $t -ErrorAction Stop
+    # Lenovo: Secure Boot wieder einschalten (geht ohne BIOS-Kennwort per WMI)
+    try {
+        $s = @(Get-WmiObject -Namespace root\wmi -Class Lenovo_BiosSetting -ErrorAction Stop | ForEach-Object { $_.CurrentSetting } | Where-Object { $_ -like 'SecureBoot,*' })
+        if ($s -and $s[0] -like 'SecureBoot,Disable*') {
+            $r1 = (Get-WmiObject -Namespace root\wmi -Class Lenovo_SetBiosSetting).SetBiosSetting('SecureBoot,Enable').return
+            if ($r1 -eq 'Success') { $null = (Get-WmiObject -Namespace root\wmi -Class Lenovo_SaveBiosSettings).SaveBiosSettings() }
+        }
+    } catch { }
+}
+function Undo-SbDbxFix {
+    if (-not (Confirm-Ui "Sperrliste wiederherstellen?`n`n1. PC-Tools stellt BitLocker wieder auf das Start-Passwort um (du legst es gleich fest) und entfernt den TPM-Schutz.`n2. Windows-Updates für die Sperrliste werden wieder eingeschaltet.`n3. Du startest ins BIOS und wählst dort 'Restore Factory Keys' (Werkseinstellung, volle Sperrliste).`n`nFortfahren?")) { return }
+    $st = Get-BlUnlockState
+    if ($st.HasTpm) {
+        if (-not $st.HasPassword) {
+            $pw = Read-BlStartPassword 'Mit voller Sperrliste kann der TPM-Chip BitLocker auf diesem PC nicht absichern - deshalb wieder ein Start-Passwort.'
+            if (-not $pw) { return }
+            Set-BlPasswordPolicy
+            $null = Add-BitLockerKeyProtector -MountPoint $env:SystemDrive -PasswordProtector -Password $pw -ErrorAction Stop -WarningAction SilentlyContinue
+        }
+        foreach ($k in @($st.Volume.KeyProtector | Where-Object { [string]$_.KeyProtectorType -like 'Tpm*' })) { $null = Remove-BitLockerKeyProtector -MountPoint $env:SystemDrive -KeyProtectorId $k.KeyProtectorId -ErrorAction Stop -WarningAction SilentlyContinue }
+    }
+    Set-SbServicing $true
+    $fx = Read-SbFix
+    try { if ($fx -and $null -ne $fx.AvailableUpdatesVorher) { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot' -Name AvailableUpdates -Value ([int]$fx.AvailableUpdatesVorher) -Type DWord } } catch { }
+    Remove-Item -LiteralPath $SbFixFile, $SbMarkFile -Force -ErrorAction SilentlyContinue
+    $ui.BtnBlDbxUndo.Visibility = 'Collapsed'
+    $mk = ''; try { $mk = [string](Get-CimInstance Win32_ComputerSystem).Manufacturer } catch { }
+    $h = $(if ($mk -match 'Lenovo') { 'Im BIOS: Security -> Secure Boot -> "Restore Factory Keys" -> Yes -> F10.' } else { 'Im BIOS unter Secure Boot "Werkseinstellung der Schlüssel wiederherstellen" wählen und speichern.' })
+    if (Confirm-Ui ("BitLocker nutzt wieder das Start-Passwort, Sperrlisten-Updates sind wieder an.`n`nJetzt ins BIOS neu starten?`n`n" + $h)) { & shutdown.exe /r /fw /t 5 /c 'PC-Tools: Neustart ins BIOS (Werkseinstellung der Secure-Boot-Schlüssel)' | Out-Null }
+    Show-BlHealth
+}
+function Resume-SbDbxFix {
+    $fx = Read-SbFix
+    if (-not $fx) {
+        # Wächter: nach erfolgreicher Verkleinerung darauf achten, dass Windows die Sperrliste nicht wieder auffüllt
+        if (Test-Path -LiteralPath $SbMarkFile) {
+            Set-SbServicing $false
+            $n = 0; try { $n = (Get-SecureBootUEFI dbx -ErrorAction Stop).Bytes.Length } catch { }
+            if ($n -gt 30000) { $ui.StatusText.Text = 'Achtung: Die Secure-Boot-Sperrliste ist wieder groß geworden - BitLocker fragt evtl. beim Start nach dem Wiederherstellungsschlüssel. Sicherheit -> BitLocker prüfen.' }
+        }
+        return
+    }
+    $boot = $null; try { $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime } catch { }
+    if ($boot -and $boot -lt [datetime]$fx.Seit) { return }
+    $title = T ('PC-Tools - BitLocker')
+    switch ([string]$fx.Schritt) {
+        'BiosLoeschen' {
+            if (-not (Test-SbSetupMode)) {
+                if (Confirm-Ui ("Die Secure-Boot-Schlüssel sind noch nicht gelöscht.`n`n" + (Get-SbBiosHint) + "`n`nJetzt ins BIOS neu starten? (Nein = später; 'Sperrliste wiederherstellen' bricht ab.)")) { Save-SbFix ([pscustomobject]@{ Schritt = 'BiosLoeschen'; Ordner = $fx.Ordner; Seit = (Get-Date).ToString('o'); AvailableUpdatesVorher = $fx.AvailableUpdatesVorher }); & shutdown.exe /r /fw /t 5 | Out-Null }
+                return
+            }
+            try { Invoke-SbEnroll $fx } catch {
+                [Windows.MessageBox]::Show((T ("Einspielen nicht möglich:`n" + $_.Exception.Message + "`n`nWindows startet trotzdem normal (Secure Boot ist nur aus). Zurück zum alten Stand: im BIOS 'Restore Factory Keys' bzw. 'Sperrliste wiederherstellen'.")), $title, 'OK', 'Warning') | Out-Null; return
+            }
+            Save-SbFix ([pscustomobject]@{ Schritt = 'Pruefen'; Ordner = $fx.Ordner; Seit = (Get-Date).ToString('o'); AvailableUpdatesVorher = $fx.AvailableUpdatesVorher })
+            if (Confirm-Ui "Secure-Boot-Listen sind wieder eingespielt - mit kleiner Sperrliste.`n`nJetzt neu starten? Danach prüft PC-Tools, ob das Mess-Protokoll vollständig ist, und richtet den TPM-Schutz ein.") { & shutdown.exe /r /t 5 | Out-Null }
+        }
+        'Pruefen' {
+            $sb = $false; try { $sb = [bool](Confirm-SecureBootUEFI -ErrorAction Stop) } catch { }
+            if (-not $sb) { [Windows.MessageBox]::Show((T ('Secure Boot ist noch aus. Bitte im BIOS unter Security -> Secure Boot einschalten (F10), dann PC-Tools wieder öffnen.')), $title, 'OK', 'Warning') | Out-Null; Save-SbFix ([pscustomobject]@{ Schritt = 'Pruefen'; Ordner = $fx.Ordner; Seit = (Get-Date).ToString('o'); AvailableUpdatesVorher = $fx.AvailableUpdatesVorher }); return }
+            if ((Test-SrtmLogHasFirmware) -ne $true) { [Windows.MessageBox]::Show((T ("Leider fehlt das Firmware-Mess-Protokoll auch mit kleiner Sperrliste - das BIOS hat noch ein anderes Problem. Es bleibt beim Start-Passwort (nichts verloren).`n`nEmpfehlung: 'Sperrliste wiederherstellen' für den vollen Schutz.")), $title, 'OK', 'Warning') | Out-Null; return }
+            try { $null = Add-BitLockerKeyProtector -MountPoint $env:SystemDrive -TpmProtector -ErrorAction Stop -WarningAction SilentlyContinue }
+            catch { [Windows.MessageBox]::Show((T ("Das Mess-Protokoll ist jetzt vollständig, aber der TPM-Schutz ließ sich nicht einrichten:`n" + $_.Exception.Message + "`n`nDas Start-Passwort bleibt aktiv.")), $title, 'OK', 'Warning') | Out-Null; return }
+            $st = Get-BlUnlockState
+            foreach ($k in @($st.Volume.KeyProtector | Where-Object { [string]$_.KeyProtectorType -eq 'Password' })) { try { $null = Remove-BitLockerKeyProtector -MountPoint $env:SystemDrive -KeyProtectorId $k.KeyProtectorId -ErrorAction Stop -WarningAction SilentlyContinue } catch { } }
+            try { Remove-Item -LiteralPath (Get-BlFallbackFile) -Force -ErrorAction SilentlyContinue } catch { }
+            Save-SbFix ([pscustomobject]@{ Schritt = 'OhnePasswort'; Ordner = $fx.Ordner; Seit = (Get-Date).ToString('o'); AvailableUpdatesVorher = $fx.AvailableUpdatesVorher })
+            if (Confirm-Ui "Geschafft: Mess-Protokoll vollständig, TPM-Schutz eingerichtet, Start-Passwort entfernt.`n`nJetzt zum Test neu starten? Es sollte KEINE Passwort-Abfrage mehr kommen. Danach PC-Tools öffnen - es bestätigt das Ergebnis.") { & shutdown.exe /r /t 5 | Out-Null }
+        }
+        'OhnePasswort' {
+            $st = Get-BlUnlockState
+            $ok = ($st.HasTpm -and -not $st.HasPassword -and $st.On -and (Test-SrtmLogHasFirmware) -eq $true)
+            Remove-Item -LiteralPath $SbFixFile -Force -ErrorAction SilentlyContinue
+            if ($ok) {
+                @{ Seit = (Get-Date).ToString('o'); Ordner = $fx.Ordner } | ConvertTo-Json | Set-Content -LiteralPath $SbMarkFile -Encoding UTF8
+                [Windows.MessageBox]::Show((T ("Alles läuft: Der PC ist ohne Passwort gestartet, BitLocker ist aktiv und nutzt den TPM-Chip.`n`nPC-Tools achtet ab jetzt darauf, dass Windows die Sperrliste nicht wieder auffüllt. Vor BIOS-Updates setzt es BitLocker automatisch kurz aus.")), $title, 'OK', 'Information') | Out-Null
+            } else {
+                [Windows.MessageBox]::Show((T ('Der TPM-Schutz ist nicht vollständig aktiv (TPM: {0}, Start-Passwort: {1}, Schutz an: {2}). Bitte unter Sicherheit -> BitLocker "Schutz reparieren" verwenden.' -f $st.HasTpm, $st.HasPassword, $st.On)), $title, 'OK', 'Warning') | Out-Null
+            }
+            Show-BlHealth
+        }
+    }
+}
+$ui.BtnBlDbxFix.Add_Click({ try { Start-SbDbxFix } catch { Show-UiError ('Sperrliste verkleinern: ' + $_.Exception.Message) } })
+$ui.BtnBlDbxUndo.Add_Click({ try { Undo-SbDbxFix } catch { Show-UiError ('Sperrliste wiederherstellen: ' + $_.Exception.Message) } })
+try { if ((Test-Path -LiteralPath $SbFixFile) -or (Test-Path -LiteralPath $SbMarkFile)) { Add-AfterShow 'BitLocker-Sperrliste' { if (Test-Path -LiteralPath $SbFixFile) { $ui.Tabs.SelectedItem = $ui.TabSecurity }; Resume-SbDbxFix } } } catch { }
 try { if (Test-Path -LiteralPath $BlFixFile) { Add-AfterShow 'BitLocker-TPM-Reparatur fortsetzen' { $ui.Tabs.SelectedItem = $ui.TabSecurity; Resume-BlTpmFix } } } catch { }
 $ui.BtnBlDiag.Add_Click({ Start-BlDiag })
 $ui.BtnBlPwTest.Add_Click({ try { Show-BlPwTest } catch { Show-UiError $_.Exception.Message } })
