@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.0.0'
+$AppVersion = '15.1.0'
 # 14.9: Startzeit messen (Prozessstart bis Fenster sichtbar) - Ergebnis in startzeit.json und Einstellungen > Stabilität
 $Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
 $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
@@ -4449,6 +4449,21 @@ function Get-BlRecoveryEvents([int]$Days = 30) {
     }
     return @($out | Sort-Object TimeCreated -Descending)
 }
+# 15.1: Secure Launch (System Guard, DRTM über Intel TXT) läuft? Und enthält das normale Mess-Protokoll die Firmware-Messungen?
+function Test-SecureLaunchRunning {
+    try { $dg = Get-CimInstance -Namespace 'root\Microsoft\Windows\DeviceGuard' -ClassName Win32_DeviceGuard -ErrorAction Stop; return (@($dg.SecurityServicesRunning) -contains 3) } catch { return $false }
+}
+function Test-SrtmLogHasFirmware {
+    # $true = neuestes Mess-Protokoll beginnt mit dem Firmware-Kopf (Spec ID Event03), $false = Firmware-Teil fehlt, $null = unbekannt
+    try {
+        $f = Get-ChildItem -LiteralPath (Join-Path $env:windir 'Logs\MeasuredBoot') -Filter '*.log' -ErrorAction Stop | Where-Object { $_.Name -match '^\d+-\d+\.log$' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if (-not $f) { return $null }
+        $fs = [IO.File]::OpenRead($f.FullName); try { $b = New-Object byte[] 64; $n = $fs.Read($b, 0, 64) } finally { $fs.Close() }
+        if ($n -lt 48) { return $false }
+        return ([Text.Encoding]::ASCII.GetString($b, 32, 15) -eq 'Spec ID Event03')
+    } catch { return $null }
+}
+$BlFixFile = Join-Path $DataDir 'bitlocker-tpm-reparatur.json'
 function Get-BlHealthReport {
     $L = [System.Collections.Generic.List[object]]::new()
     $add = { param($lvl, $t) $L.Add([pscustomobject]@{ Level = $lvl; Text = $t }) }
@@ -4461,7 +4476,9 @@ function Get-BlHealthReport {
     if (-not $tpm -or -not $tpm.TpmPresent) { & $add 'Gelb' 'Kein TPM-Chip gefunden oder im BIOS ausgeschaltet ("Security Chip", "PTT" oder "fTPM" einschalten).' }
     else {
         $tb = Test-BlTcgLogBroken
-        if ($tb -eq $true) { & $add 'Gelb' 'Mess-Protokoll der Firmware passt nicht zu den TPM-Werten: Windows kann den BitLocker-Schlüssel nicht an den TPM-Chip binden (Fehler 0x8007000D "Die Daten sind unzulässig"). Das ist ein Firmware-/Windows-Fehler, bekannt u.a. bei ThinkPad T490 und X390 (BIOS 2026, auch Windows 11 25H2). Sichere Lösung: Start-Passwort. PC-Tools meldet sich bei neuem BIOS oder großem Windows-Update. Für Microsoft/Lenovo: "Diagnose-Paket erstellen".' }
+        $sl = Test-SecureLaunchRunning; $fw = Test-SrtmLogHasFirmware
+        if (($tb -eq $true -or $fw -eq $false) -and $sl -and $fw -eq $false -and -not $st.HasTpm) { $L.Add([pscustomobject]@{ Level = 'Gelb'; Fix = 'SecureLaunch'; Text = 'Ursache gefunden: Der Windows-Firmwareschutz (System Guard Secure Launch über Intel TXT) läuft, und dabei gibt die Firmware ihr Mess-Protokoll nicht an Windows weiter - deshalb kann BitLocker den TPM-Chip nicht nutzen. Lösung mit einem Klick: "TPM-Problem beheben" schaltet den Firmwareschutz aus, prüft nach dem Neustart das Protokoll und richtet dann den TPM-Schutz ein (Start-Passwort bleibt zur Sicherheit, bis alles klappt). Umkehrbar.' }) }
+        elseif ($tb -eq $true) { & $add 'Gelb' 'Mess-Protokoll der Firmware passt nicht zu den TPM-Werten: Windows kann den BitLocker-Schlüssel nicht an den TPM-Chip binden (Fehler 0x8007000D "Die Daten sind unzulässig"). Das ist ein Firmware-/Windows-Fehler, bekannt u.a. bei ThinkPad T490 und X390 (BIOS 2026, auch Windows 11 25H2). Sichere Lösung: Start-Passwort. PC-Tools meldet sich bei neuem BIOS oder großem Windows-Update. Für Microsoft/Lenovo: "Diagnose-Paket erstellen".' }
         elseif ($tb -eq $false) { & $add 'OK' 'TPM-Mess-Protokoll in Ordnung.' }
     }
     # Secure Boot 2023
@@ -22566,7 +22583,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
         '<TextBlock x:Name="BlInfo" Text="Schützt die Daten, wenn der Laptop gestohlen wird. Den Wiederherstellungsschlüssel unbedingt außerhalb des PCs aufbewahren (USB-Stick, Ausdruck, Microsoft-Konto)." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>',
         (New-White (New-DataGrid 'BlGrid' @('Laufwerk|Drive|80', 'Zustand|State|170', 'Verschlüsselt|Pct|100', 'Methode|Method|130', 'Entsperren über|Protectors|*') 'Height="140"')),
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnBlPdf" Content="Schlüssel als PDF sichern ..." ToolTip="Ausführliche PDF mit Schlüssel, Geräte-Angaben und Anleitung - auf USB-Stick, Cloud-Ordner oder zum Drucken"/><Button x:Name="BtnBlWizard" Content="BitLocker-Assistent ..." ToolTip="Schritt für Schritt: prüfen, verschlüsseln und den Schlüssel an mehreren sicheren Orten ablegen"/><Button x:Name="BtnBlOneClick" Content="C: mit einem Klick verschlüsseln" Style="{StaticResource Sec}" ToolTip="Verschlüsselt das Windows-Laufwerk und legt den Wiederherstellungsschlüssel automatisch im PC-Tools-Ordner ab."/><Button x:Name="BtnBlKeyFolder" Content="Schlüssel-Ordner öffnen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlOn" Content="Anderes Laufwerk verschlüsseln ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlKey" Content="Schlüssel auf USB-Stick sichern ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlSuspend" Content="Für 1 Neustart aussetzen (BIOS-Update)" Style="{StaticResource Sec}"/><Button x:Name="BtnBlResume" Content="Fortsetzen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlOff" Content="Entschlüsseln" Style="{StaticResource Sec}"/><Button x:Name="BtnBlMsSave" Content="Im Microsoft-Konto sichern"/><Button x:Name="BtnBlOnline" Content="Schlüssel im Microsoft-Konto ansehen" Style="{StaticResource Sec}"/></WrapPanel>',
-        '<Border Background="#F4F6FA" CornerRadius="8" Padding="12,10" Margin="0,10,0,0"><StackPanel><TextBlock Text="Zustand und Diagnose" FontWeight="SemiBold" Foreground="#1F2A44"/><StackPanel x:Name="BlHealthPanel" Margin="0,6,0,6"><TextBlock Text="Wird beim Öffnen der Seite geprüft ..." Foreground="#6B7890" FontSize="12"/></StackPanel><WrapPanel><Button x:Name="BtnBlHealth" Content="Neu prüfen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlDiag" Content="Diagnose-Paket erstellen ..." Style="{StaticResource Sec}" ToolTip="ZIP mit TPM-, Secure-Boot- und BitLocker-Angaben für Microsoft oder den PC-Hersteller - ohne Wiederherstellungsschlüssel"/><Button x:Name="BtnBlPwTest" Content="Start-Passwort testen (US-Tastatur) ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlFeedback" Content="An Microsoft melden (Feedback-Hub)" Style="{StaticResource Sec}"/><Button x:Name="BtnSbCert" Content="Secure-Boot-Zertifikate 2023 einspielen ..." Style="{StaticResource Sec}" ToolTip="Offizieller Windows-Weg (KB5068202), 1-2 Neustarts"/></WrapPanel></StackPanel></Border>')) +
+        '<Border Background="#F4F6FA" CornerRadius="8" Padding="12,10" Margin="0,10,0,0"><StackPanel><TextBlock Text="Zustand und Diagnose" FontWeight="SemiBold" Foreground="#1F2A44"/><StackPanel x:Name="BlHealthPanel" Margin="0,6,0,6"><TextBlock Text="Wird beim Öffnen der Seite geprüft ..." Foreground="#6B7890" FontSize="12"/></StackPanel><WrapPanel><Button x:Name="BtnBlTpmFix" Content="TPM-Problem beheben ..." Visibility="Collapsed"/><Button x:Name="BtnBlTpmFixUndo" Content="Firmwareschutz wieder einschalten" Style="{StaticResource Sec}" Visibility="Collapsed"/><Button x:Name="BtnBlHealth" Content="Neu prüfen" Style="{StaticResource Sec}"/><Button x:Name="BtnBlDiag" Content="Diagnose-Paket erstellen ..." Style="{StaticResource Sec}" ToolTip="ZIP mit TPM-, Secure-Boot- und BitLocker-Angaben für Microsoft oder den PC-Hersteller - ohne Wiederherstellungsschlüssel"/><Button x:Name="BtnBlPwTest" Content="Start-Passwort testen (US-Tastatur) ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBlFeedback" Content="An Microsoft melden (Feedback-Hub)" Style="{StaticResource Sec}"/><Button x:Name="BtnSbCert" Content="Secure-Boot-Zertifikate 2023 einspielen ..." Style="{StaticResource Sec}" ToolTip="Offizieller Windows-Weg (KB5068202), 1-2 Neustarts"/></WrapPanel></StackPanel></Border>')) +
     (New-Card 'Passwort-Check' @(
         '<TextBlock Text="Prüft, ob Passwörter in bekannten Datenlecks auftauchen (Have I Been Pwned). Das Passwort verlässt den PC nie: nur die ersten 5 Zeichen seines SHA-1-Fingerabdrucks werden abgefragt, der Vergleich passiert hier auf dem PC." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>',
         '<WrapPanel><TextBlock Text="Ein Passwort prüfen:" VerticalAlignment="Center" Margin="0,0,8,8" Foreground="#1F2A44"/><PasswordBox x:Name="PwOne" Width="260" Padding="4,5" Margin="0,0,8,8" VerticalAlignment="Center"/><Button x:Name="BtnPwOne" Content="Prüfen"/><TextBlock x:Name="PwOneInfo" Text="" VerticalAlignment="Center" FontWeight="SemiBold" Margin="4,0,0,8" TextWrapping="Wrap" MaxWidth="520"/></WrapPanel>',
@@ -22595,6 +22612,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.1: BitLocker - TPM-Problem beheben mit einem Klick: Erkennt PC-Tools, dass der Windows-Firmwareschutz (System Guard Secure Launch) das Firmware-Mess-Protokoll verdeckt (z.B. ThinkPad T490/X390), schaltet es ihn aus, prüft nach dem Neustart das Protokoll, richtet den TPM-Schutz ein und bietet danach an, das Start-Passwort zu entfernen. Klappt es nicht, wird alles zurückgedreht.',
     'Version 15.0: BitLocker ausgebaut (Seite Sicherheit > BitLocker > Zustand und Diagnose): verständliche Erklärung, wenn der TPM-Chip wegen eines fehlerhaften Firmware-Mess-Protokolls nicht genutzt werden kann (z.B. ThinkPad T490/X390); Diagnose-Paket für Microsoft und Hersteller (ohne Schlüssel); Anzeige und Einspielen der Secure-Boot-Zertifikate 2023 über den offiziellen Windows-Weg; Hinweis auf BitLocker-Wiederherstellungen der letzten 30 Tage; wo der Schlüssel gesichert ist; Hinweise zu unverschlüsselten Laufwerken, AES 128 und Hardware-Verschlüsselung; Test, welche Tasten beim Start-Passwort (US-Tastatur) zu drücken sind; TPM-Schutz wird auch nach großen Windows-Updates erneut angeboten.',
     'Version 14.9: PC-Tools startet deutlich schneller: Das Startbild erscheint sofort, das Fenster ist in etwa der Hälfte der Zeit da (im Test 11,7 statt 24,7 Sekunden). Was nicht sofort gebraucht wird (Virenschutz-Status, Ampel, Programmliste, Tuning, Netzwerk-Doku), lädt im Hintergrund nach oder erst beim Öffnen der Seite. Die Startzeit wird in startzeit.json im Datenordner festgehalten. Neu: Vor BIOS- und Firmware-Updates (Hersteller-Tool oder Windows Update) setzt PC-Tools BitLocker bei TPM-Schutz bis zum nächsten Neustart aus - so kommt nach dem Update keine Wiederherstellungsabfrage. Behoben: Schrittleiste im Einrichtungs-Assistenten mit abgewählten Schritten.',
     'Version 14.8: Neu: Dienste optimieren (Seite Tuning, sichere Liste, umkehrbar). Neu: Schnellsten DNS-Server finden und einstellen (Seite Netzwerk). Neu: Alle WLAN-Profile mit Kennwörtern für den neuen PC sichern. Neu: Leistungstest für Prozessor, Arbeitsspeicher und SSD mit Vorher-nachher-Vergleich (Seite Hardware-Test). Neu: Leere Ordner finden und in den Papierkorb verschieben (Seite Speicherplatz). Neu: Kindersicherung mit Microsoft Family einrichten (Seite Sicherheit). Neu: Hinweis für Windows-10-PCs zu den erweiterten Sicherheitsupdates (ESU, bis 12.10.2027) mit Windows-11-Check. Neu: Treiber ohne Internet mit Snappy Driver Installer Origin (optional, Seite Treiber). Neu: Fehler melden - freiwillig, ohne persönliche Daten, du siehst alles vorher (Seite Einstellungen). Verbessert: Bildschirmleser lesen jetzt alle Knöpfe und Felder vor.',
@@ -44646,10 +44664,12 @@ $ui.BtnBlWizard.Add_Click({ try { Show-BlWizard } catch { Show-UiError ('BitLock
 function Show-BlHealth {
     $ui.BlHealthPanel.Children.Clear()
     $w = New-Object Windows.Controls.TextBlock; $w.Text = 'Wird geprüft ...'; $w.Foreground = New-UiBrush '#6B7890'; $w.FontSize = 12; [void]$ui.BlHealthPanel.Children.Add($w)
-    Invoke-Bg -Script { Get-BlHealthReport } -Functions @('Get-BlHealthReport', 'Get-BlUnlockState', 'Get-BlFleetInfo', 'Test-BlTcgLogBroken', 'Read-BlFallback', 'Get-BlFallbackFile', 'Get-SecureBootCertState', 'Get-BlRecoveryEvents') -Done {
+    Invoke-Bg -Script { Get-BlHealthReport } -Functions @('Get-BlHealthReport', 'Get-BlUnlockState', 'Get-BlFleetInfo', 'Test-BlTcgLogBroken', 'Read-BlFallback', 'Get-BlFallbackFile', 'Get-SecureBootCertState', 'Get-BlRecoveryEvents', 'Test-SecureLaunchRunning', 'Test-SrtmLogHasFirmware') -Done {
         param($r, $e)
         $ui.BlHealthPanel.Children.Clear()
         $rows = @($r | Where-Object { $_ -and $_.Text })
+        $ui.BtnBlTpmFix.Visibility = $(if (@($rows | Where-Object { $_.PSObject.Properties['Fix'] -and $_.Fix -eq 'SecureLaunch' }).Count) { 'Visible' } else { 'Collapsed' })
+        $ui.BtnBlTpmFixUndo.Visibility = $(if (Test-Path -LiteralPath $BlFixFile) { 'Visible' } else { 'Collapsed' })
         if ($e -and -not $rows.Count) { $rows = @([pscustomobject]@{ Level = 'Gelb'; Text = 'Prüfung nicht möglich: ' + $e.Message }) }
         foreach ($x in $rows) {
             $col = switch ($x.Level) { 'Rot' { '#DC2626' } 'Gelb' { '#B45309' } 'OK' { '#15803D' } default { '#475569' } }
@@ -44737,6 +44757,68 @@ function Invoke-SecureBootCertUpdate {
     Show-BlHealth
 }
 $ui.BtnBlHealth.Add_Click({ Show-BlHealth })
+
+# ---- 15.1: TPM-Problem beheben (Firmwareschutz aus -> Neustart -> Protokoll prüfen -> TPM-Schutz einrichten)
+$SgKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\SystemGuard'
+function Save-BlFix($o) { try { $o | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $BlFixFile -Encoding UTF8 } catch { } }
+function Read-BlFix { try { Get-Content -LiteralPath $BlFixFile -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json } catch { $null } }
+function Start-BlTpmFix {
+    $q = "TPM-Problem beheben?`n`nSo geht PC-Tools vor:`n1. Den Windows-Firmwareschutz (System Guard Secure Launch) ausschalten.`n2. Du startest den PC neu (Start-Passwort wie gewohnt eingeben).`n3. Danach PC-Tools öffnen: es prüft das Mess-Protokoll und richtet den TPM-Schutz automatisch ein.`n4. Beim übernächsten Start sollte keine Passwort-Abfrage mehr kommen; dann kannst du das Start-Passwort entfernen.`n`nDein Start-Passwort bleibt die ganze Zeit als Schutz bestehen. Klappt es nicht, schaltet PC-Tools den Firmwareschutz wieder ein.`n`nHinweis: Der Firmwareschutz wehrt seltene Angriffe auf die Firmware ab - ohne ihn ist BitLocker mit TPM trotzdem sicher.`n`nFortfahren?"
+    if (-not (Confirm-Ui $q)) { return }
+    $old = $null; try { $old = (Get-ItemProperty -LiteralPath $SgKey -Name Enabled -ErrorAction Stop).Enabled } catch { }
+    try {
+        if (-not (Test-Path -LiteralPath $SgKey)) { New-Item -Path $SgKey -Force | Out-Null }
+        Set-ItemProperty -LiteralPath $SgKey -Name Enabled -Value 0 -Type DWord -ErrorAction Stop
+    } catch { Show-UiError ('Firmwareschutz ließ sich nicht ausschalten: ' + $_.Exception.Message + "`n`nVielleicht wird er von einer Firmen-Richtlinie gesteuert.") ; return }
+    Save-BlFix ([pscustomobject]@{ Schritt = 'Neustart'; Vorher = $old; Seit = (Get-Date).ToString('o') })
+    $ui.BtnBlTpmFixUndo.Visibility = 'Visible'
+    if (Confirm-Ui "Firmwareschutz ist ausgeschaltet.`n`nJetzt neu starten? (Offene Dateien vorher speichern.) Nach dem Neustart bitte PC-Tools öffnen - es macht dann automatisch weiter.") { & shutdown.exe /r /t 10 /c 'PC-Tools: Neustart für den BitLocker-TPM-Schutz' | Out-Null }
+}
+function Undo-BlTpmFix {
+    $fx = Read-BlFix
+    try { if ($fx -and $null -ne $fx.Vorher) { Set-ItemProperty -LiteralPath $SgKey -Name Enabled -Value ([int]$fx.Vorher) -Type DWord -ErrorAction Stop } else { Set-ItemProperty -LiteralPath $SgKey -Name Enabled -Value 1 -Type DWord -ErrorAction Stop } } catch { Show-UiError $_.Exception.Message; return }
+    Remove-Item -LiteralPath $BlFixFile -Force -ErrorAction SilentlyContinue
+    $ui.BtnBlTpmFixUndo.Visibility = 'Collapsed'
+    [Windows.MessageBox]::Show((T ('Firmwareschutz wird beim nächsten Neustart wieder eingeschaltet. Ein vorhandener TPM-Schutz von BitLocker funktioniert dann vermutlich nicht mehr - das Start-Passwort bleibt aber gültig.')), (T ('PC-Tools - BitLocker')), 'OK', 'Information') | Out-Null
+    Show-BlHealth
+}
+function Resume-BlTpmFix {
+    $fx = Read-BlFix; if (-not $fx) { return }
+    $boot = $null; try { $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime } catch { }
+    if ($fx.Schritt -eq 'Neustart') {
+        if ($boot -and $boot -lt [datetime]$fx.Seit) { return }   # noch nicht neu gestartet
+        $fw = Test-SrtmLogHasFirmware; $sl = Test-SecureLaunchRunning
+        if ($sl) { [Windows.MessageBox]::Show((T ('Der Firmwareschutz läuft noch - vermutlich wird er per Richtlinie erzwungen. PC-Tools kann den TPM-Schutz so nicht einrichten.')), (T ('PC-Tools - BitLocker')), 'OK', 'Warning') | Out-Null; return }
+        if ($fw -ne $true) {
+            Undo-BlTpmFix
+            [Windows.MessageBox]::Show((T ('Leider fehlt das Firmware-Mess-Protokoll auch ohne Firmwareschutz. PC-Tools hat den Firmwareschutz wieder eingeschaltet (aktiv nach dem nächsten Neustart). Es bleibt beim Start-Passwort - bitte das Diagnose-Paket an Lenovo melden.')), (T ('PC-Tools - BitLocker')), 'OK', 'Warning') | Out-Null; return
+        }
+        try {
+            $null = Add-BitLockerKeyProtector -MountPoint $env:SystemDrive -TpmProtector -ErrorAction Stop -WarningAction SilentlyContinue
+            Save-BlFix ([pscustomobject]@{ Schritt = 'TpmTest'; Vorher = $fx.Vorher; Seit = (Get-Date).ToString('o') })
+            [Windows.MessageBox]::Show((T ("Geschafft: Das Mess-Protokoll ist jetzt vollständig und der TPM-Schutz ist eingerichtet.`n`nBitte jetzt noch einmal neu starten - es sollte KEINE Passwort-Abfrage mehr kommen. Danach PC-Tools öffnen; es bietet dann an, das Start-Passwort zu entfernen.")), (T ('PC-Tools - BitLocker')), 'OK', 'Information') | Out-Null
+        } catch {
+            [Windows.MessageBox]::Show((T ("Das Mess-Protokoll ist jetzt vollständig, aber der TPM-Schutz ließ sich trotzdem nicht einrichten:`n" + $_.Exception.Message + "`n`nDas Start-Passwort bleibt aktiv. Mit 'Firmwareschutz wieder einschalten' lässt sich alles zurückdrehen.")), (T ('PC-Tools - BitLocker')), 'OK', 'Warning') | Out-Null
+        }
+        return
+    }
+    if ($fx.Schritt -eq 'TpmTest') {
+        if ($boot -and $boot -lt [datetime]$fx.Seit) { return }
+        $bl = $null; try { $bl = Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop } catch { return }
+        $tp = @($bl.KeyProtector | Where-Object { [string]$_.KeyProtectorType -eq 'Tpm' }); $pw = @($bl.KeyProtector | Where-Object { [string]$_.KeyProtectorType -eq 'Password' })
+        if (-not $tp.Count) { Remove-Item -LiteralPath $BlFixFile -Force -ErrorAction SilentlyContinue; return }
+        if ($pw.Count -and (Confirm-Ui "Der TPM-Schutz funktioniert - der PC startet jetzt ohne Passwort.`n`nStart-Passwort entfernen? (Empfohlen. Der Wiederherstellungsschlüssel bleibt unverändert gültig.)")) {
+            foreach ($k in $pw) { try { $null = Remove-BitLockerKeyProtector -MountPoint $env:SystemDrive -KeyProtectorId $k.KeyProtectorId -ErrorAction Stop } catch { Show-UiError $_.Exception.Message } }
+            try { Remove-Item -LiteralPath (Get-BlFallbackFile) -Force -ErrorAction SilentlyContinue } catch { }
+        }
+        Remove-Item -LiteralPath $BlFixFile -Force -ErrorAction SilentlyContinue
+        $ui.StatusText.Text = 'BitLocker nutzt jetzt den TPM-Chip.'
+        Show-BlHealth
+    }
+}
+$ui.BtnBlTpmFix.Add_Click({ try { Start-BlTpmFix } catch { Show-UiError ('TPM-Problem beheben: ' + $_.Exception.Message) } })
+$ui.BtnBlTpmFixUndo.Add_Click({ try { Undo-BlTpmFix } catch { Show-UiError $_.Exception.Message } })
+try { if (Test-Path -LiteralPath $BlFixFile) { Add-AfterShow 'BitLocker-TPM-Reparatur fortsetzen' { $ui.Tabs.SelectedItem = $ui.TabSecurity; Resume-BlTpmFix } } } catch { }
 $ui.BtnBlDiag.Add_Click({ Start-BlDiag })
 $ui.BtnBlPwTest.Add_Click({ try { Show-BlPwTest } catch { Show-UiError $_.Exception.Message } })
 $ui.BtnBlFeedback.Add_Click({ try { Start-Process 'feedback-hub:' } catch { Start-Process 'https://support.microsoft.com/windows/send-feedback-to-microsoft-with-the-feedback-hub-app-f59187f8-8739-22d6-ba93-f66612949332' } })
