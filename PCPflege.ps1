@@ -12,6 +12,12 @@
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
 $AppVersion = '14.8.0'
+# 14.9: Startzeit messen (Prozessstart bis Fenster sichtbar) - Ergebnis in startzeit.json und Einstellungen > Stabilität
+$Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
+$Script:StartMarks = [System.Collections.Generic.List[object]]::new()
+$Script:StartPre = 0; try { $Script:StartPre = [int]((Get-Date) - (Get-Process -Id $PID).StartTime).TotalMilliseconds } catch { }
+function Add-StartMark([string]$Name) { try { $Script:StartMarks.Add([pscustomobject]@{ Schritt = $Name; Ms = [int]$Script:StartSw.ElapsedMilliseconds + $Script:StartPre }) } catch { } }
+Add-StartMark 'Skript eingelesen (PowerShell gestartet und Programmdatei übersetzt)'
 $DefaultUpdateSource = 'github:rhedv42-sudo/pc-tools@stable'
 # Portabel (USB-Stick): Datei portable.txt neben dem Skript -> Einstellungen/Protokolle im Ordner Daten auf dem Stick
 $Script:IsPortable = [bool]($PSScriptRoot -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'portable.txt')))
@@ -21409,7 +21415,9 @@ function Close-PflegeSplash {
     try { $Script:Splash.RS.Close() } catch { }
     $Script:Splash = $null
 }
+Add-StartMark 'Vorbereitung (Rechte, Einstellungen)'
 Show-PflegeSplash
+Add-StartMark 'Startbild angezeigt'
 $ThemeMap = @{
     '#F4F6FA' = '#15181E'; '#E2E7F0' = '#2C323D'; '#6B7890' = '#98A2B6'; '#E3E8F2' = '#2A303A'; '#EEF2F8' = '#262B34'; '#F8FAFD' = '#1D2129'
     '#FAFBFD' = '#1C2027'; '#F7F9FC' = '#1C2027'; '#F5F9FF' = '#1B2638'; '#DCE8FF' = '#1F3B66'; '#D3DBEA' = '#363D4A'; '#C5CEDD' = '#4B5363'
@@ -22036,6 +22044,7 @@ $pageTm = @"
 "@
 
 # ---------------------------------------------------------------- Fehlerdaten
+Add-StartMark 'Grundlagen geladen'
 $pageDiag = New-Page 'Fehlerdaten' 'Zeigt, was auf diesem PC zuletzt schiefging (Bluescreens, Abstürze, Hardware- und Datenträgerfehler), und sammelt auf Knopfdruck alle wichtigen Protokolle in einer ZIP-Datei - zum Auswerten oder Weitergeben.' ((New-Card 'Letzte Probleme' @(
         ('<WrapPanel>{0}<Button x:Name="BtnProbRefresh" Content="Neu einlesen" Style="{{StaticResource Sec}}" Padding="12,6" Margin="0,0,8,8"/><Button x:Name="BtnProbReliab" Content="Zuverlässigkeitsverlauf" Style="{{StaticResource Sec}}" Padding="12,6" Margin="0,0,8,8"/></WrapPanel>' -f (New-Combo 'ProbDays' @('Letzte 7 Tage', 'Letzte 30 Tage', 'Letzte 90 Tage') 160)),
         '<WrapPanel x:Name="ProbTiles" Margin="0,4,0,6"/>',
@@ -25900,10 +25909,13 @@ $xaml = @"
 </Window>
 "@
 
+Add-StartMark 'Seiten zusammengesetzt'
 Set-SplashStatus 'Oberfläche wird aufgebaut ...'
 try { $null = Initialize-I18n (Get-UiLang) -Download } catch { $script:I18nOn = $false }
+Add-StartMark 'Sprache geladen'
 try {
     $window = [Windows.Markup.XamlReader]::Parse((Convert-ThemeXaml $xaml))
+    Add-StartMark 'Oberfläche erzeugt (XAML)'
     if ($Script:Dark) { $window.Add_SourceInitialized({ try { $h = (New-Object Windows.Interop.WindowInteropHelper $window).Handle; $one = 1; [void][PCPflege.Dwm]::DwmSetWindowAttribute($h, 20, [ref]$one, 4) } catch { } }) }
     $window.Add_ContentRendered({ try { Close-PflegeSplash } catch { }; try { $window.Dispatcher.BeginInvoke([Action] { try { Show-FirstRunOrNews } catch { } }, [Windows.Threading.DispatcherPriority]::Background) | Out-Null } catch { } })
     if ($Script:IsPortable) { $window.Title = 'PC-Tools (portabel vom Stick)' }
@@ -45794,6 +45806,11 @@ if ($env:PCTOOLS_UITEST) {
 }
 $timer.Start(); $bgTimer.Start(); $dkTimer.Start(); $liveTimer.Start()
 Set-SplashStatus 'Fast fertig ...'
+Add-StartMark 'Knöpfe verbunden und Daten geladen'
+$window.Add_ContentRendered({
+    Add-StartMark 'Fenster sichtbar'
+    try { [pscustomobject]@{ Version = $AppVersion; Zeit = (Get-Date).ToString('s'); GesamtMs = @($Script:StartMarks)[-1].Ms; Schritte = $Script:StartMarks.ToArray() } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $DataDir 'startzeit.json') -Encoding UTF8 } catch { }
+})
 [void]$window.ShowDialog()
 Close-PflegeSplash
 $timer.Stop(); $bgTimer.Stop(); $dkTimer.Stop(); $liveTimer.Stop()

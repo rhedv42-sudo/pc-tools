@@ -62,6 +62,17 @@ jobs:
           } else { Write-Host '::notice::Keine Fehler in der Oberfläche protokolliert.' }
           if (Test-Path (Join-Path $out 'xaml-fehler.txt')) { Write-Host '::error::Die Oberfläche (XAML) lässt sich nicht laden:'; Get-Content (Join-Path $out 'xaml-fehler.txt') | Select-Object -First 30 | ForEach-Object { Write-Host $_ }; $fail++ }
           if (Test-Path (Join-Path $out 'test-fehler.txt')) { Get-Content (Join-Path $out 'test-fehler.txt') | ForEach-Object { Write-Host "::warning::$_" } }
+          $sz = Join-Path $data 'startzeit.json'
+          if (Test-Path $sz) {
+            Copy-Item $sz (Join-Path $out 'startzeit.json')
+            $z = Get-Content $sz -Raw | ConvertFrom-Json
+            Write-Host ("::notice::Startzeit bis Fenster sichtbar: {0:N1} Sekunden" -f ($z.GesamtMs / 1000))
+            $prev = 0; foreach ($m in $z.Schritte) { Write-Host ("Startzeit  {0,7:N0} ms  (+{1,6:N0})  {2}" -f $m.Ms, ($m.Ms - $prev), $m.Schritt); $prev = $m.Ms }
+          } else { Write-Host '::warning::startzeit.json fehlt' }
+          # Nur das Einlesen/Übersetzen der Programmdatei messen (ohne Ausführung)
+          $txt = [IO.File]::ReadAllText((Join-Path $PWD 'PCPflege.ps1'))
+          $ms = (Measure-Command { $null = [ScriptBlock]::Create($txt) }).TotalMilliseconds
+          Write-Host ("::notice::Programmdatei einlesen und übersetzen: {0:N0} ms ({1:N1} MB)" -f $ms, ($txt.Length / 1MB))
           "UITEST_OUT=$out" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           if ($fail) { exit 1 }
       - name: Bildschirmfotos aufheben
@@ -79,7 +90,7 @@ jobs:
           [ -n "$UITEST_OUT" ] || exit 0; d=$(cygpath -u "$UITEST_OUT"); [ -d "$d" ] || exit 0
           R=${{ github.repository }}
           gh api -X POST repos/$R/git/refs -f ref=refs/heads/ci-screens -f sha=${{ github.sha }} >/dev/null 2>&1 || true
-          for f in "$d"/ergebnis.json "$d"/Oberflaeche-Fehler.log "$d"/*TabOverview.png "$d"/*TabDrv.png "$d"/*TabTune.png "$d"/*TabNet.png "$d"/*TabSettings.png "$d"/*TabHwTest.png "$d"/warten-01.png "$d"/warten-03.png "$d"/fenster-03.txt "$d"/test-fehler.txt "$d"/xaml-fehler.txt; do
+          for f in "$d"/ergebnis.json "$d"/startzeit.json "$d"/Oberflaeche-Fehler.log "$d"/*TabOverview.png "$d"/*TabDrv.png "$d"/*TabTune.png "$d"/*TabNet.png "$d"/*TabSettings.png "$d"/*TabHwTest.png "$d"/warten-01.png "$d"/warten-03.png "$d"/fenster-03.txt "$d"/test-fehler.txt "$d"/xaml-fehler.txt; do
             [ -f "$f" ] || continue
             dest="ui-$(basename "$f")"
             old=$(gh api "repos/$R/contents/$dest?ref=ci-screens" --jq .sha 2>/dev/null || true)
