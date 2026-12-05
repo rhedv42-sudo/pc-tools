@@ -28,8 +28,9 @@ jobs:
           if ($bad.Count) { $bad | ForEach-Object { Write-Host "::error::$_" }; exit 1 }
           $e = $null; [void][Management.Automation.Language.Parser]::ParseFile((Resolve-Path PCToolsClassic.ps1), [ref]$null, [ref]$e)
           if ($e.Count) { $e | ForEach-Object { Write-Host "::error::$($_.Message) (Zeile $($_.Extent.StartLineNumber))" }; exit 1 }
+          $ErrorActionPreference = 'Continue'
           if (Get-Command powershell.exe -ErrorAction SilentlyContinue) {
-            $o = & powershell.exe -Version 2 -NoProfile -Command '$PSVersionTable.PSVersion.Major' 2>&1
+            $o = (cmd /c 'powershell.exe -Version 2 -NoProfile -Command "$PSVersionTable.PSVersion.Major" 2>nul') | Select-Object -Last 1
             if ("$o" -match '^2') {
               & powershell.exe -Version 2 -NoProfile -Command "`$t = [IO.File]::ReadAllText('$((Resolve-Path PCToolsClassic.ps1).Path)'); `$null = [ScriptBlock]::Create(`$t); 'PS2-Parser: ok'"
               if ($LASTEXITCODE) { Write-Host '::error::PowerShell 2.0 kann die Datei nicht lesen'; exit 1 }
