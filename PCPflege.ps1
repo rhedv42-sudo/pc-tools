@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.3.1'
+$AppVersion = '15.4'
 # 14.9: Startzeit messen (Prozessstart bis Fenster sichtbar) - Ergebnis in startzeit.json und Einstellungen > Stabilität
 $Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
 $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
@@ -4486,7 +4486,7 @@ function Get-BlHealthReport {
         $tb = Test-BlTcgLogBroken
         $sl = Test-SecureLaunchRunning; $fw = Test-SrtmLogHasFirmware
         $sbz = $null; if ($tb -eq $true -or $fw -eq $false) { try { $sbz = Get-SecureBootVarSizes } catch { } }
-        if ($sbz -and $sbz.Total -gt 30000 -and -not $st.HasTpm) { $L.Add([pscustomobject]@{ Level = 'Gelb'; Fix = 'LogFull'; Text = ('Ursache gefunden: Die Secure-Boot-Listen sind zusammen {0:N0} KB groß (Sperrliste dbx allein {1:N0} KB). Das BIOS hat für sein Mess-Protokoll nur etwa 32 KB Platz - es läuft beim Start über, die Firmware-Messungen fehlen, und Windows kann den TPM-Chip nicht für BitLocker nutzen (Fehler 0x8007000D). Das lässt sich in Windows nicht reparieren; nur ein BIOS-Update des Herstellers mit größerem Speicher behebt es. Sicherste Lösung: beim Start-Passwort bleiben. Wer kein Passwort tippen will: USB-Stick als Startschlüssel. Auf anderen Geräten kann "Ohne Start-Passwort: Sperrliste verkleinern" helfen (schwächerer Schutz gegen alte Bootprogramme); bei Lenovo geht das nicht, weil das BIOS den Plattform-Schlüssel aus Windows nicht annimmt. PC-Tools prüft nach jedem BIOS-Update erneut. Fürs Melden beim Hersteller: "Diagnose-Paket erstellen".' -f ($sbz.Total / 1KB), ($sbz.dbx / 1KB)) }) }
+        if ($sbz -and $sbz.Total -gt 30000 -and -not $st.HasTpm) { $L.Add([pscustomobject]@{ Level = 'Gelb'; Fix = 'LogFull'; Text = ('Ursache gefunden: Die Secure-Boot-Listen sind zusammen {0:N0} KB groß (Sperrliste dbx allein {1:N0} KB). Das BIOS hat für sein Mess-Protokoll nur etwa 32 KB Platz - es läuft beim Start über, die Firmware-Messungen fehlen, und Windows kann den TPM-Chip nicht für BitLocker nutzen (Fehler 0x8007000D). Das lässt sich in Windows nicht reparieren; nur ein BIOS-Update des Herstellers mit größerem Speicher behebt es. Sicherste Lösung: beim Start-Passwort bleiben. Wer kein Passwort tippen will: USB-Stick als Startschlüssel. Auf anderen Geräten kann "Ohne Start-Passwort: Sperrliste verkleinern" helfen (schwächerer Schutz gegen alte Bootprogramme); bei Lenovo setzt PC-Tools dabei einen eigenen Plattform-Schlüssel (Rückweg: Restore Factory Keys). PC-Tools prüft nach jedem BIOS-Update erneut. Fürs Melden beim Hersteller: "Diagnose-Paket erstellen".' -f ($sbz.Total / 1KB), ($sbz.dbx / 1KB)) }) }
         elseif (($tb -eq $true -or $fw -eq $false) -and $sl -and $fw -eq $false -and -not $st.HasTpm) { $L.Add([pscustomobject]@{ Level = 'Gelb'; Fix = 'SecureLaunch'; Text = 'Ursache gefunden: Der Windows-Firmwareschutz (System Guard Secure Launch über Intel TXT) läuft, und dabei gibt die Firmware ihr Mess-Protokoll nicht an Windows weiter - deshalb kann BitLocker den TPM-Chip nicht nutzen. Lösung mit einem Klick: "TPM-Problem beheben" schaltet den Firmwareschutz aus, prüft nach dem Neustart das Protokoll und richtet dann den TPM-Schutz ein (Start-Passwort bleibt zur Sicherheit, bis alles klappt). Umkehrbar.' }) }
         elseif ($tb -eq $true) { & $add 'Gelb' 'Mess-Protokoll der Firmware passt nicht zu den TPM-Werten: Windows kann den BitLocker-Schlüssel nicht an den TPM-Chip binden (Fehler 0x8007000D "Die Daten sind unzulässig"). Das ist ein Firmware-/Windows-Fehler, bekannt u.a. bei ThinkPad T490 und X390 (BIOS 2026, auch Windows 11 25H2). Sichere Lösung: Start-Passwort. PC-Tools meldet sich bei neuem BIOS oder großem Windows-Update. Für Microsoft/Lenovo: "Diagnose-Paket erstellen".' }
         elseif ($tb -eq $false) { & $add 'OK' 'TPM-Mess-Protokoll in Ordnung.' }
@@ -22762,7 +22762,8 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
-    'Version 15.3.1: Behoben: Sperrliste verkleinern spielt die Secure-Boot-Listen jetzt mit Unterschrift ein (sonst "Falsche Authentifizierungsdaten"). Bei Lenovo wird die Funktion nicht mehr angeboten - das BIOS nimmt den Plattform-Schlüssel aus Windows nicht an (getestet am ThinkPad T490); dort klare Anleitung zurück zur Werkseinstellung.',
+    'Version 15.4: Neu: BitLocker ohne Start-Passwort klappt jetzt auch auf Lenovo (getestet am ThinkPad T490): PC-Tools kürzt die Secure-Boot-Sperrliste, setzt einen eigenen Plattform-Schlüssel in der Form, die das Lenovo-BIOS annimmt, tauscht Start-Passwort gegen TPM-Schutz und lässt den ersten Neustart pausiert, damit keine Wiederherstellungs-Abfrage kommt. Rückweg: Sperrliste wiederherstellen.',
+    'Version 15.3.1: Behoben: Sperrliste verkleinern spielt die Secure-Boot-Listen jetzt mit Unterschrift ein (sonst "Falsche Authentifizierungsdaten"). Bei Lenovo vorübergehend ausgeblendet.',
     'Version 15.3: Neu: BitLocker ohne Start-Passwort trotz zu kleinem BIOS-Mess-Protokoll - auf Wunsch verkleinert PC-Tools die Secure-Boot-Sperrliste (gesperrte Zertifikate bleiben, alte Einzel-Hashes fallen weg), sichert vorher alles, führt durch den einen BIOS-Schritt, richtet den TPM-Schutz ein und prüft nach dem Neustart, dass der PC ohne Passwort startet. Mit klarem Risiko-Hinweis und Rückweg "Sperrliste wiederherstellen". Behoben: Die neue Ursachen-Erkennung aus 15.2.5 lief im Hintergrund nicht.',
     'Version 15.2.5: Neu: BitLocker erkennt, wenn das BIOS zu wenig Platz für sein Mess-Protokoll hat (zu große Secure-Boot-Sperrliste, u.a. ThinkPad T490/X390) und erklärt es klar, statt sinnlose Reparaturen anzubieten. Treiber-Problem beheben erkennt Geräte, die Windows selbst sperrt (Code 48, Zugriff verweigert), lädt dafür nichts mehr herunter und blendet sie aus. Behoben: Ausblenden eines Geräts konnte andere PC-Tools-Einstellungen in der Registrierung löschen.',
     'Version 15.2.4: Verbessert: Nach einem Treiber aus dem Microsoft-Katalog meldet PC-Tools klar "wird nach dem Neustart aktiv" statt "noch offen"; Umlaute in den Meldungen von pnputil werden richtig angezeigt.',
@@ -44901,7 +44902,7 @@ function Show-BlHealth {
         $rows = @($r | Where-Object { $_ -and $_.Text })
         $ui.BtnBlTpmFix.Visibility = $(if (@($rows | Where-Object { $_.PSObject.Properties['Fix'] -and $_.Fix -eq 'SecureLaunch' }).Count) { 'Visible' } else { 'Collapsed' })
         $ui.BtnBlTpmFixUndo.Visibility = $(if (Test-Path -LiteralPath $BlFixFile) { 'Visible' } else { 'Collapsed' })
-        $ui.BtnBlDbxFix.Visibility = $(if (-not (Test-Path -LiteralPath $SbFixFile) -and -not (Test-SbPkLocked) -and @($rows | Where-Object { $_.PSObject.Properties['Fix'] -and $_.Fix -eq 'LogFull' }).Count) { 'Visible' } else { 'Collapsed' })
+        $ui.BtnBlDbxFix.Visibility = $(if (-not (Test-Path -LiteralPath $SbFixFile) -and @($rows | Where-Object { $_.PSObject.Properties['Fix'] -and $_.Fix -eq 'LogFull' }).Count) { 'Visible' } else { 'Collapsed' })
         $ui.BtnBlDbxUndo.Visibility = $(if ((Test-Path -LiteralPath $SbFixFile) -or (Test-Path -LiteralPath $SbMarkFile)) { 'Visible' } else { 'Collapsed' })
         if ($e -and -not $rows.Count) { $rows = @([pscustomobject]@{ Level = 'Gelb'; Text = 'Prüfung nicht möglich: ' + $e.Message }) }
         foreach ($x in $rows) {
@@ -45076,8 +45077,18 @@ function Set-SbServicing([bool]$On) {
     try { if ($On) { Enable-ScheduledTask -TaskPath '\Microsoft\Windows\PI\' -TaskName 'Secure-Boot-Update' -ErrorAction Stop | Out-Null } else { Disable-ScheduledTask -TaskPath '\Microsoft\Windows\PI\' -TaskName 'Secure-Boot-Update' -ErrorAction Stop | Out-Null } } catch { }
     try { if (-not $On) { Set-ItemProperty -LiteralPath $k -Name AvailableUpdates -Value 0 -Type DWord -ErrorAction Stop } } catch { }
 }
-# Lenovo-BIOS nimmt den Plattform-Schlüssel (PK) aus Windows nicht an (getestet T490, BIOS 1.85) - dort ist die Verkleinerung nicht möglich
-function Test-SbPkLocked { try { return ([string](Get-CimInstance Win32_ComputerSystem).Manufacturer -match 'Lenovo') } catch { return $false } }
+# DER: aus ContentInfo { OID, [0] SignedData } nur die SignedData holen - Lenovo nimmt den Plattform-Schlüssel nur so an (getestet T490, BIOS 1.85)
+function Get-DerTlvEnd([byte[]]$B, [int]$Pos) {
+    $l = [int]$B[$Pos + 1]; $h = 2
+    if ($l -band 0x80) { $n = $l -band 0x7F; $l = 0; for ($i = 0; $i -lt $n; $i++) { $l = ($l -shl 8) -bor $B[$Pos + 2 + $i] }; $h = 2 + $n }
+    return [pscustomobject]@{ Body = $Pos + $h; End = $Pos + $h + $l }
+}
+function Get-Pkcs7SignedData([byte[]]$B) {
+    $outer = Get-DerTlvEnd $B 0; $oid = Get-DerTlvEnd $B $outer.Body; $ctx = Get-DerTlvEnd $B $oid.End
+    if ($B[$oid.End] -ne 0xA0) { return $B }
+    $inner = Get-DerTlvEnd $B $ctx.Body
+    return [byte[]]$B[$ctx.Body..($inner.End - 1)]
+}
 # Secure-Boot-Liste mit Zeitstempel und Unterschrift (Hilfsschlüssel) schreiben - im Setup-Modus verlangt die Firmware eine gültige Unterschrift
 function Write-SbVarSigned([string]$Name, [string]$File, $Cert) {
     Add-Type -AssemblyName System.Security
@@ -45089,8 +45100,13 @@ function Write-SbVarSigned([string]$Name, [string]$File, $Cert) {
     $bw.Write([IO.File]::ReadAllBytes($File)); $bw.Flush()
     $cms = New-Object Security.Cryptography.Pkcs.SignedCms ((New-Object Security.Cryptography.Pkcs.ContentInfo (, $ms.ToArray()))), $true
     $s = New-Object Security.Cryptography.Pkcs.CmsSigner $Cert; $s.DigestAlgorithm = New-Object Security.Cryptography.Oid '2.16.840.1.101.3.4.2.1'; $s.IncludeOption = 'EndCertOnly'
-    $cms.ComputeSignature($s); $p7 = Join-Path $env:TEMP ('pctools-' + $Name + '.p7'); [IO.File]::WriteAllBytes($p7, $cms.Encode())
-    try { $null = Set-SecureBootUEFI -Name $Name -ContentFilePath $File -SignedFilePath $p7 -Time $t -ErrorAction Stop } finally { Remove-Item -LiteralPath $p7 -Force -ErrorAction SilentlyContinue }
+    $cms.ComputeSignature($s); $enc = $cms.Encode(); $p7 = Join-Path $env:TEMP ('pctools-' + $Name + '.p7')
+    try {
+        # erst mit ContentInfo-Hülle (so wie signtool), sonst nur SignedData (verlangt z.B. Lenovo beim PK)
+        [IO.File]::WriteAllBytes($p7, $enc)
+        try { $null = Set-SecureBootUEFI -Name $Name -ContentFilePath $File -SignedFilePath $p7 -Time $t -ErrorAction Stop }
+        catch { [IO.File]::WriteAllBytes($p7, (Get-Pkcs7SignedData $enc)); $null = Set-SecureBootUEFI -Name $Name -ContentFilePath $File -SignedFilePath $p7 -Time $t -ErrorAction Stop }
+    } finally { Remove-Item -LiteralPath $p7 -Force -ErrorAction SilentlyContinue }
 }
 function Get-SbBiosHint {
     $mk = ''; try { $mk = [string](Get-CimInstance Win32_ComputerSystem).Manufacturer } catch { }
@@ -45134,7 +45150,18 @@ function Invoke-SbEnroll($fx) {
         $now = [byte[]](Get-SecureBootUEFI $v -ErrorAction Stop).Bytes; $want = [IO.File]::ReadAllBytes((Join-Path $d ($v + '.bin')))
         if ([Convert]::ToBase64String($now) -ne [Convert]::ToBase64String($want)) { throw ('Liste {0} wurde nicht korrekt eingespielt - Plattform-Schlüssel wird NICHT gesetzt, Secure Boot bleibt aus (Windows startet normal).' -f $v) }
     }
-    try { Write-SbVarSigned 'PK' (Join-Path $d 'PK.bin') $cert } catch { throw ('Der Plattform-Schlüssel (PK) lässt sich von Windows aus nicht zurückspielen - dieses BIOS erlaubt das nicht. Bitte im BIOS "Restore Factory Keys" wählen (Werkseinstellung), danach "Sperrliste wiederherstellen".') }
+    $pkOk = $false; try { Write-SbVarSigned 'PK' (Join-Path $d 'PK.bin') $cert; $pkOk = $true } catch { }
+    if (-not $pkOk) {
+        # Den Hersteller-PK kann nur der Hersteller unterschreiben -> eigenen Plattform-Schlüssel setzen (geheimer Schlüssel wird danach gelöscht).
+        # db und KEK bleiben unverändert, Windows und Microsoft-/Hersteller-Zertifikate gelten weiter. Rückweg: im BIOS "Restore Factory Keys".
+        $own = New-SelfSignedCertificate -Subject ('CN=PC-Tools Platform Key ' + $env:COMPUTERNAME) -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyExportPolicy NonExportable -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddYears(30)
+        try {
+            $der = $own.RawData; $ms = New-Object IO.MemoryStream; $bw = New-Object IO.BinaryWriter $ms
+            $bw.Write(([guid]'a5c059a1-94e4-4aa7-87b5-ab155c2bf072').ToByteArray()); $bw.Write([uint32](28 + 16 + $der.Length)); $bw.Write([uint32]0); $bw.Write([uint32](16 + $der.Length)); $bw.Write(([guid]::NewGuid()).ToByteArray()); $bw.Write($der); $bw.Flush()
+            $pkf = Join-Path $d 'PK-eigen.bin'; [IO.File]::WriteAllBytes($pkf, $ms.ToArray()); [IO.File]::WriteAllBytes((Join-Path $d 'PK-eigen.cer'), $der)
+            try { Write-SbVarSigned 'PK' $pkf $own } catch { throw ('Der Plattform-Schlüssel (PK) wurde vom BIOS abgelehnt (' + $_.Exception.Message + '). Windows startet normal (Secure Boot ist nur aus). Zurück: im BIOS "Restore Factory Keys", danach "Sperrliste wiederherstellen".') }
+        } finally { try { Remove-Item ('Cert:\CurrentUser\My\' + $own.Thumbprint) -DeleteKey -Force -ErrorAction SilentlyContinue } catch { } }
+    }
     } finally { try { Remove-Item ('Cert:\CurrentUser\My\' + $cert.Thumbprint) -DeleteKey -Force -ErrorAction SilentlyContinue } catch { } }
     # Lenovo: Secure Boot wieder einschalten (geht ohne BIOS-Kennwort per WMI)
     try {
@@ -45197,10 +45224,20 @@ function Resume-SbDbxFix {
             $sb = $false; try { $sb = [bool](Confirm-SecureBootUEFI -ErrorAction Stop) } catch { }
             if (-not $sb) { [Windows.MessageBox]::Show((T ('Secure Boot ist noch aus. Bitte im BIOS unter Security -> Secure Boot einschalten (F10), dann PC-Tools wieder öffnen.')), $title, 'OK', 'Warning') | Out-Null; Save-SbFix ([pscustomobject]@{ Schritt = 'Pruefen'; Ordner = $fx.Ordner; Seit = (Get-Date).ToString('o'); AvailableUpdatesVorher = $fx.AvailableUpdatesVorher }); return }
             if ((Test-SrtmLogHasFirmware) -ne $true) { [Windows.MessageBox]::Show((T ("Leider fehlt das Firmware-Mess-Protokoll auch mit kleiner Sperrliste - das BIOS hat noch ein anderes Problem. Es bleibt beim Start-Passwort (nichts verloren).`n`nEmpfehlung: 'Sperrliste wiederherstellen' für den vollen Schutz.")), $title, 'OK', 'Warning') | Out-Null; return }
-            try { $null = Add-BitLockerKeyProtector -MountPoint $env:SystemDrive -TpmProtector -ErrorAction Stop -WarningAction SilentlyContinue }
-            catch { [Windows.MessageBox]::Show((T ("Das Mess-Protokoll ist jetzt vollständig, aber der TPM-Schutz ließ sich nicht einrichten:`n" + $_.Exception.Message + "`n`nDas Start-Passwort bleibt aktiv.")), $title, 'OK', 'Warning') | Out-Null; return }
+            # Start-Passwort und TPM gehen nicht gleichzeitig (0x803100AC): kurz pausieren, Passwort raus, TPM rein
+            $mp = $env:SystemDrive; $null = Suspend-BitLocker -MountPoint $mp -RebootCount 0 -ErrorAction Stop
             $st = Get-BlUnlockState
-            foreach ($k in @($st.Volume.KeyProtector | Where-Object { [string]$_.KeyProtectorType -eq 'Password' })) { try { $null = Remove-BitLockerKeyProtector -MountPoint $env:SystemDrive -KeyProtectorId $k.KeyProtectorId -ErrorAction Stop -WarningAction SilentlyContinue } catch { } }
+            foreach ($k in @($st.Volume.KeyProtector | Where-Object { [string]$_.KeyProtectorType -eq 'Password' })) { $null = Remove-BitLockerKeyProtector -MountPoint $mp -KeyProtectorId $k.KeyProtectorId -ErrorAction Stop -WarningAction SilentlyContinue }
+            try { $null = Add-BitLockerKeyProtector -MountPoint $mp -TpmProtector -ErrorAction Stop -WarningAction SilentlyContinue }
+            catch {
+                $err = $_.Exception.Message
+                $pw = Read-BlStartPassword ('Der TPM-Schutz ließ sich nicht einrichten (' + $err + '). Bitte das Start-Passwort neu festlegen - dann ist alles wie vorher.')
+                if ($pw) { Set-BlPasswordPolicy; $null = Add-BitLockerKeyProtector -MountPoint $mp -PasswordProtector -Password $pw -ErrorAction Stop -WarningAction SilentlyContinue; $null = Resume-BitLocker -MountPoint $mp }
+                else { [Windows.MessageBox]::Show((T ('BitLocker bleibt pausiert, bis ein Start-Passwort festgelegt ist (Sicherheit -> BitLocker -> Schutz reparieren).')), $title, 'OK', 'Warning') | Out-Null }
+                return
+            }
+            # nächsten Start pausiert lassen: Windows speichert dabei die neuen Startwerte im TPM (sonst einmalige Wiederherstellungs-Abfrage, z.B. 0x12000002)
+            $null = Resume-BitLocker -MountPoint $mp; $null = Suspend-BitLocker -MountPoint $mp -RebootCount 1
             try { Remove-Item -LiteralPath (Get-BlFallbackFile) -Force -ErrorAction SilentlyContinue } catch { }
             Save-SbFix ([pscustomobject]@{ Schritt = 'OhnePasswort'; Ordner = $fx.Ordner; Seit = (Get-Date).ToString('o'); AvailableUpdatesVorher = $fx.AvailableUpdatesVorher })
             if (Confirm-Ui "Geschafft: Mess-Protokoll vollständig, TPM-Schutz eingerichtet, Start-Passwort entfernt.`n`nJetzt zum Test neu starten? Es sollte KEINE Passwort-Abfrage mehr kommen. Danach PC-Tools öffnen - es bestätigt das Ergebnis.") { & shutdown.exe /r /t 5 | Out-Null }
