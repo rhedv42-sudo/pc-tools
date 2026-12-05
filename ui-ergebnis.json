@@ -1,0 +1,301 @@
+﻿{
+    "Version":  "14.8.0",
+    "Tabs":  [
+                 {
+                     "Tab":  "TabOverview",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabAssistant",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabFleet",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabTm",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabServer",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabClean",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabCleaner",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabOpt",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabUpd",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabUpdCtl",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabSpace",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabDrv",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabSched",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabSecurity",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabVuln",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabNetSec",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabPrivacy",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabRepair",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabWinRepair",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabChanges",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabHealth",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabDiag",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabBackup",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabFullBackup",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabMigrate",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabWinSet",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabWizard",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabSetup",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabCheck",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabUnattend",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabInstall",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabAccounts",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabDebloat",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabCustom",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabTune",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabDesk",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabMon",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabToolbox",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabHwTest",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabNetTools",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabRescue",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabRemote",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabDevFile",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabKiosk",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabMedia",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabNet",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabNetDiag",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabWlan",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabNetDoc",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabPrinter",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabAdmin",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabLic",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabEnergy",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabPower",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabBios",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabSurface",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabSettings",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabManual",
+                     "Ok":  true,
+                     "Error":  ""
+                 },
+                 {
+                     "Tab":  "TabLog",
+                     "Ok":  true,
+                     "Error":  ""
+                 }
+             ],
+    "Seconds":  216
+}
