@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '16.0.3'
+$AppVersion = '16.0.4'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -20143,6 +20143,9 @@ function Get-EnBatteryInfo {
             if ($b.Design -gt 0 -and $b.Full -gt 0) { $b.Health = [math]::Round([math]::Min(100.0, $b.Full * 100 / $b.Design), 1) }
             foreach ($k in 'TempC', 'Alert1', 'Alert2', 'CriticalBias', 'PowerState', 'Capabilities', 'Rechargeable', 'UniqueId', 'DeviceName', 'EstSec') { $b | Add-Member -NotePropertyName ('Io' + $k) -NotePropertyValue $x.$k -Force }
         }
+        # 16.0.4: Nennspannung und Smart-Battery-Version (Win32_PortableBattery)
+        $pb = @(); try { $pb = @(Get-CimInstance Win32_PortableBattery -ErrorAction Stop -OperationTimeoutSec 8) } catch { }
+        for ($i = 0; $i -lt $list.Count -and $i -lt $pb.Count; $i++) { $list[$i] | Add-Member -NotePropertyName PbNomV -NotePropertyValue ([double]$pb[$i].DesignVoltage) -Force; $list[$i] | Add-Member -NotePropertyName PbSbs -NotePropertyValue ([string]$pb[$i].SmartBatteryVersion) -Force }
         # Live-Werte (Ladestand in mWh, Leistung) bei nur einem Akku direkt vom Energiemanager
         if ($sb -and $sb.Present -and $list.Count -eq 1) {
             $b = $list[0]
@@ -23676,6 +23679,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 16.0.4: Akku im Detail zeigt zusätzlich Nennspannung und Smart-Battery-Version; die Kachel "Leistungsaufnahme" zeigt am Netzteil 0 W statt "-", Warnstufen mit einer Nachkommastelle.',
     'Version 16.0.3: Seite Akku und Energie > Akku im Detail > "Alle Rohdaten vom Akku und von Hersteller-Werkzeugen": liest alles aus, was Windows und installierte Hersteller-Werkzeuge (Lenovo, Dell Command | Monitor, HP u.a.) über den Akku bereitstellen - die Klassen werden auf dem Gerät gesucht, nicht geraten. Mit Knopf zum Kopieren.',
     'Version 16.0.2: Seite Akku und Energie zeigt jetzt alles, was der Akku selbst meldet - direkt über die Windows-Akkuschnittstelle (dieselbe Quelle wie der Windows-Akkubericht): Temperatur, Spannung, Lade- bzw. Entladeleistung in Watt, Zustand laut Akku (am Netz/lädt/entlädt/kritisch), Akku-Kennung, Warnstufen für niedrigen und kritischen Ladestand, Herstellungsdatum (falls gemeldet) und eine Prognose, nach wie vielen Ladezyklen 80 % bzw. 60 % Kapazität erreicht sind.',
     'Version 16.0.1: Behoben: Auf manchen Laptops (z.B. ThinkPad T490) zeigte die Seite Akku und Energie keine Kapazität, Gesundheit, Zyklen und Leistung, weil die WMI-Akkudaten von Windows leer bleiben. PC-Tools holt die Werte jetzt zusätzlich direkt vom Windows-Energiemanager (Ladestand, volle Kapazität, Leistungsaufnahme) und aus dem Windows-Akkubericht (Kapazität im Neuzustand, Ladezyklen, Hersteller, Seriennummer, Herstellungsdatum). Auch die Seite Hardware-Test nutzt den Akkubericht als Ersatz. Zellchemie "2" wird nicht mehr als Zahl angezeigt.',
@@ -26468,9 +26472,9 @@ $pageEnergy = New-Page 'Akku und Energie' 'Alles rund um Strom: Zustand und Vers
     '<StackPanel x:Name="EnBatPanel">',
     (New-Card 'Akku im Detail' @(
         '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><StackPanel Margin="0,0,16,0">',
-        (New-InfoRow 'Bezeichnung' 'EnBatName'), (New-InfoRow 'Hersteller' 'EnBatMaker'), (New-InfoRow 'Zellchemie' 'EnBatChem'), (New-InfoRow 'Seriennummer' 'EnBatSerial'), (New-InfoRow 'Herstellungsdatum' 'EnBatDate'), (New-InfoRow 'Temperatur' 'EnBatTemp'), (New-InfoRow 'Kennung (Akku-ID)' 'EnBatUid'), (New-InfoRow 'Zustand laut Akku' 'EnBatState'),
+        (New-InfoRow 'Bezeichnung' 'EnBatName'), (New-InfoRow 'Hersteller' 'EnBatMaker'), (New-InfoRow 'Zellchemie' 'EnBatChem'), (New-InfoRow 'Seriennummer' 'EnBatSerial'), (New-InfoRow 'Herstellungsdatum' 'EnBatDate'), (New-InfoRow 'Temperatur' 'EnBatTemp'), (New-InfoRow 'Kennung (Akku-ID)' 'EnBatUid'), (New-InfoRow 'Zustand laut Akku' 'EnBatState'), (New-InfoRow 'Smart-Battery-Version' 'EnBatSbs'),
         '</StackPanel><StackPanel Grid.Column="1">',
-        (New-InfoRow 'Kapazität im Neuzustand' 'EnBatDesign'), (New-InfoRow 'Kapazität heute (voll)' 'EnBatFull'), (New-InfoRow 'Verschleiß' 'EnBatWear'), (New-InfoRow 'Spannung' 'EnBatVolt'), (New-InfoRow 'Leistung jetzt' 'EnBatPower'), (New-InfoRow 'Warnstufen (niedrig / kritisch)' 'EnBatAlerts'), (New-InfoRow 'Verschleiß-Trend' 'EnBatTrend'), (New-InfoRow 'Prognose' 'EnBatLife'),
+        (New-InfoRow 'Kapazität im Neuzustand' 'EnBatDesign'), (New-InfoRow 'Kapazität heute (voll)' 'EnBatFull'), (New-InfoRow 'Verschleiß' 'EnBatWear'), (New-InfoRow 'Spannung' 'EnBatVolt'), (New-InfoRow 'Nennspannung' 'EnBatNomV'), (New-InfoRow 'Leistung jetzt' 'EnBatPower'), (New-InfoRow 'Warnstufen (niedrig / kritisch)' 'EnBatAlerts'), (New-InfoRow 'Verschleiß-Trend' 'EnBatTrend'), (New-InfoRow 'Prognose' 'EnBatLife'),
         '</StackPanel></Grid>',
         '<Border CornerRadius="10" Background="#F5F9FF" BorderBrush="#DCE8FF" BorderThickness="1" Padding="14,10" Margin="0,10,0,0"><TextBlock x:Name="EnBatVerdict" Text="" TextWrapping="Wrap" Foreground="#1F2A44"/></Border>',
         (New-Hint 'Gesundheit = heutige volle Kapazität geteilt durch die Kapazität im Neuzustand. Über 80 % ist gut, 60-80 % gebraucht (spürbar kürzere Laufzeit), unter 60 % ist ein Tausch sinnvoll. Lithium-Akkus halten typisch 500-1000 Ladezyklen; ein Zyklus ist eine volle Ladung, auch verteilt (2 x 50 % = 1 Zyklus). Am meisten schaden Hitze und dauerhaft 100 % - dagegen hilft die Ladegrenze weiter unten.'),
@@ -43234,7 +43238,7 @@ function Show-EnBatteryLive {
         $ui.EnS0.Text = $(if (-not $b.Online -and -not [double]::IsNaN($b.EstMin)) { Format-EnDur $b.EstMin } elseif ($b.Online) { 'am Netz' } else { '-' })
         $fm = $b.FullMin; if ([double]::IsNaN($fm) -and $script:EnReport) { $fm = $script:EnReport.RuntimeFullMin }
         $ui.EnS1.Text = Format-EnDur $fm
-        $ui.EnS2.Text = $(if ($b.Rate -gt 0) { '{0:N1} W' -f ($b.Rate / 1000) } elseif ($b.ChargeRate -gt 0) { '+{0:N1} W' -f ($b.ChargeRate / 1000) } else { '-' })
+        $ui.EnS2.Text = $(if ($b.Rate -gt 0) { '{0:N1} W' -f ($b.Rate / 1000) } elseif ($b.ChargeRate -gt 0) { '+{0:N1} W' -f ($b.ChargeRate / 1000) } elseif ($b.Online) { '0 W' } else { '-' })
         $ui.EnS3.Text = $(if ($b.Cycles -ge 0) { [string]$b.Cycles } else { '-' })
         $ui.EnLiveInfo.Text = 'Stand {0:HH:mm:ss} - wird alle 10 Sekunden aktualisiert, solange diese Seite offen ist.{1}' -f (Get-Date), $(if ($b.Online -and $b.Rate -le 0) { ' Den Verbrauch misst der Akku nur im Akkubetrieb - Netzteil kurz abziehen.' } else { '' })
     } elseif ($b.Ups.Count) {
@@ -43280,13 +43284,16 @@ function Show-EnBattery {
     # 16.0.2: weitere Werte direkt vom Akku
     $tc = $(if ($one -and $one.PSObject.Properties['IoTempC']) { [double]$one.IoTempC } else { [double]::NaN })
     $ui.EnBatTemp.Text = $(if (-not [double]::IsNaN($tc)) { '{0:N1} °C{1}' -f $tc, $(if ($tc -ge 45) { ' - zu warm, Akku altert schneller' } elseif ($tc -ge 38) { ' - warm' } else { ' - normal' }) } else { 'vom Akku nicht gemeldet' })
+    $nv = $(if ($one -and $one.PSObject.Properties['PbNomV']) { [double]$one.PbNomV } else { 0 })
+    $ui.EnBatNomV.Text = $(if ($nv -gt 1000) { '{0:N2} V{1}' -f ($nv / 1000), $(if ($b.Voltage -gt 0) { ' (jetzt {0:N0} % darüber - {1})' -f (($b.Voltage - $nv) * 100 / $nv), $(if ($b.Voltage -ge $nv) { 'normal bei geladenem Akku' } else { 'Akku ziemlich leer' }) } else { '' }) } else { '-' })
+    $ui.EnBatSbs.Text = $(if ($one -and $one.PSObject.Properties['PbSbs'] -and $one.PbSbs) { [string]$one.PbSbs } else { '-' })
     $ui.EnBatUid.Text = $(if ($one -and $one.PSObject.Properties['IoUniqueId'] -and $one.IoUniqueId) { [string]$one.IoUniqueId } else { '-' })
     $ps = $(if ($one -and $one.PSObject.Properties['IoPowerState']) { [uint32]$one.IoPowerState } else { 0 })
     $ui.EnBatState.Text = $(if ($ps) { (@($(if ($ps -band 1) { 'am Netz' }), $(if ($ps -band 2) { 'entlädt' }), $(if ($ps -band 4) { 'lädt' }), $(if ($ps -band 8) { 'KRITISCH' })) | Where-Object { $_ }) -join ', ' } elseif ($one -and $one.PSObject.Properties['IoPowerState']) { 'am Netz, lädt nicht (voll oder Ladegrenze)' } else { '-' })
     $pw = $(if ($b.Rate -gt 0) { 'entlädt mit {0:N1} W' -f ($b.Rate / 1000) } elseif ($b.ChargeRate -gt 0) { 'lädt mit {0:N1} W' -f ($b.ChargeRate / 1000) } elseif ($b.Online) { '0 W - am Netzteil, Akku wird gerade nicht geladen' } else { '-' })
     $ui.EnBatPower.Text = $pw
     $a1 = $(if ($one -and $one.PSObject.Properties['IoAlert1']) { [double]$one.IoAlert1 } else { -1 }); $a2 = $(if ($one -and $one.PSObject.Properties['IoAlert2']) { [double]$one.IoAlert2 } else { -1 })
-    $ui.EnBatAlerts.Text = $(if ($a1 -gt 0 -and $b.Full -gt 0) { '{0:N0} % / {1:N0} % ({2:N1} / {3:N1} Wh)' -f ($a2 * 100 / $b.Full), ($a1 * 100 / $b.Full), ($a2 / 1000), ($a1 / 1000) } else { '-' })
+    $ui.EnBatAlerts.Text = $(if ($a1 -gt 0 -and $b.Full -gt 0) { '{0:N1} % / {1:N1} % ({2:N1} / {3:N1} Wh)' -f ($a2 * 100 / $b.Full), ($a1 * 100 / $b.Full), ($a2 / 1000), ($a1 / 1000) } else { '-' })
     # Prognose: Verlust je Zyklus aus Gesundheit und Zyklen
     $ui.EnBatLife.Text = $(if (-not [double]::IsNaN($h) -and $b.Cycles -gt 50 -and $h -lt 100) { $per = (100 - $h) / $b.Cycles; if ($per -gt 0) { $to80 = [math]::Max(0, [math]::Round(($h - 80) / $per)); $to60 = [math]::Max(0, [math]::Round(($h - 60) / $per)); '{0:N3} % Kapazität je Ladezyklus - 80 % in ca. {1:N0} Zyklen, 60 % in ca. {2:N0} Zyklen' -f $per, $to80, $to60 } else { '-' } } else { 'noch zu wenig Daten' })
     $v = @()
