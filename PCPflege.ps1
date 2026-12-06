@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.9.1'
+$AppVersion = '15.9.2'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -20,7 +20,7 @@ if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST)
 # 14.9: Startzeit messen (Prozessstart bis Fenster sichtbar) - Ergebnis in startzeit.json und Einstellungen > Stabilität
 $Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
 $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
-$Script:StartPre = 0; try { $Script:StartPre = [int]((Get-Date) - (Get-Process -Id $PID).StartTime).TotalMilliseconds } catch { }
+$Script:StartPre = 0; try { $Script:StartPre = [int]((Get-Date) - [Diagnostics.Process]::GetCurrentProcess().StartTime).TotalMilliseconds } catch { }
 $Script:StartDetail = [System.Collections.Generic.List[object]]::new()
 function Add-StartMark([string]$Name) { try { $Script:StartMarks.Add([pscustomobject]@{ Schritt = $Name; Ms = [int]$Script:StartSw.ElapsedMilliseconds + $Script:StartPre }) } catch { } }
 Add-StartMark 'Skript eingelesen (PowerShell gestartet und Programmdatei übersetzt)'
@@ -23462,6 +23462,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.9.2: Das Fenster erscheint schneller: Handbuch, KI-Anbieter, Monitor-Seite, zwischengespeicherter Zustands-Score und Server-Modus werden erst nach dem Anzeigen bzw. beim ersten Öffnen geladen.',
     'Version 15.9.1: Schnellerer Start ab dem zweiten Programmstart (C#-Hilfsteile kommen aus dem geschützten Zwischenspeicher statt jedes Mal neu übersetzt zu werden). Behoben: Durchgestrichene Schritte im Einrichtungs-Assistenten und in der Ein-Klick-Übersicht lösten einen Fehler aus.',
     'Version 15.9: Neu auf der Seite Tuning: Hersteller-Werkzeuge - PC-Tools erkennt Dell Command | Update, HP CMSL, Lenovo System Update und Lenovo Vantage, fragt einmal, ob sie für bessere Optimierung installiert werden sollen, und holt darüber Treiber, Firmware und BIOS direkt vom Hersteller (ohne automatischen Neustart, BitLocker wird beim BIOS-Update ausgesetzt). Legion-Leistungsmodus (Leise/Ausgewogen/Leistung, experimentell). Neu: Temperatur- und Drosselungs-Wächter - erkennt, ob der Prozessor wegen Hitze oder Netzteil gebremst wird, zählt Firmware-Drosselungen der letzten 7 Tage, zeigt Mainboard- und SSD-Temperaturen und stellt die Kühlung im BIOS auf Leistung. "Startzeit messen" zeigt jetzt den Verlauf der letzten 15 Starts mit Trend und den Programmen, die den Start bremsen. PC-Tools startet schneller: Die eingebauten C#-Hilfsteile werden nur noch beim ersten Start übersetzt und danach aus einem geschützten Zwischenspeicher geladen (nur Administratoren dürfen dort schreiben).'
     'Version 15.8: Neu: Akku-Pflege mit einem Klick (Seite Akku und Energie): Ladegrenze 80 %, 60 % oder 100 % direkt über die Schnittstelle des Herstellers - ThinkPad über Lenovos offizielles Werkzeug (geladen von lenovo.com, nur mit gültiger Lenovo-Signatur), Dell und HP über das BIOS, Framework über framework_tool; ASUS und Acer experimentell nach Rückfrage. Expertenmodus ThinkPad: Ladeschwellen direkt über den Lenovo-Energietreiber (inoffiziell, mit Warnhinweisen). Neu: Akku-Kalibrier-Assistent - führt durch Laden, Entladen und Wiederladen, merkt sich den Stand auch über Neustarts, stellt Ladegrenze und Energieoptionen danach zurück und zeigt die Kapazität vorher/nachher. Neu: "BIOS/UEFI optimieren" (Seite BIOS-Einstellungen, Lenovo/HP/Dell): Vorschläge passend zum Gerät für schnellen Start, volle Leistung, Virtualisierung und Sicherheit, dazu Experten-Einstellungen (C-States, ASPM, XMP, Resizable BAR, Lüfter) mit Warnhinweisen - alles mit Vorschau, BitLocker-Schutz und Rückgängig. Neu für Experten: Embedded Controller (EC) auslesen und schreiben - erst nach doppelter Freischaltung mit Warnhinweisen, über den signierten Open-Source-Treiber PawnIO (den du selbst installierst; bewusst nicht WinRing0, das als HackTool gemeldet wird), jede Änderung protokolliert und rückgängig machbar.',
@@ -23818,7 +23819,7 @@ function New-ManualXaml {
     }
     return $head + $tocCard + $basics + ($chap -join '')
 }
-$pageManual = New-Page 'Handbuch' ('Alle Funktionen von PC-Tools {0} verständlich erklärt - mit Tipps aus der Praxis. Das Handbuch wird mit jeder neuen Version ergänzt.' -f $AppVersion) ('<StackPanel x:Name="ManRoot">' + (New-ManualXaml) + '</StackPanel>')
+$pageManual = New-Page 'Handbuch' ('Alle Funktionen von PC-Tools {0} verständlich erklärt - mit Tipps aus der Praxis. Das Handbuch wird mit jeder neuen Version ergänzt.' -f $AppVersion) ('<StackPanel x:Name="ManRoot"><TextBlock Text="Handbuch wird geladen ..." Foreground="#6B7890" Margin="0,10"/></StackPanel>')
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23566; T = 'Meine PCs, Änderungen, Gerätezustand'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Meine PCs, Änderungen, Gerätezustand
@@ -32903,11 +32904,21 @@ $ui.BtnQuickTweakAll.Add_Click({ try { Invoke-AllTweaks } catch { $window.Cursor
 $ui.BtnQuickAutoMin.Add_Click({ try { Set-AutoBulk 'Minimal' } catch { Show-UiError ('Autostart: ' + $_.Exception.Message) } })
 $ui.BtnQuickDiag.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabDiag; Start-Run -Parts @('Diag') })
 # Handbuch: Inhaltsverzeichnis springt zum Kapitel, "Zur Seite" öffnet die Funktion
+# 15.9.2: Handbuch erst beim ersten Öffnen aufbauen (spart beim Start das Zusammensetzen und Einlesen von ca. 1 MB Oberfläche)
+$script:ManFrag = $null
+function Build-ManualLazy {
+    if ($script:ManFrag) { return }
+    $x = '<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">' + (New-ManualXaml) + '</StackPanel>'
+    $x = (Convert-ThemeXaml $x).Replace('{StaticResource ', '{DynamicResource ')
+    $script:ManFrag = [Windows.Markup.XamlReader]::Parse($x)
+    $ui.ManRoot.Children.Clear(); [void]$ui.ManRoot.Children.Add($script:ManFrag)
+}
+Register-LazyTab 'Handbuch' @('TabManual') { Build-ManualLazy }
 $ui.ManRoot.AddHandler([Windows.Controls.Primitives.ButtonBase]::ClickEvent, [Windows.RoutedEventHandler]{
     param($s, $e)
     $b = $e.OriginalSource; if ($b -isnot [Windows.Controls.Button]) { return }
     $t = [string]$b.Tag
-    if ($t -like 'ManCh*') { $c = $window.FindName($t); if ($c) { $c.BringIntoView() } }
+    if ($t -like 'ManCh*') { $c = $(if ($script:ManFrag) { $script:ManFrag.FindName($t) } else { $window.FindName($t) }); if ($c) { $c.BringIntoView() } }
     elseif ($t -like 'Tab*' -and $ui[$t]) { $ui.Tabs.SelectedItem = $ui[$t] }
 })
 $ui.TmGrid.ItemsSource = $script:TmList
@@ -38753,7 +38764,7 @@ $ui.BtnDevDrivers.Add_Click({
     $null = Start-Run -Parts @('ProblemDrivers')
 })
 $ui.ScSpark.Add_SizeChanged({ param($s, $e) if ($e.WidthChanged -and $script:ScSparkRows) { try { Update-ScSpark @($script:ScSparkRows) } catch { } } })
-try { Show-ScCached } catch { }
+Add-AfterShow 'Zustands-Score (zwischengespeichert)' { try { Show-ScCached } catch { } }
 $window.Add_Loaded({
     try {
         $sb = $ui.Tabs.Template.FindName('SideScore', $ui.Tabs)
@@ -45293,7 +45304,7 @@ $ui.Assistant_CustomUrl.Add_LostFocus({ if ($script:AiProvInit) { Save-AiSetting
 $ui.AiBtnOllamaCheck.Add_Click({ Update-AiOllamaUi })
 $ui.AiBtnOllamaSetup.Add_Click({ Start-AiOllamaSetup })
 foreach ($aiN in 'Assistant_CtxPage', 'Assistant_CtxSystem', 'Assistant_CtxHealth', 'Assistant_CtxLog', 'Assistant_CtxSelection', 'Assistant_ErrorButton', 'Assistant_AutoDiag', 'Assistant_AutoCloud', 'Assistant_Weekly', 'Assistant_SaveChat', 'Assistant_Memory', 'Assistant_Speak') { if ($ui[$aiN]) { $ui[$aiN].Add_Click({ Save-AiSettings; Update-AiCtxLabel }) } }
-try { Initialize-AiProvider } catch { }
+Add-AfterShow 'KI-Anbieter' { try { Initialize-AiProvider } catch { } }
 $ui.AiBtnQuickSetup.Add_Click({
     foreach ($it in $ui.AiProvider.Items) { if ([string]$it.Tag -eq 'ollama') { $ui.AiProvider.SelectedItem = $it } }
     Start-AiOllamaSetup
@@ -45316,7 +45327,7 @@ $window.Add_PreviewKeyDown({
     if ((($md -band [Windows.Input.ModifierKeys]::Control) -ne 0) -and (($md -band [Windows.Input.ModifierKeys]::Shift) -ne 0) -and [string]$e.Key -eq 'A') { try { Open-AiAssistant } catch { }; $e.Handled = $true }
 })
 try { Add-AiFab } catch { }
-try { Add-AiLogHooks } catch { }
+Add-AfterShow 'KI-Protokoll-Anbindung' { try { Add-AiLogHooks } catch { } }
 # Lite-Ansicht: der Assistent bleibt sichtbar
 if ($LiteTabs -notcontains 'TabAssistant') { $LiteTabs += 'TabAssistant' }
 if ($Script:IsLite) { try { $ui.TabAssistant.Visibility = 'Visible' } catch { } }
@@ -47740,7 +47751,7 @@ Update-ShortcutStatus
 Add-AfterShow 'Virenschutz-Status' { Update-AvStatus }
 Register-LazyTab 'Programme' @('TabInstall', 'TabSetup', 'TabKiosk', 'TabWizard') { Build-NiniteList; try { Import-CustomProfiles } catch { }; Build-Profiles }
 Register-LazyTab 'Tuning' @('TabTune') { try { Build-Tweaks } catch { }; try { Build-Autostart; if (Test-Path -LiteralPath $AutoUndoFile) { $ui.BtnAutoUndo.IsEnabled = $true } } catch { } }
-try { Build-MonitorPage } catch { }
+Add-AfterShow 'Monitore' { try { Build-MonitorPage } catch { } }
 # Komplett-Reparatur.cmd im Programmordner sicherstellen (wird bewusst NICHT ueber das Update-Manifest verteilt)
 try {
     if (-not $Script:IsPortable -and $PSScriptRoot) {
@@ -48072,7 +48083,7 @@ if ($ui.Settings_ServerMode) {
         }
     })
 }
-try { Update-SrvModeUi } catch { }
+Add-AfterShow 'Server-Modus' { try { Update-SrvModeUi } catch { } }
 $Script:StartDetail.Add([pscustomobject]@{ Z = 47513; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 # 14.8: Dienste-Optimierung, DNS-Vergleich, WLAN-Export, Leistungstest, Leere Ordner, Kindersicherung, Windows 10, SDIO, Fehlerbericht, Bedienungshilfen, Oberflächentest
