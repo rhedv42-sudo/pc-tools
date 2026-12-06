@@ -23158,7 +23158,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
-    'Version 15.8: Neu: Akku-Pflege mit einem Klick (Seite Akku und Energie): Ladegrenze 80 %, 60 % oder 100 % direkt über die Schnittstelle des Herstellers - ThinkPad über Lenovos offizielles Werkzeug (geladen von lenovo.com, nur mit gültiger Lenovo-Signatur), Dell und HP über das BIOS, Framework über framework_tool; ASUS und Acer experimentell nach Rückfrage. Expertenmodus ThinkPad: Ladeschwellen direkt über den Lenovo-Energietreiber (inoffiziell, mit Warnhinweisen). Neu: Akku-Kalibrier-Assistent - führt durch Laden, Entladen und Wiederladen, merkt sich den Stand auch über Neustarts, stellt Ladegrenze und Energieoptionen danach zurück und zeigt die Kapazität vorher/nachher. Neu: "BIOS/UEFI optimieren" (Seite BIOS-Einstellungen, Lenovo/HP/Dell): Vorschläge passend zum Gerät für schnellen Start, volle Leistung, Virtualisierung und Sicherheit, dazu Experten-Einstellungen (C-States, ASPM, XMP, Resizable BAR, Lüfter) mit Warnhinweisen - alles mit Vorschau, BitLocker-Schutz und Rückgängig.',
+    'Version 15.8: Neu: Akku-Pflege mit einem Klick (Seite Akku und Energie): Ladegrenze 80 %, 60 % oder 100 % direkt über die Schnittstelle des Herstellers - ThinkPad über Lenovos offizielles Werkzeug (geladen von lenovo.com, nur mit gültiger Lenovo-Signatur), Dell und HP über das BIOS, Framework über framework_tool; ASUS und Acer experimentell nach Rückfrage. Expertenmodus ThinkPad: Ladeschwellen direkt über den Lenovo-Energietreiber (inoffiziell, mit Warnhinweisen). Neu: Akku-Kalibrier-Assistent - führt durch Laden, Entladen und Wiederladen, merkt sich den Stand auch über Neustarts, stellt Ladegrenze und Energieoptionen danach zurück und zeigt die Kapazität vorher/nachher. Neu: "BIOS/UEFI optimieren" (Seite BIOS-Einstellungen, Lenovo/HP/Dell): Vorschläge passend zum Gerät für schnellen Start, volle Leistung, Virtualisierung und Sicherheit, dazu Experten-Einstellungen (C-States, ASPM, XMP, Resizable BAR, Lüfter) mit Warnhinweisen - alles mit Vorschau, BitLocker-Schutz und Rückgängig. Neu für Experten: Embedded Controller (EC) auslesen und schreiben - erst nach doppelter Freischaltung mit Warnhinweisen, über den signierten Open-Source-Treiber PawnIO (den du selbst installierst; bewusst nicht WinRing0, das als HackTool gemeldet wird), jede Änderung protokolliert und rückgängig machbar.',
     'Version 15.7.2: Neu: Mit dem Finger scrollen - auf Touchscreens (z.B. ThinkPad T490, Surface) lassen sich jetzt alle Seiten, Listen, Tabellen und Fenster von PC-Tools per Wischen verschieben, mit Schwung und ohne dass das Fenster am Listenende wackelt. Schieberegler, Bildlaufleisten und Eingabefelder bleiben per Finger normal bedienbar.',
     'Version 15.7.1: Behoben: Der Zustands-Score meldete bei manchen Laptops (z.B. ThinkPad T490) "kein Akku (Desktop-PC)", obwohl ein Akku verbaut ist. PC-Tools fragt den Akku jetzt über drei Wege ab (Windows-Akkudaten mit längerer Wartezeit, Win32_Battery und den Windows-Akkubericht) und zeigt die Kapazität in Wh. Laptops werden nie mehr als Desktop-PC bezeichnet.',
     'Version 15.7: Neu: PC-Tools Classic für Windows 7, 8 und 8.1 - wird automatisch erkannt und gestartet (Installer, Startdatei und Programm). Schlank und ohne Zusatzinstallation (PowerShell 2.0): Übersicht mit Sicherheitswarnung, Aufräumen, Autostart (umkehrbar), Geräte mit Treiberproblem samt Katalog-Suche, Datensicherung auf USB/NAS, Systemprüfung und Umstiegs-Check für Windows 10/11.',
@@ -23636,7 +23636,7 @@ $pageBios = New-Page 'BIOS / UEFI' 'Firmware-Einstellungen direkt aus Windows le
     (New-Card 'Übernehmen, sichern, zurücksetzen' @(
         '<TextBlock x:Name="BiosPendingInfo" Text="Keine Änderungen vorgemerkt." FontWeight="SemiBold" Foreground="#1F2A44" Margin="0,0,0,8" TextWrapping="Wrap"/>',
         '<WrapPanel><TextBlock Text="BIOS-Administrator-Kennwort (falls gesetzt):" VerticalAlignment="Center" Margin="0,0,8,8"/><PasswordBox x:Name="BiosPwd" Width="200" Padding="4,3" Margin="0,0,10,8"/><Button x:Name="BtnBiosApplyAll" Content="Änderungen übernehmen"/><CheckBox x:Name="BiosRebootAfter" Content="danach ins BIOS neu starten (zum Kontrollieren)" VerticalAlignment="Center" Margin="0,0,0,8"/></WrapPanel>',
-        '<WrapPanel Margin="0,4,0,0"><Button x:Name="BtnBiosOptimize" Content="BIOS/UEFI optimieren (Vorschläge) ..."/><Button x:Name="BtnBiosOptUndo" Content="Optimierung rückgängig" Style="{StaticResource Sec}"/><Button x:Name="BtnBiosBackup" Content="Alle Einstellungen sichern (Datei) ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBiosRestore" Content="Aus Sicherung vormerken ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBiosCsv" Content="Liste als CSV" Style="{StaticResource Sec}"/><Button x:Name="BtnBiosDefaults" Content="Werkseinstellungen laden (Lenovo) ..." Style="{StaticResource Sec}"/></WrapPanel>',
+        '<WrapPanel Margin="0,4,0,0"><Button x:Name="BtnBiosOptimize" Content="BIOS/UEFI optimieren (Vorschläge) ..."/><Button x:Name="BtnBiosOptUndo" Content="Optimierung rückgängig" Style="{StaticResource Sec}"/><Button x:Name="BtnBiosEc" Content="Embedded Controller (Experte) ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBiosBackup" Content="Alle Einstellungen sichern (Datei) ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBiosRestore" Content="Aus Sicherung vormerken ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBiosCsv" Content="Liste als CSV" Style="{StaticResource Sec}"/><Button x:Name="BtnBiosDefaults" Content="Werkseinstellungen laden (Lenovo) ..." Style="{StaticResource Sec}"/></WrapPanel>',
         '<TextBlock Text="Hinweise: Änderungen werden erst beim nächsten Neustart aktiv. Sicherheitsrelevante Einstellungen (Secure Boot, TPM, Virtualisierung) fragt das BIOS beim Start teils noch einmal ab - dann am Bildschirm bestätigen (meist F10 oder Enter). Ohne Administrator-Kennwort lassen sich manche Einstellungen nicht ändern. BitLocker: vor Änderungen an Secure Boot/TPM den Wiederherstellungsschlüssel bereithalten (Seite Sicherheit)." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>')))
 $pageLic = New-Page 'Lizenzen' 'Alle Lizenzen dieses PCs an einem Ort: Windows-Schlüssel (auch aus dem BIOS), Office, bekannte Programme mit Hinweis, wie die Lizenz umzieht - und ein verschlüsselter Lizenz-Tresor, der sich mit Kennwort auf den neuen PC übertragen lässt.' ((New-Card 'Windows' @(
         (New-InfoRow 'Windows' 'LicWinName'), (New-InfoRow 'Aktivierung' 'LicWinStatus'), (New-InfoRow 'Lizenzart' 'LicWinKind'),
@@ -33543,6 +33543,191 @@ function Undo-BiosOptimize {
     if ($n) { $ui.BiosChangedOnly.IsChecked = $true; Update-BiosFilter; $ui.StatusText.Text = '{0} alte Wert(e) vorgemerkt - mit "Änderungen übernehmen" zurückschreiben.' -f $n; Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
     else { $ui.StatusText.Text = 'Alle Werte sind bereits wie vor der Optimierung.'; Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
 }
+# ---- 15.8: Embedded Controller (EC) - Expertenwerkzeug. Nur nach ausdrücklicher Freischaltung mit Warnhinweisen.
+# Zugriff über den signierten Treiber PawnIO (pawnio.eu, Open Source) mit dem offiziellen Modul LpcACPIEC (LGPL-2.1, erlaubt NUR die
+# ACPI-EC-Ports 0x62/0x66). Bewusst KEIN WinRing0: der steht auf Microsofts Sperrliste für anfällige Treiber und wird als Hacktool gemeldet.
+# PC-Tools liefert keinen Treiber mit: PawnIO installiert der Nutzer selbst (Installer von GitHub, Signatur wird geprüft).
+function Get-EcCs {
+@'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using Microsoft.Win32.SafeHandles;
+namespace PcTools {
+    public class PawnEc : IDisposable {
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern SafeFileHandle CreateFileW(string n, uint a, uint s, IntPtr sec, uint c, uint f, IntPtr t);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool DeviceIoControl(SafeFileHandle h, uint code, byte[] inBuf, uint inLen, byte[] outBuf, uint outLen, out uint ret, IntPtr ov);
+        const uint DevType = 41394u << 16;
+        const uint IoLoad = DevType | (0x821u << 2);
+        const uint IoExec = DevType | (0x841u << 2);
+        SafeFileHandle h; Mutex mx;
+        public PawnEc(byte[] module) {
+            h = CreateFileW("\\\\?\\GLOBALROOT\\Device\\PawnIO", 0xC0000000, 3, IntPtr.Zero, 3, 0x80, IntPtr.Zero);
+            if (h.IsInvalid) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "PawnIO-Treiber nicht erreichbar (installiert? Neustart nach der Installation?)");
+            uint r;
+            if (!DeviceIoControl(h, IoLoad, module, (uint)module.Length, null, 0, out r, IntPtr.Zero)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "PawnIO hat das EC-Modul abgelehnt (Signatur?)");
+            mx = new Mutex(false, "Global\\Access_EC");
+        }
+        long[] Exec(string fn, long[] input, int outLen) {
+            byte[] inb = new byte[32 + input.Length * 8];
+            byte[] nb = Encoding.ASCII.GetBytes(fn); Buffer.BlockCopy(nb, 0, inb, 0, Math.Min(31, nb.Length));
+            Buffer.BlockCopy(input, 0, inb, 32, input.Length * 8);
+            byte[] outb = new byte[Math.Max(8, outLen * 8)]; uint r;
+            if (!DeviceIoControl(h, IoExec, inb, (uint)inb.Length, outb, (uint)outb.Length, out r, IntPtr.Zero)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "EC-Zugriff fehlgeschlagen");
+            long[] o = new long[Math.Max(1, outLen)]; Buffer.BlockCopy(outb, 0, o, 0, Math.Min(outb.Length, o.Length * 8)); return o;
+        }
+        byte In(byte port) { return (byte)Exec("ioctl_pio_read", new long[] { port }, 1)[0]; }
+        void Out(byte port, byte v) { Exec("ioctl_pio_write", new long[] { port, v }, 0); }
+        bool Wait(int bit, bool set) {
+            for (int i = 0; i < 200; i++) { bool b = (In(0x66) & bit) != 0; if (b == set) return true; Thread.Sleep(1); }
+            return false;
+        }
+        void Lock() { try { if (!mx.WaitOne(500)) throw new Exception("Ein anderes Programm greift gerade auf den EC zu."); } catch (AbandonedMutexException) { } }
+        public byte Read(byte reg) {
+            Lock();
+            try {
+                if (!Wait(2, false)) throw new TimeoutException("EC antwortet nicht (IBF)");
+                Out(0x66, 0x80);
+                if (!Wait(2, false)) throw new TimeoutException("EC antwortet nicht (IBF)");
+                Out(0x62, reg);
+                if (!Wait(1, true)) throw new TimeoutException("EC antwortet nicht (OBF)");
+                return In(0x62);
+            } finally { mx.ReleaseMutex(); }
+        }
+        public void Write(byte reg, byte val) {
+            Lock();
+            try {
+                if (!Wait(2, false)) throw new TimeoutException("EC antwortet nicht (IBF)");
+                Out(0x66, 0x81);
+                if (!Wait(2, false)) throw new TimeoutException("EC antwortet nicht (IBF)");
+                Out(0x62, reg);
+                if (!Wait(2, false)) throw new TimeoutException("EC antwortet nicht (IBF)");
+                Out(0x62, val);
+                if (!Wait(2, false)) throw new TimeoutException("EC antwortet nicht (IBF)");
+            } finally { mx.ReleaseMutex(); }
+        }
+        public void Dispose() { try { if (h != null) h.Dispose(); } catch { } try { if (mx != null) mx.Dispose(); } catch { } }
+    }
+}
+'@
+}
+function Get-PawnIoVersion {
+    foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO') {
+        try { $v = [string](Get-ItemProperty -LiteralPath $k -ErrorAction Stop).DisplayVersion; if ($v) { return $v } } catch { }
+    }
+    return ''
+}
+function Get-EcModule {
+    # offizielles, von namazso signiertes PawnIO-Modul LpcACPIEC (LGPL-2.1), aus LibreHardwareMonitor - Prüfsumme fest hinterlegt
+    $dir = Join-Path (Join-Path $DataDir 'Werkzeuge') 'PawnIO'; $f = Join-Path $dir 'LpcACPIEC.bin'
+    $want = 'C38FD116E7AFF4D1FDB0A494E296BE0A6708E5A22FC72F14587442FB7F8F7906'
+    if (-not (Test-Path -LiteralPath $f) -or (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -ne $want) {
+        $null = New-Item $dir -ItemType Directory -Force
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        (New-Object Net.WebClient).DownloadFile('https://raw.githubusercontent.com/LibreHardwareMonitor/LibreHardwareMonitor/9e2d677cefff5c614ecc38da88fbc447eb478e2a/LibreHardwareMonitorLib/Resources/PawnIo/LpcACPIEC.bin', $f)
+        if ((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -ne $want) { Remove-Item -LiteralPath $f -Force; throw 'EC-Modul: Prüfsumme stimmt nicht - nicht verwendet.' }
+    }
+    return [IO.File]::ReadAllBytes($f)
+}
+function Install-PawnIo {
+    $f = Join-Path $env:TEMP 'PawnIO_setup.exe'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    (New-Object Net.WebClient).DownloadFile('https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe', $f)
+    $sig = Get-AuthenticodeSignature -LiteralPath $f
+    if ($sig.Status -ne 'Valid') { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue; throw ('PawnIO-Installer nicht gültig signiert ({0}) - gelöscht.' -f $sig.Status) }
+    return [pscustomobject]@{ File = $f; Signer = [string]$sig.SignerCertificate.Subject }
+}
+function Get-EcAcceptFile { Join-Path $DataDir 'ec-expertenmodus.json' }
+function Show-EcTool {
+    $warn = "EMBEDDED CONTROLLER (EC) - EXPERTENWERKZEUG`n`n" +
+        "Der EC ist ein eigener kleiner Computer im Laptop: Er steuert Akku-Laden, Lüfter, Tastatur, Ein-/Ausschalten und Temperaturschutz.`n`n" +
+        "RISIKEN - bitte genau lesen:`n" +
+        "- Falsche Werte können Lüfter abschalten (Überhitzung), das Laden stoppen, den Akku tief entladen, Tasten sperren oder den PC hart ausschalten.`n" +
+        "- Register-Adressen sind bei jedem Modell anders. Werte aus Foren für ein anderes Modell können Schaden anrichten.`n" +
+        "- Gleichzeitiger Zugriff von Firmware und Programm kann zu Fehlverhalten führen (PC-Tools nutzt die übliche Sperre 'Access_EC').`n" +
+        "- Schäden an Hardware und Garantieverlust sind möglich. Nutzung nur auf eigenen Geräten und auf eigene Verantwortung.`n`n" +
+        "TREIBER / VIRENSCANNER:`n" +
+        "- Für den Zugriff braucht Windows einen Kernel-Treiber. PC-Tools nutzt den signierten Open-Source-Treiber PawnIO (pawnio.eu) mit dem offiziellen Modul, das NUR die EC-Ports 0x62/0x66 erlaubt.`n" +
+        "- Bewusst NICHT WinRing0: der steht auf Microsofts Sperrliste für anfällige Treiber und wird von Virenscannern als 'HackTool' gemeldet.`n" +
+        "- Auch PawnIO ist ein Hardware-Zugriffstreiber: Einzelne Virenscanner können ihn als 'potenziell unerwünscht' oder 'HackTool' einstufen. PawnIO installierst du selbst; PC-Tools liefert keinen Treiber mit. Deinstallierbar unter Einstellungen > Apps.`n`n" +
+        "WAS EIN VIRENSCANNER MELDEN KÖNNTE (Microsoft Defender meldet PawnIO normalerweise nicht - es ist signiert und steht nicht auf der Sperrliste):`n" +
+        "- der Treiber PawnIO (Ordner 'Programme\PawnIO' bzw. sein Installer PawnIO_setup.exe im TEMP-Ordner)`n" +
+        "- das EC-Modul " + (Join-Path (Join-Path (Join-Path $DataDir 'Werkzeuge') 'PawnIO') 'LpcACPIEC.bin') + "`n" +
+        "PC-Tools schaltet keinen Virenschutz ab und legt keine Ausnahmen an. Meldet dein Scanner etwas: Fundname prüfen, als Fehlalarm beim Hersteller melden (Microsoft: https://www.microsoft.com/wdsi/filesubmission) und - nur wenn du dir sicher bist - genau diesen einen Fund im Scanner selbst zulassen (Defender: Windows-Sicherheit > Viren- & Bedrohungsschutz > Schutzverlauf > Fund > 'Auf Gerät zulassen'). Keine ganzen Ordner oder Laufwerke ausnehmen.`n`n" +
+        "Nur weitermachen, wenn du weißt, was du tust. Lesen ist harmlos, Schreiben nicht."
+    if (-not (Test-Path -LiteralPath (Get-EcAcceptFile))) {
+        if (-not (Confirm-Ui ($warn + "`n`nExpertenwerkzeug freischalten?") 'Warning')) { return }
+        if (-not (Confirm-Ui 'Wirklich? Bestätige nochmals: Ich habe die Risiken gelesen und nutze das Werkzeug auf eigene Verantwortung.' 'Warning')) { return }
+        @{ Accepted = (Get-Date).ToString('s'); User = $env:USERNAME } | ConvertTo-Json | Set-Content -LiteralPath (Get-EcAcceptFile) -Encoding UTF8
+    }
+    $ver = Get-PawnIoVersion
+    if (-not $ver) {
+        if (-not (Confirm-Ui "Der Treiber PawnIO ist nicht installiert.`n`nPC-Tools lädt jetzt den offiziellen Installer von github.com/namazso/PawnIO.Setup, prüft die digitale Signatur und startet ihn. Du entscheidest im Installer selbst (Edition 'Official' wählen).`n`nHinweis: Einzelne Virenscanner können Hardware-Zugriffstreiber als 'HackTool' melden.`n`nJetzt laden und starten?" 'Warning')) { return }
+        try { $i = Install-PawnIo } catch { Show-UiError $_.Exception.Message; return }
+        if (-not (Confirm-Ui ("Installer gültig signiert von:`n{0}`n`nJetzt starten?" -f $i.Signer))) { return }
+        Start-Process -FilePath $i.File -Wait
+        $ver = Get-PawnIoVersion
+        if (-not $ver) { Show-UiError 'PawnIO wurde nicht installiert.'; return }
+    }
+    try { $mod = Get-EcModule } catch { Show-UiError ('EC-Modul nicht verfügbar: ' + $_.Exception.Message); return }
+    try { if (-not ('PcTools.PawnEc' -as [type])) { Add-Type -TypeDefinition (Get-EcCs) -ErrorAction Stop } } catch { Show-UiError ('EC-Zugriff konnte nicht vorbereitet werden: ' + $_.Exception.Message); return }
+    try { $script:Ec = New-Object PcTools.PawnEc (, [byte[]]$mod) } catch { Show-UiError $_.Exception.Message; return }
+
+    $w = New-Object Windows.Window; $w.Title = 'Embedded Controller (Experte) - PawnIO ' + $ver; $w.Width = 760; $w.Height = 680; $w.WindowStartupLocation = 'CenterOwner'; try { $w.Owner = $window } catch { }
+    $w.Background = New-UiBrush '#F4F6FA'
+    $sp = New-Object Windows.Controls.StackPanel; $sp.Margin = '14'
+    $t = New-Object Windows.Controls.TextBlock; $t.TextWrapping = 'Wrap'; $t.Foreground = New-UiBrush '#B91C1C'; $t.FontWeight = 'SemiBold'
+    $t.Text = 'Achtung: Schreibzugriffe wirken sofort auf die Hardware. Jede Änderung wird mit altem Wert protokolliert (ec-schreibzugriffe.log) und lässt sich mit "Letzte Änderung rückgängig" zurücksetzen - solange der PC nicht neu gestartet wurde.'
+    [void]$sp.Children.Add($t)
+    $dump = New-Object Windows.Controls.TextBox; $dump.FontFamily = 'Consolas'; $dump.FontSize = 13; $dump.IsReadOnly = $true; $dump.Height = 400; $dump.Margin = '0,10,0,8'; $dump.VerticalScrollBarVisibility = 'Auto'; $dump.HorizontalScrollBarVisibility = 'Auto'
+    [void]$sp.Children.Add($dump)
+    $row = New-Object Windows.Controls.WrapPanel
+    $bRead = New-Object Windows.Controls.Button; $bRead.Content = 'EC auslesen (0x00-0xFF)'; $bRead.Padding = '10,5'; $bRead.Margin = '0,0,8,6'
+    $lA = New-Object Windows.Controls.TextBlock; $lA.Text = 'Register (hex):'; $lA.VerticalAlignment = 'Center'; $lA.Margin = '8,0,4,6'
+    $tA = New-Object Windows.Controls.TextBox; $tA.Width = 60; $tA.Margin = '0,0,8,6'; $tA.FontFamily = 'Consolas'
+    $lV = New-Object Windows.Controls.TextBlock; $lV.Text = 'Wert (hex):'; $lV.VerticalAlignment = 'Center'; $lV.Margin = '0,0,4,6'
+    $tV = New-Object Windows.Controls.TextBox; $tV.Width = 60; $tV.Margin = '0,0,8,6'; $tV.FontFamily = 'Consolas'
+    $bOne = New-Object Windows.Controls.Button; $bOne.Content = 'Lesen'; $bOne.Padding = '10,5'; $bOne.Margin = '0,0,8,6'
+    $bWr = New-Object Windows.Controls.Button; $bWr.Content = 'Schreiben ...'; $bWr.Padding = '10,5'; $bWr.Margin = '0,0,8,6'; $bWr.Foreground = New-UiBrush '#B91C1C'
+    $bUndo = New-Object Windows.Controls.Button; $bUndo.Content = 'Letzte Änderung rückgängig'; $bUndo.Padding = '10,5'; $bUndo.Margin = '0,0,8,6'
+    $bOff = New-Object Windows.Controls.Button; $bOff.Content = 'Expertenwerkzeug wieder sperren'; $bOff.Padding = '10,5'; $bOff.Margin = '0,0,8,6'
+    foreach ($c in $bRead, $lA, $tA, $lV, $tV, $bOne, $bWr, $bUndo, $bOff) { [void]$row.Children.Add($c) }
+    [void]$sp.Children.Add($row)
+    $st = New-Object Windows.Controls.TextBlock; $st.TextWrapping = 'Wrap'; $st.Margin = '0,6,0,0'; $st.Foreground = New-UiBrush '#1F2A44'; [void]$sp.Children.Add($st)
+    $w.Content = $sp
+    $script:EcUi = @{ Dump = $dump; A = $tA; V = $tV; St = $st; Win = $w }; $script:EcUndo = [System.Collections.Generic.List[object]]::new()
+    $bRead.Add_Click({
+        $sb = New-Object Text.StringBuilder; [void]$sb.AppendLine('     00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F')
+        try {
+            for ($r = 0; $r -lt 16; $r++) { [void]$sb.Append(('{0:X2}:  ' -f ($r * 16))); for ($c = 0; $c -lt 16; $c++) { [void]$sb.Append(('{0:X2} ' -f $script:Ec.Read([byte]($r * 16 + $c)))) }; [void]$sb.AppendLine() }
+            $script:EcUi.St.Text = 'Gelesen {0:HH:mm:ss}. Tipp: zweimal auslesen und vergleichen - Werte, die sich ändern, sind meist Temperaturen, Lüfter oder Akku.' -f (Get-Date)
+        } catch { $script:EcUi.St.Text = 'Fehler: ' + $_.Exception.Message }
+        $script:EcUi.Dump.Text = $sb.ToString()
+    })
+    $bOne.Add_Click({ try { $a = [Convert]::ToByte($script:EcUi.A.Text.Trim() -replace '^0x', '', 16); $script:EcUi.V.Text = '{0:X2}' -f $script:Ec.Read($a); $script:EcUi.St.Text = 'Register 0x{0:X2} = 0x{1}' -f $a, $script:EcUi.V.Text } catch { $script:EcUi.St.Text = 'Fehler: ' + $_.Exception.Message } })
+    $bWr.Add_Click({
+        try { $a = [Convert]::ToByte($script:EcUi.A.Text.Trim() -replace '^0x', '', 16); $v = [Convert]::ToByte($script:EcUi.V.Text.Trim() -replace '^0x', '', 16) } catch { $script:EcUi.St.Text = 'Register und Wert als Hex-Zahl 00-FF eingeben.'; return }
+        try { $old = $script:Ec.Read($a) } catch { $script:EcUi.St.Text = 'Fehler: ' + $_.Exception.Message; return }
+        if (-not (Confirm-Ui ("EC-Register 0x{0:X2} von 0x{1:X2} auf 0x{2:X2} setzen?`n`nDas wirkt SOFORT auf die Hardware (Lüfter, Laden, Strom ...). Bei falschem Register kann der PC abstürzen, überhitzen oder sich ausschalten.`n`nWirklich schreiben?" -f $a, $old, $v) 'Warning')) { return }
+        try {
+            $script:Ec.Write($a, $v); $now = $script:Ec.Read($a)
+            $script:EcUndo.Add([pscustomobject]@{ Reg = $a; Old = $old })
+            try { Add-Content -LiteralPath (Join-Path $DataDir 'ec-schreibzugriffe.log') -Value ('{0:yyyy-MM-dd HH:mm:ss}  {1} {2}  Register 0x{3:X2}: 0x{4:X2} -> 0x{5:X2} (gelesen 0x{6:X2})' -f (Get-Date), $env:COMPUTERNAME, (Get-CimInstance Win32_ComputerSystemProduct).Version, $a, $old, $v, $now) -Encoding UTF8 } catch { }
+            $script:EcUi.St.Text = 'Geschrieben: 0x{0:X2} = 0x{1:X2} (zurückgelesen 0x{2:X2}{3})' -f $a, $v, $now, $(if ($now -ne $v) { ' - der EC hat den Wert sofort wieder geändert' } else { '' })
+        } catch { $script:EcUi.St.Text = 'Fehler: ' + $_.Exception.Message }
+    })
+    $bUndo.Add_Click({
+        if (-not $script:EcUndo.Count) { $script:EcUi.St.Text = 'Keine Änderung in dieser Sitzung.'; return }
+        $u = $script:EcUndo[$script:EcUndo.Count - 1]
+        try { $script:Ec.Write($u.Reg, $u.Old); $script:EcUndo.RemoveAt($script:EcUndo.Count - 1); try { Add-Content -LiteralPath (Join-Path $DataDir 'ec-schreibzugriffe.log') -Value ('{0:yyyy-MM-dd HH:mm:ss}  rückgängig: Register 0x{1:X2} = 0x{2:X2}' -f (Get-Date), $u.Reg, $u.Old) -Encoding UTF8 } catch { }; $script:EcUi.St.Text = 'Zurückgesetzt: 0x{0:X2} = 0x{1:X2}' -f $u.Reg, $u.Old } catch { $script:EcUi.St.Text = 'Fehler: ' + $_.Exception.Message }
+    })
+    $bOff.Add_Click({ Remove-Item -LiteralPath (Get-EcAcceptFile) -Force -ErrorAction SilentlyContinue; $script:EcUi.Win.Close() })
+    $w.Add_Closed({ try { $script:Ec.Dispose() } catch { }; $script:Ec = $null })
+    $null = $w.ShowDialog()
+}
 # BIOS-Änderungen an Secure Boot/TPM/Startmodus ändern die TPM-Messwerte -> BitLocker vorher für 2 Neustarts aussetzen (sonst Abfrage des Wiederherstellungsschlüssels)
 function Suspend-BlForBios($Changes) {
     $risky = @(@($Changes) | Where-Object { $_ -and [string]$_.Name -match '(?i)secure.?boot|tpm|security.?chip|ptt|boot.?mode|legacy|csm|uefi|sata|raid|ahci|storage|virtuali|vt-?d|txt|device.?guard' })
@@ -33610,6 +33795,7 @@ $ui.BtnBiosUnmarkAll.Add_Click({ foreach ($r in @($script:BiosRows | Where-Objec
 $ui.BtnBiosApplyAll.Add_Click({ Invoke-BiosApply })
 $ui.BtnBiosOptimize.Add_Click({ Start-BiosOptimize })
 $ui.BtnBiosOptUndo.Add_Click({ Undo-BiosOptimize })
+$ui.BtnBiosEc.Add_Click({ Show-EcTool })
 $ui.BtnBiosBackup.Add_Click({
     if (-not @($script:BiosRows).Count) { return }
     Add-Type -AssemblyName System.Windows.Forms
