@@ -1,0 +1,5 @@
+# Funktionen, die beim Start (vor dem Anzeigen des Fensters) gebraucht werden und deshalb in der Release-Fassung
+# sofort geladen bleiben. Quelle: Oberflächentest, Meldung "Vor dem Anzeigen nachgeladen" (startzeit.json > FruehGeladen).
+Set-A11yNames
+Update-OkLast
+Get-OkPhaseDefs
