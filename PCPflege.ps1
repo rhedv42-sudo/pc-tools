@@ -43285,7 +43285,7 @@ function Show-EnBattery {
     $tc = $(if ($one -and $one.PSObject.Properties['IoTempC']) { [double]$one.IoTempC } else { [double]::NaN })
     $ui.EnBatTemp.Text = $(if (-not [double]::IsNaN($tc)) { '{0:N1} °C{1}' -f $tc, $(if ($tc -ge 45) { ' - zu warm, Akku altert schneller' } elseif ($tc -ge 38) { ' - warm' } else { ' - normal' }) } else { 'vom Akku nicht gemeldet' })
     $nv = $(if ($one -and $one.PSObject.Properties['PbNomV']) { [double]$one.PbNomV } else { 0 })
-    $ui.EnBatNomV.Text = $(if ($nv -gt 1000) { '{0:N2} V{1}' -f ($nv / 1000), $(if ($b.Voltage -gt 0) { ' (jetzt {0:N0} % darüber - {1})' -f (($b.Voltage - $nv) * 100 / $nv), $(if ($b.Voltage -ge $nv) { 'normal bei geladenem Akku' } else { 'Akku ziemlich leer' }) } else { '' }) } else { '-' })
+    $ui.EnBatNomV.Text = $(if ($nv -gt 1000) { '{0:N2} V{1}' -f ($nv / 1000), $(if ($b.Voltage -gt 0) { ' (jetzt {0:N0} % {1} - {2})' -f ([math]::Abs($b.Voltage - $nv) * 100 / $nv), $(if ($b.Voltage -ge $nv) { 'darüber' } else { 'darunter' }), $(if ($b.Voltage -ge $nv) { 'normal bei geladenem Akku' } else { 'normal bei fast leerem Akku' }) } else { '' }) } else { '-' })
     $ui.EnBatSbs.Text = $(if ($one -and $one.PSObject.Properties['PbSbs'] -and $one.PbSbs) { [string]$one.PbSbs } else { '-' })
     $ui.EnBatUid.Text = $(if ($one -and $one.PSObject.Properties['IoUniqueId'] -and $one.IoUniqueId) { [string]$one.IoUniqueId } else { '-' })
     $ps = $(if ($one -and $one.PSObject.Properties['IoPowerState']) { [uint32]$one.IoPowerState } else { 0 })
