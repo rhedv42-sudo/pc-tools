@@ -2727,7 +2727,7 @@ namespace PCPflege {
 }
 '@
 function Import-NativeHelpers {
-    if (-not ('PCPflege.DesktopIcons' -as [type])) { Add-Type -TypeDefinition $NativeHelpers -Language CSharp }
+    if (-not ('PCPflege.DesktopIcons' -as [type])) { try { Add-CachedType -TypeDefinition $NativeHelpers } catch { }; if (-not ('PCPflege.DesktopIcons' -as [type])) { Add-Type -TypeDefinition $NativeHelpers -Language CSharp } }
 }
 function Test-IsAdmin { ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
 
@@ -47782,8 +47782,7 @@ $script:SecLoaded = $true
 Add-AfterShow 'Sicherheit' { Update-Security }
 Add-AfterShow 'Ampel' { Update-Ampel }
 Resume-RunningJob
-Update-SysInfo
-try { Update-Load } catch { }
+Add-AfterShow 'Systeminfo' { Update-SysInfo; try { Update-Load } catch { } }
 # Portabel auf einem PC ohne gültige IPv4-Adresse: gleich die Netzwerk-Diagnose zeigen
 if ($Script:IsPortable) { try { if (-not @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '169.254.*' -and $_.IPAddress -notlike '127.*' }).Count) { $ui.Tabs.SelectedItem = $ui.TabNetDiag } } catch { } }
 $Script:StartDetail.Add([pscustomobject]@{ Z = 47207; T = 'Server-Tools: Funktionen (standalone, laufen in Invoke-Bg)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
@@ -48538,7 +48537,7 @@ try {
     $ui.BtnA11yInfo.Add_Click({ Start-Process 'ms-settings:easeofaccess' })
 } catch { try { Add-Content -LiteralPath $script:GuiErrLog -Value ('{0:yyyy-MM-dd HH:mm:ss}  v{1}  14.8-Knöpfe: {2}' -f (Get-Date), $AppVersion, $_.Exception.ToString()) -Encoding UTF8 } catch { } }
 try { if (Test-Path -LiteralPath $SvcUndoFile) { $ui.BtnSvcUndo.IsEnabled = $true } } catch { }
-try { Update-Win10Card; if ($ui.W10Card.Visibility -eq 'Visible') { $ui.StatusText.Text = 'Hinweis: Windows 10 - Sicherheitsupdates nur noch über ESU. Details auf der Übersicht.' } } catch { }
+Add-AfterShow 'Windows-10-Hinweis' { try { Update-Win10Card; if ($ui.W10Card.Visibility -eq 'Visible') { $ui.StatusText.Text = 'Hinweis: Windows 10 - Sicherheitsupdates nur noch über ESU. Details auf der Übersicht.' } } catch { } }
 try { if (Test-Path -LiteralPath $BenchFile) { Show-BenchHistory } } catch { }
 Add-AfterShow 'Bedienungshilfen' { $null = Set-A11yNames $ui.Tabs.SelectedItem; try { $null = Set-A11yNames $ui.BtnCancel.Parent } catch { }; Update-A11yState }
 $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s) { try { $null = Set-A11yNames $s.SelectedItem } catch { } } })
