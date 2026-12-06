@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.9.3'
+$AppVersion = '15.9.4'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -131,6 +131,16 @@ function Get-TypeCacheDir {
         if ($ok) { $script:TypeCacheDir = $d }
     } catch { $script:TypeCacheDir = '' }
     return $script:TypeCacheDir
+}
+# 15.9.4: aufwendig zusammengesetzte, gleichbleibende Seiten-Oberflächen (XAML) pro Version zwischenspeichern - im selben geschützten Ordner
+function Get-CachedXaml([string]$Key, [scriptblock]$Build) {
+    $dir = Get-TypeCacheDir
+    if (-not $dir) { return (& $Build) }
+    $f = Join-Path $dir ('x-{0}-{1}.xaml' -f $Key, $AppVersion)
+    try { if (Test-Path -LiteralPath $f) { return [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) } } catch { }
+    $x = & $Build
+    try { [IO.File]::WriteAllText($f, [string]$x, (New-Object Text.UTF8Encoding $false)) } catch { }
+    return $x
 }
 function Add-CachedType {
     [CmdletBinding()]
@@ -23465,6 +23475,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.9.4: Noch schnellerer Start: Systeminfo, Auslastung und Windows-10-Hinweis kommen direkt nach dem Anzeigen, die Seite Windows-Reparatur wird pro Version zwischengespeichert, weitere C#-Hilfsteile werden nicht mehr bei jedem Start übersetzt.',
     'Version 15.9.3: Das Fenster erscheint noch schneller: Die rund 950 Knöpfe der einzelnen Seiten werden erst direkt nach dem Anzeigen verbunden (dauert danach nur noch etwa zwei Sekunden im Hintergrund).',
     'Version 15.9.2: Das Fenster erscheint schneller: Handbuch, KI-Anbieter, Monitor-Seite, zwischengespeicherter Zustands-Score und Server-Modus werden erst nach dem Anzeigen bzw. beim ersten Öffnen geladen.',
     'Version 15.9.1: Schnellerer Start ab dem zweiten Programmstart (C#-Hilfsteile kommen aus dem geschützten Zwischenspeicher statt jedes Mal neu übersetzt zu werden). Behoben: Durchgestrichene Schritte im Einrichtungs-Assistenten und in der Ein-Klick-Übersicht lösten einen Fehler aus.',
@@ -25708,8 +25719,8 @@ $wrHistXaml = New-WrSection '' '&#xE81C;' '#7C3AED' 'Ergebnisse und Verlauf' 'Da
     (New-White (New-DataGrid 'WrHistGrid' @('Zeit|Zeit|115', 'Art|Art|120', 'Profil / Titel|Titel|230', 'Schritte|Anzahl|60', 'Ergebnis|Ergebnis|100', 'Neustart|Neustart|65', 'Dauer|Dauer|65', 'Protokoll|Log|*') 'Height="180"')),
     '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnWrHistRefresh" Content="Aktualisieren" Style="{StaticResource Sec}" Padding="12,5"/><Button x:Name="BtnWrConsole" Content="Textmodus starten (-WinRepair)" Style="{StaticResource Sec}" Padding="12,5"/></WrapPanel>'
 )
-$pageWinRepair = New-Page 'Windows-Reparatur' 'Alle Reparaturen, die Windows selbst anbietet, an einem Ort: Systemdateien und Abbild, Windows Update, das Netzwerk bis tief in die Registrierung, Start und Wiederherstellung, Apps, Systemkomponenten und als letzter Ausweg die Reparaturinstallation. Jede Kachel erklärt, was passiert, zeigt den genauen Befehl und sagt, ob sie sicher ist, einen Neustart braucht oder tief eingreift. Läufe arbeiten im Hintergrund weiter, auch wenn das Fenster geschlossen wird.' (
-    $wrStatusXaml + $wrHeroXaml + $wrRunXaml + (($WrCategories | ForEach-Object { New-WrCatCard $_ }) -join '') + $wrNetXaml + $wrCbsXaml + $wrEvtXaml + $wrIpuXaml + $wrHistXaml)
+$pageWinRepair = Get-CachedXaml 'windows-reparatur' { New-Page 'Windows-Reparatur' 'Alle Reparaturen, die Windows selbst anbietet, an einem Ort: Systemdateien und Abbild, Windows Update, das Netzwerk bis tief in die Registrierung, Start und Wiederherstellung, Apps, Systemkomponenten und als letzter Ausweg die Reparaturinstallation. Jede Kachel erklärt, was passiert, zeigt den genauen Befehl und sagt, ob sie sicher ist, einen Neustart braucht oder tief eingreift. Läufe arbeiten im Hintergrund weiter, auch wenn das Fenster geschlossen wird.' (
+    $wrStatusXaml + $wrHeroXaml + $wrRunXaml + (($WrCategories | ForEach-Object { New-WrCatCard $_ }) -join '') + $wrNetXaml + $wrCbsXaml + $wrEvtXaml + $wrIpuXaml + $wrHistXaml) }
 
 
 
