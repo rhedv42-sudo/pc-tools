@@ -95,7 +95,7 @@ jobs:
             if (Test-Path $pf) {
               Copy-Item $pf (Join-Path $out 'profil.json')
               $src = Get-Content (Join-Path $PWD 'PCPflege.ps1') -Encoding UTF8
-              $rows = @(Get-Content $pf -Raw | ConvertFrom-Json)
+              $rows = @((Get-Content $pf -Raw | ConvertFrom-Json) | ForEach-Object { $_ })
               Write-Host ('::notice::Mess-Lauf: {0} Anweisungen, zusammen {1:N0} ms' -f $rows.Count, ($rows | Measure-Object Ms -Sum).Sum)
               foreach ($r in @($rows | Sort-Object Ms -Descending | Select-Object -First 45)) { $l = [string]$src[[int]$r.Zeile - 1]; Write-Host ('Profil {0,7:N1} ms  Z{1,-6} {2}' -f $r.Ms, $r.Zeile, $l.Substring(0, [math]::Min(130, $l.Length)).Trim()) }
             } else { Write-Host '::warning::Mess-Lauf ohne Ergebnis' }
