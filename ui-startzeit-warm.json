@@ -1,2813 +1,2809 @@
 ﻿{
-    "Version":  "16.0",
-    "Zeit":  "2026-12-06T01:44:02",
-    "SichtbarMs":  6047,
-    "GesamtMs":  15232,
+    "Version":  "16.0.1",
+    "Zeit":  "2026-12-06T09:08:12",
+    "SichtbarMs":  6550,
+    "GesamtMs":  16304,
     "Schritte":  [
                      {
                          "Schritt":  "Skript eingelesen (PowerShell gestartet und Programmdatei übersetzt)",
-                         "Ms":  1280
+                         "Ms":  1564
                      },
                      {
                          "Schritt":  "Vorbereitung (Rechte, Einstellungen)",
-                         "Ms":  2233
+                         "Ms":  2273
                      },
                      {
                          "Schritt":  "Startbild angezeigt",
-                         "Ms":  2234
+                         "Ms":  2274
                      },
                      {
                          "Schritt":  "Grundlagen geladen",
-                         "Ms":  2256
+                         "Ms":  2300
                      },
                      {
                          "Schritt":  "Seiten zusammengesetzt",
-                         "Ms":  2874
+                         "Ms":  3157
                      },
                      {
                          "Schritt":  "Sprache geladen",
-                         "Ms":  2893
+                         "Ms":  3176
                      },
                      {
                          "Schritt":  "Oberfläche erzeugt (XAML)",
-                         "Ms":  3678
+                         "Ms":  4219
                      },
                      {
                          "Schritt":  "Knöpfe verbunden und Daten geladen",
-                         "Ms":  5307
+                         "Ms":  5898
                      },
                      {
                          "Schritt":  "Fenster sichtbar",
-                         "Ms":  6047
+                         "Ms":  6550
                      },
                      {
                          "Schritt":  "Alle Knöpfe verbunden",
-                         "Ms":  8713
+                         "Ms":  8989
                      },
                      {
                          "Schritt":  "Alles im Hintergrund geladen",
-                         "Ms":  15232
+                         "Ms":  16304
                      }
                  ],
     "Nachladen":  [
                       {
                           "Schritt":  "Seite: Handbuch",
-                          "Ms":  286
+                          "Ms":  452
                       },
                       {
                           "Schritt":  "Zustands-Score (zwischengespeichert)",
-                          "Ms":  213
+                          "Ms":  214
                       },
                       {
                           "Schritt":  "KI-Anbieter",
-                          "Ms":  249
+                          "Ms":  278
                       },
                       {
                           "Schritt":  "KI-Protokoll-Anbindung",
-                          "Ms":  38
+                          "Ms":  36
                       },
                       {
                           "Schritt":  "Seite: BitLockerZustand",
-                          "Ms":  178
+                          "Ms":  68
                       },
                       {
                           "Schritt":  "Seite: NetzDoku",
-                          "Ms":  601
+                          "Ms":  752
                       },
                       {
                           "Schritt":  "Virenschutz-Status",
-                          "Ms":  516
+                          "Ms":  672
                       },
                       {
                           "Schritt":  "Seite: Programme",
-                          "Ms":  1042
+                          "Ms":  1217
                       },
                       {
                           "Schritt":  "Seite: Tuning",
-                          "Ms":  857
+                          "Ms":  1000
                       },
                       {
                           "Schritt":  "Monitore",
-                          "Ms":  98
+                          "Ms":  76
                       },
                       {
                           "Schritt":  "Zeitplan prüfen",
-                          "Ms":  345
+                          "Ms":  390
                       },
                       {
                           "Schritt":  "Übersicht",
-                          "Ms":  658
+                          "Ms":  713
                       },
                       {
                           "Schritt":  "Sicherheit",
-                          "Ms":  83
+                          "Ms":  91
                       },
                       {
                           "Schritt":  "Ampel",
-                          "Ms":  723
+                          "Ms":  630
                       },
                       {
                           "Schritt":  "Systeminfo",
-                          "Ms":  59
+                          "Ms":  130
                       },
                       {
                           "Schritt":  "Server-Modus",
-                          "Ms":  4
+                          "Ms":  68
                       },
                       {
                           "Schritt":  "Windows-10-Hinweis",
-                          "Ms":  146
+                          "Ms":  62
                       },
                       {
                           "Schritt":  "Bedienungshilfen",
-                          "Ms":  16
+                          "Ms":  18
                       }
                   ],
     "Abschnitte":  [
                        {
                            "Z":  27,
                            "T":  "Ladeanzeige (Splash) auf eigenem Thread, zeigt beim Start de",
-                           "Ms":  117
+                           "Ms":  124
                        },
                        {
                            "Z":  101,
                            "T":  "15.9: übersetzte C#-Hilfsklassen zwischenspeichern. Jedes Ad",
-                           "Ms":  246
+                           "Ms":  257
                        },
                        {
                            "Z":  154,
                            "T":  "Abschnitt",
-                           "Ms":  251
+                           "Ms":  261
                        },
                        {
                            "Z":  156,
                            "T":  "Abschnitt",
-                           "Ms":  251
+                           "Ms":  261
                        },
                        {
                            "Z":  1682,
                            "T":  "Abschnitt",
-                           "Ms":  251
+                           "Ms":  261
                        },
                        {
                            "Z":  1684,
                            "T":  "Abschnitt",
-                           "Ms":  251
+                           "Ms":  261
                        },
                        {
                            "Z":  1811,
                            "T":  "Abschnitt",
-                           "Ms":  252
+                           "Ms":  261
                        },
                        {
                            "Z":  1813,
                            "T":  "Abschnitt",
-                           "Ms":  252
+                           "Ms":  261
                        },
                        {
                            "Z":  1816,
                            "T":  "Sprachen (Version 14)",
-                           "Ms":  252
+                           "Ms":  261
                        },
                        {
                            "Z":  2150,
                            "T":  "Privates GitHub-Repository als Update-Quelle:  github:BENUTZ",
-                           "Ms":  252
+                           "Ms":  261
                        },
                        {
                            "Z":  2302,
                            "T":  "Stabilität (9.3): Update-Verzögerung, zurückgenommene Versio",
-                           "Ms":  252
+                           "Ms":  261
                        },
                        {
                            "Z":  2448,
                            "T":  "Abschnitt",
-                           "Ms":  252
+                           "Ms":  262
                        },
                        {
                            "Z":  2450,
                            "T":  "Abschnitt",
-                           "Ms":  252
+                           "Ms":  262
                        },
                        {
                            "Z":  2452,
                            "T":  "Abschnitt",
-                           "Ms":  252
+                           "Ms":  262
                        },
                        {
                            "Z":  2454,
                            "T":  "Abschnitt",
-                           "Ms":  252
+                           "Ms":  262
                        },
                        {
                            "Z":  2731,
                            "T":  "Programmkategorien für Desktop-Symbole: Reihenfolge = Reihen",
-                           "Ms":  252
+                           "Ms":  262
                        },
                        {
                            "Z":  2926,
                            "T":  "Monitor-Profile",
-                           "Ms":  253
+                           "Ms":  262
                        },
                        {
                            "Z":  3028,
                            "T":  "Abschnitt",
-                           "Ms":  253
+                           "Ms":  262
                        },
                        {
                            "Z":  3030,
                            "T":  "Abschnitt",
-                           "Ms":  253
+                           "Ms":  262
                        },
                        {
                            "Z":  3288,
                            "T":  "Abschnitt",
-                           "Ms":  253
+                           "Ms":  262
                        },
                        {
                            "Z":  3290,
                            "T":  "Abschnitt",
-                           "Ms":  253
+                           "Ms":  262
                        },
                        {
                            "Z":  3322,
                            "T":  "Grafiktreiber",
-                           "Ms":  253
+                           "Ms":  262
                        },
                        {
                            "Z":  3389,
                            "T":  "Treiber über Windows Update (auch optionale); $Ids = nur die",
-                           "Ms":  253
+                           "Ms":  262
                        },
                        {
                            "Z":  3429,
                            "T":  "Windows 11 als ISO (offiziell über Fido, Insider über UUP du",
-                           "Ms":  253
+                           "Ms":  262
                        },
                        {
                            "Z":  3503,
                            "T":  "Office über das Office Deployment Tool",
-                           "Ms":  253
+                           "Ms":  262
                        },
                        {
                            "Z":  3570,
                            "T":  "USB-Stick: bootfähiger Windows-Stick + Office + PC-Tools por",
-                           "Ms":  253
+                           "Ms":  262
                        },
                        {
                            "Z":  3663,
                            "T":  "Abschnitt",
-                           "Ms":  253
+                           "Ms":  262
                        },
                        {
                            "Z":  3665,
                            "T":  "Abschnitt",
-                           "Ms":  253
+                           "Ms":  262
                        },
                        {
                            "Z":  3678,
                            "T":  "Stabilität (V14): Netzwerkfreigabe kurz anpingen statt Test-",
-                           "Ms":  253
+                           "Ms":  263
                        },
                        {
                            "Z":  3862,
                            "T":  "PC-Umzug",
-                           "Ms":  254
+                           "Ms":  263
                        },
                        {
                            "Z":  4104,
                            "T":  "Intel-Treiber direkt von Intel (Download-Center: Version, Li",
-                           "Ms":  255
+                           "Ms":  264
                        },
                        {
                            "Z":  4259,
                            "T":  "Sicherheit: Virenschutz-Programme, Scans (laufen im Hintergr",
-                           "Ms":  255
+                           "Ms":  264
                        },
                        {
                            "Z":  4348,
                            "T":  "BitLocker-Schutzzustand (14.4): ausgesetzt, nur Wiederherste",
-                           "Ms":  255
+                           "Ms":  264
                        },
                        {
                            "Z":  4477,
                            "T":  "15.0: BitLocker-Zustand ausführlich (Mess-Protokoll, Secure-",
-                           "Ms":  255
+                           "Ms":  264
                        },
                        {
                            "Z":  4615,
                            "T":  "Zustand (Ampel), Meine PCs, Benachrichtigungen, Verlauf, Vor",
-                           "Ms":  255
+                           "Ms":  264
                        },
                        {
                            "Z":  4722,
                            "T":  "Hilfe anfordern (14.2): Bericht mit Score, Problemen, Fehler",
-                           "Ms":  255
+                           "Ms":  264
                        },
                        {
                            "Z":  4904,
                            "T":  "Apps entfernen (Bloatware), läuft im Hintergrund über -Run -",
-                           "Ms":  256
+                           "Ms":  264
                        },
                        {
                            "Z":  4974,
                            "T":  "Datenschutz",
-                           "Ms":  256
+                           "Ms":  264
                        },
                        {
                            "Z":  5015,
                            "T":  "Netzwerk",
-                           "Ms":  256
+                           "Ms":  264
                        },
                        {
                            "Z":  5083,
                            "T":  "Windows-Funktionen (RSAT, OpenSSH, Hyper-V ...) aus dem Prof",
-                           "Ms":  256
+                           "Ms":  264
                        },
                        {
                            "Z":  5105,
                            "T":  "Lizenzen: auslesen, sichern, übertragen",
-                           "Ms":  256
+                           "Ms":  264
                        },
                        {
                            "Z":  5222,
                            "T":  "Fehlersuche und Reparatur (läuft im Hintergrund über -Run -P",
-                           "Ms":  258
+                           "Ms":  266
                        },
                        {
                            "Z":  5449,
                            "T":  "Ohne sichtbares PowerShell-Fenster starten (auch wenn das Wi",
-                           "Ms":  258
+                           "Ms":  266
                        },
                        {
                            "Z":  5473,
                            "T":  "Einrichtung über das Einrichtungspaket (Einrichten.cmd)",
-                           "Ms":  258
+                           "Ms":  266
                        },
                        {
                            "Z":  5475,
                            "T":  "Abschnitt",
-                           "Ms":  258
+                           "Ms":  266
                        },
                        {
                            "Z":  5479,
                            "T":  "Abschnitt",
-                           "Ms":  258
+                           "Ms":  266
                        },
                        {
                            "Z":  5519,
                            "T":  "Einrichtungs-Assistent: Grundeinstellungen (Teil \"WizardBase",
-                           "Ms":  258
+                           "Ms":  266
                        },
                        {
                            "Z":  5769,
                            "T":  "Passwort-Check (14.3): k-Anonymität - nur die ersten 5 Zeich",
-                           "Ms":  258
+                           "Ms":  266
                        },
                        {
                            "Z":  5893,
                            "T":  "Hersteller-Treiberpaket (Lenovo SCCM-Paket, HP Driver Pack, ",
-                           "Ms":  259
+                           "Ms":  266
                        },
                        {
                            "Z":  6004,
                            "T":  "Windows-Einstellungen übertragen (Export auf dem alten, Impo",
-                           "Ms":  259
+                           "Ms":  266
                        },
                        {
                            "Z":  6158,
                            "T":  "Netzlaufwerke, Drucker",
-                           "Ms":  259
+                           "Ms":  266
                        },
                        {
                            "Z":  6191,
                            "T":  "Antwortdatei für die vollautomatische Windows-Installation (",
-                           "Ms":  259
+                           "Ms":  266
                        },
                        {
                            "Z":  6269,
                            "T":  "Garantie",
-                           "Ms":  259
+                           "Ms":  266
                        },
                        {
                            "Z":  6301,
                            "T":  "Meine PCs: Fernaufträge über den gemeinsamen Ordner",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  6399,
                            "T":  "Anbindung: Home Assistant (MQTT oder REST), eigenes RMM/Webh",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  6589,
                            "T":  "Update-Steuerung",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  6692,
                            "T":  "Sicherheitslücken: veraltete und unsichere Programme (Stand ",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  6759,
                            "T":  "Einrichtungs-Assistent: Unternehmens-Funktionen (Teil \"Wizar",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  6871,
                            "T":  "Ausgewählte Windows-Updates installieren (Seite Updates)",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  6886,
                            "T":  "Abschnitt",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  6888,
                            "T":  "Abschnitt",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  6952,
                            "T":  "Abschnitt",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  6954,
                            "T":  "Abschnitt",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  6955,
                            "T":  "DHCP-Live-Test: Paketmitschnitt auswerten (wer fragt, wer an",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  7396,
                            "T":  "Gerät mit Problem (Code 10, 24, 43 ...) gezielt reparieren",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  8045,
                            "T":  "Abschnitt",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  8047,
                            "T":  "Abschnitt",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  8198,
                            "T":  "PC-Tools 9.0: Toolbox, Kiosk, Hardware-Test, Score, Notfall-",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  8199,
                            "T":  "Abschnitt",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  8201,
                            "T":  "Abschnitt",
-                           "Ms":  259
+                           "Ms":  267
                        },
                        {
                            "Z":  8573,
                            "T":  "Toolbox: automatisch aktuell halten (eigener Hintergrundproz",
-                           "Ms":  260
+                           "Ms":  268
                        },
                        {
                            "Z":  8615,
                            "T":  "Software-Kiosk: Programmkatalog und Rollen (winget-IDs)",
-                           "Ms":  260
+                           "Ms":  268
                        },
                        {
                            "Z":  8700,
                            "T":  "Abschnitt",
-                           "Ms":  260
+                           "Ms":  268
                        },
                        {
                            "Z":  8703,
                            "T":  "Abschnitt",
-                           "Ms":  260
+                           "Ms":  268
                        },
                        {
                            "Z":  8707,
                            "T":  "14.1: Treiber für Problemgeräte (Windows Update gezielt, dan",
-                           "Ms":  260
+                           "Ms":  268
                        },
                        {
                            "Z":  8745,
                            "T":  "15.2: Microsoft Update-Katalog als weitere Treiberquelle (nu",
-                           "Ms":  260
+                           "Ms":  268
                        },
                        {
                            "Z":  8899,
                            "T":  "14.7: Treiber-Optimierung mit einem Klick und \"Alle Treiber ",
-                           "Ms":  260
+                           "Ms":  268
                        },
                        {
                            "Z":  9066,
                            "T":  "14.1: Startzeit-Analyse (Ereignisprotokoll Diagnostics-Perfo",
-                           "Ms":  260
+                           "Ms":  268
                        },
                        {
                            "Z":  9109,
                            "T":  "14.1: Automatisch beheben (nach geplanten Läufen, wenn der S",
-                           "Ms":  260
+                           "Ms":  268
                        },
                        {
                            "Z":  9398,
                            "T":  "Abschnitt",
-                           "Ms":  260
+                           "Ms":  268
                        },
                        {
                            "Z":  9400,
                            "T":  "Abschnitt",
-                           "Ms":  260
+                           "Ms":  268
                        },
                        {
                            "Z":  10166,
                            "T":  "Notfall-Stick: neueste offizielle Windows-11-ISO (Fido, Rück",
-                           "Ms":  262
+                           "Ms":  269
                        },
                        {
                            "Z":  10240,
                            "T":  "Notfall-Stick: Partitionieren (diskpart + format.com - zuver",
-                           "Ms":  262
+                           "Ms":  269
                        },
                        {
                            "Z":  10461,
                            "T":  "Abschnitt",
-                           "Ms":  262
+                           "Ms":  269
                        },
                        {
                            "Z":  10463,
                            "T":  "Abschnitt",
-                           "Ms":  262
+                           "Ms":  269
                        },
                        {
                            "Z":  10618,
                            "T":  "Abschnitt",
-                           "Ms":  262
+                           "Ms":  270
                        },
                        {
                            "Z":  10621,
                            "T":  "Abschnitt",
-                           "Ms":  262
+                           "Ms":  270
                        },
                        {
                            "Z":  10623,
                            "T":  "Herstellerkennung über die ersten 3 Byte der MAC-Adresse (OU",
-                           "Ms":  262
+                           "Ms":  270
                        },
                        {
                            "Z":  10713,
                            "T":  "IPv4-Rechenhilfen (reine Berechnung, ohne Windows testbar)",
-                           "Ms":  275
+                           "Ms":  283
                        },
                        {
                            "Z":  10737,
                            "T":  "Aktiver Adapter (Standardroute mit der niedrigsten Metrik)",
-                           "Ms":  275
+                           "Ms":  283
                        },
                        {
                            "Z":  10765,
                            "T":  "Geräte im Netz: Ping-Suche, ARP, Namen, optional Anschlüsse.",
-                           "Ms":  276
+                           "Ms":  283
                        },
                        {
                            "Z":  10856,
                            "T":  "Wake-on-LAN",
-                           "Ms":  276
+                           "Ms":  283
                        },
                        {
                            "Z":  10894,
                            "T":  "Speedtest-Verlauf ($DataDir\\speedtest.csv, Trennzeichen ;, Z",
-                           "Ms":  276
+                           "Ms":  283
                        },
                        {
                            "Z":  10925,
                            "T":  "DNS-Vergleich",
-                           "Ms":  276
+                           "Ms":  283
                        },
                        {
                            "Z":  10965,
                            "T":  "WLAN: netsh wlan show networks mode=bssid (deutsch und engli",
-                           "Ms":  276
+                           "Ms":  283
                        },
                        {
                            "Z":  11030,
                            "T":  "Router-Check",
-                           "Ms":  276
+                           "Ms":  284
                        },
                        {
                            "Z":  11173,
                            "T":  "Abschnitt",
-                           "Ms":  276
+                           "Ms":  284
                        },
                        {
                            "Z":  11175,
                            "T":  "Abschnitt",
-                           "Ms":  276
+                           "Ms":  284
                        },
                        {
                            "Z":  11391,
                            "T":  "Abschnitt",
-                           "Ms":  276
+                           "Ms":  284
                        },
                        {
                            "Z":  11397,
                            "T":  "Abschnitt",
-                           "Ms":  276
+                           "Ms":  284
                        },
                        {
                            "Z":  11737,
                            "T":  "Nicht startende Dienste: Diagnose (warum?) und Reparatur (st",
-                           "Ms":  302
+                           "Ms":  312
                        },
                        {
                            "Z":  11738,
                            "T":  "WLAN optimieren (standalone, laufen in Invoke-Bg; nutzen Con",
-                           "Ms":  302
+                           "Ms":  312
                        },
                        {
                            "Z":  12034,
                            "T":  "Netzwerk dokumentieren: Erfassung (Invoke-Bg), Bewertung und",
-                           "Ms":  302
+                           "Ms":  312
                        },
                        {
                            "Z":  12136,
                            "T":  "Smart Home und Gebäudeautomation erkennen (KNXnet/IP, mDNS, ",
-                           "Ms":  302
+                           "Ms":  312
                        },
                        {
                            "Z":  12381,
                            "T":  "FRITZ!Box per TR-064 (Anmeldung nur für diesen Lauf, Zugangs",
-                           "Ms":  302
+                           "Ms":  312
                        },
                        {
                            "Z":  12454,
                            "T":  "Erreichbarkeit von außen: öffentliche IP bei Shodan Internet",
-                           "Ms":  302
+                           "Ms":  312
                        },
                        {
                            "Z":  12504,
                            "T":  "Home Assistant per langlebigem Zugriffstoken (nur lesend)",
-                           "Ms":  302
+                           "Ms":  312
                        },
                        {
                            "Z":  12517,
                            "T":  "KNX-Busmonitor (passiv): lauscht am KNX-Routing-Multicast mi",
-                           "Ms":  302
+                           "Ms":  312
                        },
                        {
                            "Z":  12545,
                            "T":  "Ablage: Einstellungen, Inventarfelder, Momentaufnahmen und V",
-                           "Ms":  302
+                           "Ms":  312
                        },
                        {
                            "Z":  12581,
                            "T":  "FRITZ!Box-Geräteliste mit dem Scan zusammenführen (Namen, An",
-                           "Ms":  302
+                           "Ms":  312
                        },
                        {
                            "Z":  12602,
                            "T":  "WLAN-Rundgang: Empfang je Raum messen und speichern",
-                           "Ms":  302
+                           "Ms":  312
                        },
                        {
                            "Z":  12617,
                            "T":  "Ergebnis aufbereiten (Oberfläche und automatische Erfassung)",
-                           "Ms":  302
+                           "Ms":  312
                        },
                        {
                            "Z":  12667,
                            "T":  "Automatische Erfassung (geplante Aufgabe \"PC-Tools Netzwerk-",
-                           "Ms":  303
+                           "Ms":  312
                        },
                        {
                            "Z":  12699,
                            "T":  "Netzwerk-Infrastruktur erkennen: Router, Firewalls, Switches",
-                           "Ms":  303
+                           "Ms":  312
                        },
                        {
                            "Z":  12806,
                            "T":  "Aufbereitung (UI-Thread, reine Datenverarbeitung)",
-                           "Ms":  303
+                           "Ms":  313
                        },
                        {
                            "Z":  13231,
                            "T":  "Geraete mit Problemen (Geraete-Manager) (standalone, laufen ",
-                           "Ms":  303
+                           "Ms":  313
                        },
                        {
                            "Z":  13377,
                            "T":  "Store-Apps, die nicht starten (standalone, laufen in Invoke-",
-                           "Ms":  303
+                           "Ms":  313
                        },
                        {
                            "Z":  13565,
                            "T":  "Windows-Reparatur: Auswertungen (ohne Windows testbar, laufe",
-                           "Ms":  303
+                           "Ms":  313
                        },
                        {
                            "Z":  14029,
                            "T":  "Windows-Reparatur: Zustand lesen (nur lesend, laufen in Invo",
-                           "Ms":  303
+                           "Ms":  313
                        },
                        {
                            "Z":  14263,
                            "T":  "Windows-Reparatur: Ausführung (Engine-Teil \"WinRepair\" und T",
-                           "Ms":  303
+                           "Ms":  313
                        },
                        {
                            "Z":  14437,
                            "T":  "Windows-Update-Doktor: Funktionsupdate-Blocker finden (Erken",
-                           "Ms":  303
+                           "Ms":  313
                        },
                        {
                            "Z":  15153,
                            "T":  "Komplett-Reparatur ohne Rückfragen (PCPflege.ps1 -FullRepair",
-                           "Ms":  303
+                           "Ms":  313
                        },
                        {
                            "Z":  15209,
                            "T":  "Code-Signierung des eigenen Skripts mit dem EIGENEN Zertifik",
-                           "Ms":  303
+                           "Ms":  313
                        },
                        {
                            "Z":  15246,
                            "T":  "Windows-Reparatur im Textfenster (PCPflege.ps1 -WinRepair, v",
-                           "Ms":  303
+                           "Ms":  313
                        },
                        {
                            "Z":  15420,
                            "T":  "PC-Tools 10.0",
-                           "Ms":  303
+                           "Ms":  313
                        },
                        {
                            "Z":  15421,
                            "T":  "Abschnitt",
-                           "Ms":  303
+                           "Ms":  313
                        },
                        {
                            "Z":  15427,
                            "T":  "Abschnitt",
-                           "Ms":  303
+                           "Ms":  313
                        },
                        {
                            "Z":  15500,
                            "T":  "Zugangsdaten für das NAS (verschlüsselt, an diesen PC gebund",
-                           "Ms":  304
+                           "Ms":  314
                        },
                        {
                            "Z":  15537,
                            "T":  "wbadmin-Ausgabe verstehen (deutsch und englisch)",
-                           "Ms":  304
+                           "Ms":  314
                        },
                        {
                            "Z":  15708,
                            "T":  "Laufwerke: kritische Volumes (EFI, Windows, Wiederherstellun",
-                           "Ms":  304
+                           "Ms":  314
                        },
                        {
                            "Z":  15824,
                            "T":  "Zeitplan: Aufgaben-XML (Wochen-/Monatsplan, Wecken, nur am N",
-                           "Ms":  304
+                           "Ms":  314
                        },
                        {
                            "Z":  15882,
                            "T":  "Verlauf ($DataDir\\Komplettsicherung\\history.json)",
-                           "Ms":  304
+                           "Ms":  314
                        },
                        {
                            "Z":  15946,
                            "T":  "Notfall-Stick: Stempel prüfen und eingesteckte PCT-NOTFALL-S",
-                           "Ms":  304
+                           "Ms":  314
                        },
                        {
                            "Z":  15989,
                            "T":  "Wiederherstellungspaket am Ziel: \\PC-Tools-Wiederherstellung",
-                           "Ms":  304
+                           "Ms":  314
                        },
                        {
                            "Z":  16207,
                            "T":  "VHDX schreibgeschützt einbinden (Prüfung und einzelne Dateie",
-                           "Ms":  304
+                           "Ms":  314
                        },
                        {
                            "Z":  16297,
                            "T":  "wbadmin ausführen: Zeilen live auswerten, Fortschritt anzeig",
-                           "Ms":  304
+                           "Ms":  314
                        },
                        {
                            "Z":  16360,
                            "T":  "Alte Versionen entfernen",
-                           "Ms":  304
+                           "Ms":  314
                        },
                        {
                            "Z":  16426,
                            "T":  "Engine-Teil \"FullBackup\"",
-                           "Ms":  304
+                           "Ms":  314
                        },
                        {
                            "Z":  16592,
                            "T":  "Alles für die Statuskarte der Oberfläche in einem Rutsch (lä",
-                           "Ms":  304
+                           "Ms":  314
                        },
                        {
                            "Z":  16622,
                            "T":  "Abschnitt",
-                           "Ms":  304
+                           "Ms":  314
                        },
                        {
                            "Z":  16630,
                            "T":  "Abschnitt",
-                           "Ms":  304
+                           "Ms":  314
                        },
                        {
                            "Z":  16635,
                            "T":  "Browser (Chromium-Familie und Firefox); Pfad-Kürzel: L = App",
-                           "Ms":  305
+                           "Ms":  315
                        },
                        {
                            "Z":  16648,
                            "T":  "Katalog aller Reinigungs-Elemente",
-                           "Ms":  305
+                           "Ms":  315
                        },
                        {
                            "Z":  16814,
                            "T":  "kleine Helfer",
-                           "Ms":  305
+                           "Ms":  315
                        },
                        {
                            "Z":  16973,
                            "T":  "Registry (Werte zählen bzw. löschen, Schlüssel bleiben beste",
-                           "Ms":  305
+                           "Ms":  315
                        },
                        {
                            "Z":  17020,
                            "T":  "SQLite (winsqlite3.dll ist Teil von Windows 10/11), Firefox-",
-                           "Ms":  305
+                           "Ms":  315
                        },
                        {
                            "Z":  17318,
                            "T":  "Abschnitt",
-                           "Ms":  305
+                           "Ms":  315
                        },
                        {
                            "Z":  17320,
                            "T":  "Abschnitt",
-                           "Ms":  305
+                           "Ms":  315
                        },
                        {
                            "Z":  17598,
                            "T":  "Abschnitt",
-                           "Ms":  305
+                           "Ms":  315
                        },
                        {
                            "Z":  17600,
                            "T":  "Abschnitt",
-                           "Ms":  305
+                           "Ms":  316
                        },
                        {
                            "Z":  17769,
                            "T":  "Nicht genutzte Programme finden (Liste) und nach EINER Bestä",
-                           "Ms":  305
+                           "Ms":  316
                        },
                        {
                            "Z":  17937,
                            "T":  "Abschnitt",
-                           "Ms":  305
+                           "Ms":  316
                        },
                        {
                            "Z":  17939,
                            "T":  "Abschnitt",
-                           "Ms":  305
+                           "Ms":  316
                        },
                        {
                            "Z":  18114,
                            "T":  "Abschnitt",
-                           "Ms":  305
+                           "Ms":  316
                        },
                        {
                            "Z":  18116,
                            "T":  "Abschnitt",
-                           "Ms":  305
+                           "Ms":  316
                        },
                        {
                            "Z":  18206,
                            "T":  "Abschnitt",
-                           "Ms":  305
+                           "Ms":  316
                        },
                        {
                            "Z":  18208,
                            "T":  "Abschnitt",
-                           "Ms":  305
+                           "Ms":  316
                        },
                        {
                            "Z":  18273,
                            "T":  "Abschnitt",
-                           "Ms":  305
+                           "Ms":  316
                        },
                        {
                            "Z":  18275,
                            "T":  "Abschnitt",
-                           "Ms":  305
+                           "Ms":  316
                        },
                        {
                            "Z":  18336,
                            "T":  "Abschnitt",
-                           "Ms":  305
+                           "Ms":  316
                        },
                        {
                            "Z":  18338,
                            "T":  "Abschnitt",
-                           "Ms":  305
+                           "Ms":  316
                        },
                        {
                            "Z":  18434,
                            "T":  "Abschnitt",
-                           "Ms":  305
+                           "Ms":  316
                        },
                        {
                            "Z":  18438,
                            "T":  "Abschnitt",
-                           "Ms":  305
+                           "Ms":  316
                        },
                        {
                            "Z":  18443,
                            "T":  "Ds: reine Logik (ohne Windows testbar)",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  18604,
                            "T":  "Ds: Windows-Teil (Engine und Oberfläche)",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  18762,
                            "T":  "Ok: reine Logik (ohne Windows testbar)",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  18763,
                            "T":  "15.6: Arbeitsmaschine - maximale Leistung (Energieplan, CPU,",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  18911,
                            "T":  "Ok: Windows-Teil (Engine)",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  19196,
                            "T":  "Abschnitt",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  19199,
                            "T":  "Abschnitt",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  19311,
                            "T":  "powercfg /batteryreport /xml",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  19386,
                            "T":  "powercfg /srumutil /csv (Energieverbrauch je App)",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  19458,
                            "T":  "powercfg /energy (HTML-Bericht auswerten)",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  19534,
                            "T":  "powercfg /a (verfügbare Standby-Arten)",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  19565,
                            "T":  "powercfg /requests (was verhindert den Standby)",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  19592,
                            "T":  "powercfg /waketimers",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  19613,
                            "T":  "powercfg /lastwake",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  19627,
                            "T":  "powercfg /devicequery",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  19631,
                            "T":  "powercfg /list",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  19642,
                            "T":  "powercfg /sleepstudy /xml (Modern Standby)",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  19689,
                            "T":  "Akku- und USV-Daten (WMI)",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  19885,
                            "T":  "Ladegrenze (Hersteller-Schnittstellen)",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  19939,
                            "T":  "15.8: Akku-Pflege mit einem Klick (Ladegrenze je Hersteller)",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  20103,
                            "T":  "Expertenmodus ThinkPad: Ladeschwellen direkt über den Lenovo",
-                           "Ms":  306
+                           "Ms":  316
                        },
                        {
                            "Z":  20161,
                            "T":  "Kalibrier-Assistent: korrigiert die Prozentanzeige (nicht di",
-                           "Ms":  568
+                           "Ms":  316
                        },
                        {
                            "Z":  20247,
                            "T":  "Abschnitt",
-                           "Ms":  568
+                           "Ms":  316
                        },
                        {
                            "Z":  20257,
                            "T":  "Abschnitt",
-                           "Ms":  568
+                           "Ms":  316
                        },
                        {
                            "Z":  20265,
                            "T":  "Zeit und Anzeige (reine Aufbereitung, überall nutzbar)",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20290,
                            "T":  "Online-Logik: zuletzt gesehen = jüngste Meldung aus Status, ",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20308,
                            "T":  "Datensicherung: Zustand aus backup_last.json (Invoke-BackupJ",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20320,
                            "T":  "Neustart-Pending (Registry, schnell)",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20332,
                            "T":  "Zwischenspeicher für teure Werte (Ereignisse, Windows-Update",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20351,
                            "T":  "Zustands-Score-Verlauf kompakt für den Status",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20368,
                            "T":  "Zusatzfelder für den Status: reine Zusammenführung (testbar)",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20441,
                            "T":  "Lebenszeichen (alle 10 Minuten aus der Fernaufträge-Aufgabe)",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20461,
                            "T":  "Protokoll-Auszug für das Dashboard",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20488,
                            "T":  "Auftragsschlüssel (HMAC-SHA256). Gespeichert: abgeleiteter S",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20533,
                            "T":  "Aufträge senden (gleiches Format wie Send-FleetJob, plus Pc,",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20555,
                            "T":  "Ordnerrechte: wer darf Aufträge ablegen? (reine Bewertung + ",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20577,
                            "T":  "Annahme-Prüfung eines Auftrags (zusätzlich zur Whitelist $Fl",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20599,
                            "T":  "Neustart / Herunterfahren mit Wartezeit und Nachricht (msg.e",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20629,
                            "T":  "Selbsttest ohne Oberfläche (gleiche Prüfungen wie Einstellun",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20687,
                            "T":  "Notfall-Stick-Status (eingesteckte Sticks + letzte Erstellun",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20727,
                            "T":  "Daten aus dem gemeinsamen Ordner lesen (eigenständig: läuft ",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20762,
                            "T":  "Aufbereitung für Tabellen und Kacheln (rein, testbar)",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20897,
                            "T":  "\"Benachrichtigung bei Problem\": Regeln (rein) + Sperrdatei g",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20975,
                            "T":  "Zusätze bei jedem Lauf der Fernaufträge-Aufgabe (alle 10 Min",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20988,
                            "T":  "Abschnitt",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  20992,
                            "T":  "Abschnitt",
-                           "Ms":  571
+                           "Ms":  319
                        },
                        {
                            "Z":  21030,
                            "T":  "OpenAI-kompatibel: Anfrage aus dem internen (Anthropic-)Verl",
-                           "Ms":  571
+                           "Ms":  320
                        },
                        {
                            "Z":  21151,
                            "T":  "JSON (eigener, verlässlicher Serialisierer für PS 5.1 und 7)",
-                           "Ms":  571
+                           "Ms":  320
                        },
                        {
                            "Z":  21187,
                            "T":  "Werkzeuge (tools) für die API",
-                           "Ms":  571
+                           "Ms":  320
                        },
                        {
                            "Z":  21216,
                            "T":  "Anfrage bauen",
-                           "Ms":  571
+                           "Ms":  320
                        },
                        {
                            "Z":  21225,
                            "T":  "Antwort auswerten",
-                           "Ms":  571
+                           "Ms":  320
                        },
                        {
                            "Z":  21267,
                            "T":  "Verständliche Fehlermeldungen",
-                           "Ms":  571
+                           "Ms":  320
                        },
                        {
                            "Z":  21301,
                            "T":  "HTTP (läuft in Invoke-Bg; UTF-8-Bytes, TLS 1.2, Windows-Prox",
-                           "Ms":  571
+                           "Ms":  320
                        },
                        {
                            "Z":  21372,
                            "T":  "Ollama (kostenlose lokale KI) - alles im Hintergrund",
-                           "Ms":  571
+                           "Ms":  320
                        },
                        {
                            "Z":  21424,
                            "T":  "KI 13.9: Daten für die Lese-Werkzeuge (alles nur lesen)",
-                           "Ms":  572
+                           "Ms":  320
                        },
                        {
                            "Z":  21561,
                            "T":  "Verlauf kürzen (Werkzeug-Paare bleiben gültig)",
-                           "Ms":  572
+                           "Ms":  320
                        },
                        {
                            "Z":  21587,
                            "T":  "Verbrauch je Monat (Token aus dem usage-Feld)",
-                           "Ms":  572
+                           "Ms":  320
                        },
                        {
                            "Z":  21622,
                            "T":  "API-Schlüssel (DPAPI, je PC eigene Datei - auch portabel auf",
-                           "Ms":  572
+                           "Ms":  320
                        },
                        {
                            "Z":  21672,
                            "T":  "Datenschutz: offensichtliche Geheimnisse vor dem Senden unke",
-                           "Ms":  572
+                           "Ms":  320
                        },
                        {
                            "Z":  21690,
                            "T":  "Protokoll-Zusammenfassung (letzter Lauf)",
-                           "Ms":  572
+                           "Ms":  320
                        },
                        {
                            "Z":  21708,
                            "T":  "System-Prompt",
-                           "Ms":  572
+                           "Ms":  320
                        },
                        {
                            "Z":  21794,
                            "T":  "Markdown-light (fett, kursiv, Inline-Code, Listen, Codeblöck",
-                           "Ms":  572
+                           "Ms":  320
                        },
                        {
                            "Z":  21917,
                            "T":  "Aufruf über Verknüpfung oder Anmelde-Aufgabe (ohne Oberfläch",
-                           "Ms":  573
+                           "Ms":  322
                        },
                        {
                            "Z":  21944,
                            "T":  "Geplante Komplettsicherung (Aufgabe \"PC-Tools Komplettsicher",
-                           "Ms":  573
+                           "Ms":  322
                        },
                        {
                            "Z":  21967,
                            "T":  "Geplante Datensicherung (Aufgabe \"PC-Tools Sicherung\")",
-                           "Ms":  573
+                           "Ms":  322
                        },
                        {
                            "Z":  22043,
                            "T":  "Toolbox automatisch aktuell halten (von der Oberfläche als e",
-                           "Ms":  573
+                           "Ms":  322
                        },
                        {
                            "Z":  22051,
                            "T":  "Netzwerk-Dokumentation automatisch (Aufgabe als SYSTEM, wöch",
-                           "Ms":  573
+                           "Ms":  322
                        },
                        {
                            "Z":  22056,
                            "T":  "Fernaufträge von \"Meine PCs\" (Aufgabe als SYSTEM alle 10 Min",
-                           "Ms":  573
+                           "Ms":  322
                        },
                        {
                            "Z":  22063,
                            "T":  "Netzwerk-Notfall im Textfenster (vom USB-Stick: Netzwerk-Not",
-                           "Ms":  573
+                           "Ms":  322
                        },
                        {
                            "Z":  22069,
                            "T":  "Windows-Reparatur im Textfenster (vom USB-Stick: Windows-Rep",
-                           "Ms":  573
+                           "Ms":  322
                        },
                        {
                            "Z":  22075,
                            "T":  "Komplett-Reparatur (Komplett-Reparatur.cmd): tiefgreifend, o",
-                           "Ms":  573
+                           "Ms":  322
                        },
                        {
                            "Z":  22081,
                            "T":  "Skript mit eigenem Zertifikat signieren (PCPflege.ps1 -Sign)",
-                           "Ms":  573
+                           "Ms":  322
                        },
                        {
                            "Z":  22086,
                            "T":  "Netzwerk-Tiefenanalyse (Netzwerk-Tiefenanalyse.cmd): alle Da",
-                           "Ms":  573
+                           "Ms":  322
                        },
                        {
                            "Z":  22092,
                            "T":  "Erster Start nach vollautomatischer Windows-Installation (vo",
-                           "Ms":  573
+                           "Ms":  322
                        },
                        {
                            "Z":  22099,
                            "T":  "Abschnitt",
-                           "Ms":  573
+                           "Ms":  322
                        },
                        {
                            "Z":  22101,
                            "T":  "Abschnitt",
-                           "Ms":  573
+                           "Ms":  322
                        },
                        {
                            "Z":  22107,
                            "T":  "Startschutz (9.3): startet eine neue Version zweimal hintere",
-                           "Ms":  573
+                           "Ms":  323
                        },
                        {
                            "Z":  22141,
                            "T":  "Hell / Dunkel (wie Windows oder fest eingestellt)",
-                           "Ms":  701
+                           "Ms":  470
                        },
                        {
                            "Z":  22354,
                            "T":  "Ninite-Katalog (Kategorie|/select-Name|Beschreibung)",
-                           "Ms":  1067
+                           "Ms":  831
                        },
                        {
                            "Z":  22629,
                            "T":  "Geräteprofile (n: = Ninite, w: = winget-ID|Anzeigename, führ",
-                           "Ms":  1068
+                           "Ms":  831
                        },
                        {
                            "Z":  22695,
                            "T":  "Seiten",
-                           "Ms":  1068
+                           "Ms":  831
                        },
                        {
                            "Z":  22697,
                            "T":  "Tabellen (DataGrid) - Spalten: Überschrift|Bindung|Breite[|",
-                           "Ms":  1068
+                           "Ms":  831
                        },
                        {
                            "Z":  22726,
                            "T":  "Übersicht: zusätzliche Karten",
-                           "Ms":  1068
+                           "Ms":  831
                        },
                        {
                            "Z":  22747,
                            "T":  "Task-Manager",
-                           "Ms":  1075
+                           "Ms":  840
                        },
                        {
                            "Z":  22778,
                            "T":  "Fehlerdaten",
-                           "Ms":  1086
+                           "Ms":  853
                        },
                        {
                            "Z":  22809,
                            "T":  "Computerverwaltung",
-                           "Ms":  1111
+                           "Ms":  881
                        },
                        {
                            "Z":  22965,
                            "T":  "Treiber",
-                           "Ms":  1136
+                           "Ms":  926
                        },
                        {
                            "Z":  22997,
                            "T":  "Windows und Office",
-                           "Ms":  1139
+                           "Ms":  933
                        },
                        {
                            "Z":  23027,
                            "T":  "Neustart, Herunterfahren, BIOS",
-                           "Ms":  1143
+                           "Ms":  942
                        },
                        {
                            "Z":  23042,
                            "T":  "Fehlersuche und Reparatur",
-                           "Ms":  1144
+                           "Ms":  945
                        },
                        {
                            "Z":  23081,
                            "T":  "Individualisieren",
-                           "Ms":  1146
+                           "Ms":  949
                        },
                        {
                            "Z":  23153,
                            "T":  "Sicherheit",
-                           "Ms":  1169
+                           "Ms":  1064
                        },
                        {
                            "Z":  23207,
                            "T":  "Handbuch (wird mit jeder Version gepflegt)",
-                           "Ms":  1172
+                           "Ms":  1070
                        },
                        {
                            "Z":  23566,
                            "T":  "Meine PCs, Änderungen, Gerätezustand",
-                           "Ms":  1173
+                           "Ms":  1071
                        },
                        {
                            "Z":  23604,
                            "T":  "Apps entfernen, Datenschutz, Netzwerk, Speicherplatz",
-                           "Ms":  1332
+                           "Ms":  1078
                        },
                        {
                            "Z":  23714,
                            "T":  "Datensicherung",
-                           "Ms":  1347
+                           "Ms":  1103
                        },
                        {
                            "Z":  23752,
                            "T":  "PC-Umzug",
-                           "Ms":  1352
+                           "Ms":  1109
                        },
                        {
                            "Z":  24347,
                            "T":  "Version 7: neue Seiten",
-                           "Ms":  1392
+                           "Ms":  1294
                        },
                        {
                            "Z":  24370,
                            "T":  "Einrichtungs-Assistent",
-                           "Ms":  1393
+                           "Ms":  1294
                        },
                        {
                            "Z":  24456,
                            "T":  "Neugerät-Check",
-                           "Ms":  1409
+                           "Ms":  1317
                        },
                        {
                            "Z":  24468,
                            "T":  "Automatische Windows-Installation (Antwortdatei)",
-                           "Ms":  1409
+                           "Ms":  1317
                        },
                        {
                            "Z":  24494,
                            "T":  "Einstellungen übertragen",
-                           "Ms":  1412
+                           "Ms":  1323
                        },
                        {
                            "Z":  24506,
                            "T":  "Konten, Laufwerke, Drucker",
-                           "Ms":  1414
+                           "Ms":  1326
                        },
                        {
                            "Z":  24523,
                            "T":  "Update-Steuerung",
-                           "Ms":  1416
+                           "Ms":  1329
                        },
                        {
                            "Z":  24552,
                            "T":  "Sicherheitslücken",
-                           "Ms":  1421
+                           "Ms":  1345
                        },
                        {
                            "Z":  24567,
                            "T":  "Meine PCs: Fernaufträge und Anbindung",
-                           "Ms":  1422
+                           "Ms":  1348
                        },
                        {
                            "Z":  24587,
                            "T":  "BIOS-Seite: Garantie",
-                           "Ms":  1428
+                           "Ms":  1355
                        },
                        {
                            "Z":  24593,
                            "T":  "Treiber-Seite: Hersteller-Treiberpaket",
-                           "Ms":  1429
+                           "Ms":  1356
                        },
                        {
                            "Z":  24600,
                            "T":  "Drucker und Scanner",
-                           "Ms":  1429
+                           "Ms":  1357
                        },
                        {
                            "Z":  24631,
                            "T":  "Netzwerk-Sicherheit",
-                           "Ms":  1431
+                           "Ms":  1360
                        },
                        {
                            "Z":  24654,
                            "T":  "Treiber- und Update-Seite: Erweiterungen (7.2)",
-                           "Ms":  1433
+                           "Ms":  1364
                        },
                        {
                            "Z":  24700,
                            "T":  "Netzwerk-Diagnose",
-                           "Ms":  1445
+                           "Ms":  1383
                        },
                        {
                            "Z":  24745,
                            "T":  "Microsoft Surface",
-                           "Ms":  1448
+                           "Ms":  1390
                        },
                        {
                            "Z":  24785,
                            "T":  "Toolbox und Software-Kiosk (Seiten-XAML)",
-                           "Ms":  1453
+                           "Ms":  1397
                        },
                        {
                            "Z":  24855,
                            "T":  "Übersicht: Karte \"Zustands-Score\" (mit Ring, Trend, Verlauf ",
-                           "Ms":  1458
+                           "Ms":  1406
                        },
                        {
                            "Z":  24895,
                            "T":  "Hardware-Test (Testzentrum mit Prüfprotokoll)",
-                           "Ms":  1460
+                           "Ms":  1408
                        },
                        {
                            "Z":  24999,
                            "T":  "Notfall-Stick",
-                           "Ms":  1479
+                           "Ms":  1434
                        },
                        {
                            "Z":  25071,
                            "T":  "Fernhilfe",
-                           "Ms":  1528
+                           "Ms":  1447
                        },
                        {
                            "Z":  25122,
                            "T":  "Netzwerk-Werkzeuge und Geräte-Akte (Seiten)",
-                           "Ms":  1536
+                           "Ms":  1459
                        },
                        {
                            "Z":  25208,
                            "T":  "Geräte-Akte",
-                           "Ms":  1551
+                           "Ms":  1484
                        },
                        {
                            "Z":  25265,
                            "T":  "Windows-Reparatur (Seite, Version 9.1) - braucht $WrCategori",
-                           "Ms":  1558
+                           "Ms":  1495
                        },
                        {
                            "Z":  25430,
                            "T":  "Komplettsicherung (Seite)",
-                           "Ms":  1585
+                           "Ms":  1530
                        },
                        {
                            "Z":  25561,
                            "T":  "PC-Reiniger (Seiten-XAML)",
-                           "Ms":  1598
+                           "Ms":  1550
                        },
                        {
                            "Z":  25643,
                            "T":  "Bereich Reinigung",
-                           "Ms":  1605
+                           "Ms":  1558
                        },
                        {
                            "Z":  25700,
                            "T":  "Bereich Registry",
-                           "Ms":  1606
+                           "Ms":  1563
                        },
                        {
                            "Z":  25727,
                            "T":  "Bereich Programme",
-                           "Ms":  1613
+                           "Ms":  1573
                        },
                        {
                            "Z":  25766,
                            "T":  "Bereich Browser-Erweiterungen",
-                           "Ms":  1615
+                           "Ms":  1578
                        },
                        {
                            "Z":  25779,
                            "T":  "Bereich Kontextmenü",
-                           "Ms":  1616
+                           "Ms":  1582
                        },
                        {
                            "Z":  25793,
                            "T":  "Bereich Geplante Aufgaben",
-                           "Ms":  1617
+                           "Ms":  1584
                        },
                        {
                            "Z":  25803,
                            "T":  "Bereich Laufwerk säubern",
-                           "Ms":  1618
+                           "Ms":  1586
                        },
                        {
                            "Z":  25820,
                            "T":  "PC-Tools 10 (Team D): Ein-Klick-Optimierung (Übersicht) und ",
-                           "Ms":  1619
+                           "Ms":  1590
                        },
                        {
                            "Z":  25916,
                            "T":  "Akku und Energie (Seiten-XAML, 10.0)",
-                           "Ms":  1621
+                           "Ms":  1594
                        },
                        {
                            "Z":  26064,
                            "T":  "PC-Tools 10: Fernwartungs-Dashboard (Fd) oben auf der Seite ",
-                           "Ms":  1649
+                           "Ms":  1644
                        },
                        {
                            "Z":  26136,
                            "T":  "KI-Assistent (Seiten-XAML, Version 10.0) - braucht $AiModels",
-                           "Ms":  1672
+                           "Ms":  1671
                        },
                        {
                            "Z":  26270,
                            "T":  "Server-Tools (nur auf Windows Server sichtbar)",
-                           "Ms":  1679
+                           "Ms":  1680
                        },
                        {
                            "Z":  26292,
                            "T":  "Seiten: WLAN optimieren, Netzwerk dokumentieren",
-                           "Ms":  1680
+                           "Ms":  1682
                        },
                        {
                            "Z":  26344,
                            "T":  "14.8: neue Karten (Treiber offline, Leistungstest, Leere Ord",
-                           "Ms":  1694
+                           "Ms":  1693
                        },
                        {
                            "Z":  26701,
                            "T":  "15.7.2: Touch-Bedienung - mit dem Finger scrollen (Touchscre",
-                           "Ms":  1704
+                           "Ms":  1710
                        },
                        {
                            "Z":  26773,
                            "T":  "Fehler in der Oberfläche abfangen statt abstürzen (9.3)",
-                           "Ms":  2517
+                           "Ms":  2782
                        },
                        {
                            "Z":  26798,
                            "T":  "14.9: schneller Start - Arbeit nach dem Anzeigen bzw. erst b",
-                           "Ms":  2593
+                           "Ms":  2881
                        },
                        {
                            "Z":  27077,
                            "T":  "Hintergrund-Lauf (eigener Prozess)",
-                           "Ms":  2613
+                           "Ms":  2901
                        },
                        {
                            "Z":  27174,
                            "T":  "Neues Gerät: Profile",
-                           "Ms":  2613
+                           "Ms":  2901
                        },
                        {
                            "Z":  27306,
                            "T":  "Virenschutz",
-                           "Ms":  2613
+                           "Ms":  2902
                        },
                        {
                            "Z":  27343,
                            "T":  "Desktop aufräumen",
-                           "Ms":  2613
+                           "Ms":  2902
                        },
                        {
                            "Z":  27525,
                            "T":  "Desktop-Symbole anordnen (Oberfläche)",
-                           "Ms":  2613
+                           "Ms":  2902
                        },
                        {
                            "Z":  27566,
                            "T":  "Verknüpfungen in Kategorie-Ordner einsortieren",
-                           "Ms":  2613
+                           "Ms":  2902
                        },
                        {
                            "Z":  27621,
                            "T":  "Monitore",
-                           "Ms":  2613
+                           "Ms":  2902
                        },
                        {
                            "Z":  27767,
                            "T":  "Abschnitt",
-                           "Ms":  2618
+                           "Ms":  2907
                        },
                        {
                            "Z":  27769,
                            "T":  "Abschnitt",
-                           "Ms":  2618
+                           "Ms":  2907
                        },
                        {
                            "Z":  27886,
                            "T":  "Abschnitt",
-                           "Ms":  2619
+                           "Ms":  2908
                        },
                        {
                            "Z":  27888,
                            "T":  "Abschnitt",
-                           "Ms":  2620
+                           "Ms":  2908
                        },
                        {
                            "Z":  27953,
                            "T":  "Abschnitt",
-                           "Ms":  2620
+                           "Ms":  2908
                        },
                        {
                            "Z":  27955,
                            "T":  "Abschnitt",
-                           "Ms":  2620
+                           "Ms":  2908
                        },
                        {
                            "Z":  28069,
                            "T":  "Abschnitt",
-                           "Ms":  2623
+                           "Ms":  2912
                        },
                        {
                            "Z":  28071,
                            "T":  "Abschnitt",
-                           "Ms":  2623
+                           "Ms":  2912
                        },
                        {
                            "Z":  28095,
                            "T":  "Abschnitt",
-                           "Ms":  2623
+                           "Ms":  2912
                        },
                        {
                            "Z":  28097,
                            "T":  "Abschnitt",
-                           "Ms":  2623
+                           "Ms":  2912
                        },
                        {
                            "Z":  28114,
                            "T":  "Dienste",
-                           "Ms":  2623
+                           "Ms":  2912
                        },
                        {
                            "Z":  28165,
                            "T":  "Geräte",
-                           "Ms":  2623
+                           "Ms":  2912
                        },
                        {
                            "Z":  28214,
                            "T":  "Aufgabenplanung",
-                           "Ms":  2623
+                           "Ms":  2912
                        },
                        {
                            "Z":  28260,
                            "T":  "Ereignisse",
-                           "Ms":  2623
+                           "Ms":  2912
                        },
                        {
                            "Z":  28288,
                            "T":  "Benutzer und Gruppen",
-                           "Ms":  2623
+                           "Ms":  2912
                        },
                        {
                            "Z":  28351,
                            "T":  "Freigaben",
-                           "Ms":  2624
+                           "Ms":  2912
                        },
                        {
                            "Z":  28394,
                            "T":  "Programme",
-                           "Ms":  2624
+                           "Ms":  2912
                        },
                        {
                            "Z":  28417,
                            "T":  "Datenträger bereinigen, initialisieren, formatieren (aus Dis",
-                           "Ms":  2624
+                           "Ms":  2912
                        },
                        {
                            "Z":  28736,
                            "T":  "Treiber (Oberfläche)",
-                           "Ms":  2625
+                           "Ms":  2913
                        },
                        {
                            "Z":  28812,
                            "T":  "Treiberliste und Intel-Geräte (Oberfläche)",
-                           "Ms":  2625
+                           "Ms":  2913
                        },
                        {
                            "Z":  28897,
                            "T":  "Windows und Office (Oberfläche)",
-                           "Ms":  2625
+                           "Ms":  2913
                        },
                        {
                            "Z":  28971,
                            "T":  "Neustart und BIOS (Oberfläche)",
-                           "Ms":  2625
+                           "Ms":  2913
                        },
                        {
                            "Z":  29120,
                            "T":  "Fehlersuche und Reparatur (Oberfläche)",
-                           "Ms":  2629
+                           "Ms":  2917
                        },
                        {
                            "Z":  29350,
                            "T":  "Individualisieren (Oberfläche)",
-                           "Ms":  2629
+                           "Ms":  2917
                        },
                        {
                            "Z":  29406,
                            "T":  "BIOS / UEFI: alle Einstellungen (Lenovo, HP, Dell) und Firmw",
-                           "Ms":  2629
+                           "Ms":  2917
                        },
                        {
                            "Z":  29719,
                            "T":  "Sicherheit (Oberfläche)",
-                           "Ms":  2631
+                           "Ms":  2919
                        },
                        {
                            "Z":  30068,
                            "T":  "Meine PCs (Oberfläche)",
-                           "Ms":  2631
+                           "Ms":  2919
                        },
                        {
                            "Z":  30125,
                            "T":  "Änderungen (Oberfläche)",
-                           "Ms":  2631
+                           "Ms":  2919
                        },
                        {
                            "Z":  30183,
                            "T":  "Gerätezustand (Oberfläche)",
-                           "Ms":  2631
+                           "Ms":  2919
                        },
                        {
                            "Z":  30266,
                            "T":  "Apps entfernen (Oberfläche)",
-                           "Ms":  2631
+                           "Ms":  2919
                        },
                        {
                            "Z":  30293,
                            "T":  "Datenschutz (Oberfläche)",
-                           "Ms":  2631
+                           "Ms":  2919
                        },
                        {
                            "Z":  30342,
                            "T":  "Netzwerk (Oberfläche)",
-                           "Ms":  2631
+                           "Ms":  2919
                        },
                        {
                            "Z":  30399,
                            "T":  "Speicherplatz (Oberfläche)",
-                           "Ms":  2631
+                           "Ms":  2919
                        },
                        {
                            "Z":  30542,
                            "T":  "Datensicherung (Oberfläche)",
-                           "Ms":  2631
+                           "Ms":  2919
                        },
                        {
                            "Z":  30615,
                            "T":  "PC-Umzug (Oberfläche)",
-                           "Ms":  2631
+                           "Ms":  2919
                        },
                        {
                            "Z":  30774,
                            "T":  "Tuning: Windows-Optimierungen",
-                           "Ms":  2632
+                           "Ms":  2919
                        },
                        {
                            "Z":  31023,
                            "T":  "Alle Optimierungen: jede Tuning-Einstellung mit einem Klick ",
-                           "Ms":  2632
+                           "Ms":  2920
                        },
                        {
                            "Z":  31048,
                            "T":  "Mega-Leistung: ein Klick auf maximale Leistung",
-                           "Ms":  2632
+                           "Ms":  2920
                        },
                        {
                            "Z":  31095,
                            "T":  "Tuning: Autostart-Manager",
-                           "Ms":  2632
+                           "Ms":  2920
                        },
                        {
                            "Z":  31290,
                            "T":  "14.7: Taskleiste aufräumen (Infobereich-Symbole, Taskleisten",
-                           "Ms":  2632
+                           "Ms":  2920
                        },
                        {
                            "Z":  31379,
                            "T":  "Update mit Fortschrittsanzeige und Neustart-Angebote",
-                           "Ms":  2632
+                           "Ms":  2920
                        },
                        {
                            "Z":  31551,
                            "T":  "Selbst-Update (Oberfläche)",
-                           "Ms":  2632
+                           "Ms":  2920
                        },
                        {
                            "Z":  31600,
                            "T":  "Einstellungen",
-                           "Ms":  2632
+                           "Ms":  2920
                        },
                        {
                            "Z":  31795,
                            "T":  "Ninite: Programmauswahl",
-                           "Ms":  2632
+                           "Ms":  2920
                        },
                        {
                            "Z":  32105,
                            "T":  "Ereignisse",
-                           "Ms":  2643
+                           "Ms":  2931
                        },
                        {
                            "Z":  32429,
                            "T":  "Start",
-                           "Ms":  2731
+                           "Ms":  3022
                        },
                        {
                            "Z":  32494,
                            "T":  "Übersicht, Task-Manager, Fehlerdaten, Computerverwaltung: Er",
-                           "Ms":  2860
+                           "Ms":  3110
                        },
                        {
                            "Z":  32822,
                            "T":  "Lizenzen (Oberfläche)",
-                           "Ms":  2978
+                           "Ms":  3234
                        },
                        {
                            "Z":  33041,
                            "T":  "PDF-Bericht",
-                           "Ms":  2979
+                           "Ms":  3236
                        },
                        {
                            "Z":  33157,
                            "T":  "Sorgenfrei-Modus",
-                           "Ms":  2979
+                           "Ms":  3236
                        },
                        {
                            "Z":  33202,
                            "T":  "Suche (Strg+K)",
-                           "Ms":  2979
+                           "Ms":  3236
                        },
                        {
                            "Z":  33331,
                            "T":  "BIOS / UEFI (Oberfläche)",
-                           "Ms":  3100
+                           "Ms":  3385
                        },
                        {
                            "Z":  33449,
                            "T":  "15.8: BIOS/UEFI mit einem Klick optimieren (Lenovo, HP, Dell",
-                           "Ms":  3100
+                           "Ms":  3385
                        },
                        {
                            "Z":  33565,
                            "T":  "15.8: Embedded Controller (EC) - Expertenwerkzeug. Nur nach ",
-                           "Ms":  3101
+                           "Ms":  3385
                        },
                        {
                            "Z":  33867,
                            "T":  "Einrichtungs-Assistent (Oberfläche)",
-                           "Ms":  3110
+                           "Ms":  3394
                        },
                        {
                            "Z":  34027,
                            "T":  "Eigene Profile (Seite Neues Gerät)",
-                           "Ms":  3116
+                           "Ms":  3400
                        },
                        {
                            "Z":  34112,
                            "T":  "Automatische Installation (Oberfläche)",
-                           "Ms":  3117
+                           "Ms":  3400
                        },
                        {
                            "Z":  34165,
                            "T":  "Neugerät-Check (Oberfläche)",
-                           "Ms":  3117
+                           "Ms":  3401
                        },
                        {
                            "Z":  34468,
                            "T":  "Einstellungen übertragen (Oberfläche)",
-                           "Ms":  3122
+                           "Ms":  3405
                        },
                        {
                            "Z":  34515,
                            "T":  "Konten und Netzwerk (Oberfläche)",
-                           "Ms":  3125
+                           "Ms":  3408
                        },
                        {
                            "Z":  34592,
                            "T":  "Update-Steuerung (Oberfläche)",
-                           "Ms":  3126
+                           "Ms":  3410
                        },
                        {
                            "Z":  34656,
                            "T":  "Sicherheitslücken (Oberfläche)",
-                           "Ms":  3132
+                           "Ms":  3415
                        },
                        {
                            "Z":  34694,
                            "T":  "Meine PCs: Fernaufträge und Anbindung (Oberfläche)",
-                           "Ms":  3136
+                           "Ms":  3420
                        },
                        {
                            "Z":  34754,
                            "T":  "Garantie (Seite BIOS)",
-                           "Ms":  3138
+                           "Ms":  3422
                        },
                        {
                            "Z":  34772,
                            "T":  "Hersteller-Treiberpaket (Seite Treiber)",
-                           "Ms":  3139
+                           "Ms":  3423
                        },
                        {
                            "Z":  34784,
                            "T":  "Oberfläche: sanftes Einblenden beim Seitenwechsel",
-                           "Ms":  3139
+                           "Ms":  3423
                        },
                        {
                            "Z":  34798,
                            "T":  "Suche: neue Seiten und Aktionen",
-                           "Ms":  3140
+                           "Ms":  3424
                        },
                        {
                            "Z":  34818,
                            "T":  "Drucker und Scanner (Oberfläche)",
-                           "Ms":  3150
+                           "Ms":  3434
                        },
                        {
                            "Z":  35080,
                            "T":  "Netzwerk-Sicherheit (Oberfläche)",
-                           "Ms":  3159
+                           "Ms":  3447
                        },
                        {
                            "Z":  35313,
                            "T":  "Treiber-Seite: Update-Center, Details, Treiberspeicher, Verl",
-                           "Ms":  3166
+                           "Ms":  3457
                        },
                        {
                            "Z":  35478,
                            "T":  "Update-Seite: Stand, Programm-Updates, Windows-Updates, Verl",
-                           "Ms":  3168
+                           "Ms":  3461
                        },
                        {
                            "Z":  35591,
                            "T":  "PC-Tools 9.0 (Oberfläche)",
-                           "Ms":  3174
+                           "Ms":  3468
                        },
                        {
                            "Z":  35592,
                            "T":  "Toolbox und Software-Kiosk (Oberfläche)",
-                           "Ms":  3174
+                           "Ms":  3468
                        },
                        {
                            "Z":  35602,
                            "T":  "kleine Bausteine für Kacheln (WPF-Objekte)",
-                           "Ms":  3175
+                           "Ms":  3469
                        },
                        {
                            "Z":  35681,
                            "T":  "Installationsstatus (winget export + \"Programme und Features",
-                           "Ms":  3175
+                           "Ms":  3469
                        },
                        {
                            "Z":  35734,
                            "T":  "Abschnitt",
-                           "Ms":  3175
+                           "Ms":  3469
                        },
                        {
                            "Z":  35736,
                            "T":  "Abschnitt",
-                           "Ms":  3175
+                           "Ms":  3469
                        },
                        {
                            "Z":  36086,
                            "T":  "Abschnitt",
-                           "Ms":  3175
+                           "Ms":  3469
                        },
                        {
                            "Z":  36088,
                            "T":  "Abschnitt",
-                           "Ms":  3175
+                           "Ms":  3469
                        },
                        {
                            "Z":  36133,
                            "T":  "Rollen-Kacheln",
-                           "Ms":  3175
+                           "Ms":  3469
                        },
                        {
                            "Z":  36191,
                            "T":  "Programmliste der gewählten Rolle",
-                           "Ms":  3175
+                           "Ms":  3469
                        },
                        {
                            "Z":  36354,
                            "T":  "Katalog \"Einzelne Programme\"",
-                           "Ms":  3175
+                           "Ms":  3469
                        },
                        {
                            "Z":  36443,
                            "T":  "winget-Suche (Dialog)",
-                           "Ms":  3175
+                           "Ms":  3469
                        },
                        {
                            "Z":  36556,
                            "T":  "Seiten einrichten",
-                           "Ms":  3175
+                           "Ms":  3469
                        },
                        {
                            "Z":  36575,
                            "T":  "Ereignisse",
-                           "Ms":  3175
+                           "Ms":  3469
                        },
                        {
                            "Z":  36648,
                            "T":  "Hardware-Test (Oberfläche) - Testbausteine in C# (laufen in ",
-                           "Ms":  3191
+                           "Ms":  3487
                        },
                        {
                            "Z":  37143,
                            "T":  "Diagramme (Linien auf einem Canvas, mit Achsen, Gitter und L",
-                           "Ms":  3191
+                           "Ms":  3487
                        },
                        {
                            "Z":  37239,
                            "T":  "Hardware-Test: Ergebnisse, Kacheln, Gerätedaten",
-                           "Ms":  3191
+                           "Ms":  3487
                        },
                        {
                            "Z":  37363,
                            "T":  "gemeinsamer Takt für die laufenden Tests",
-                           "Ms":  3191
+                           "Ms":  3487
                        },
                        {
                            "Z":  37382,
                            "T":  "Arbeitsspeicher",
-                           "Ms":  3192
+                           "Ms":  3488
                        },
                        {
                            "Z":  37444,
                            "T":  "Datenträger-Lesetest",
-                           "Ms":  3192
+                           "Ms":  3488
                        },
                        {
                            "Z":  37499,
                            "T":  "Prozessor-Belastungstest",
-                           "Ms":  3192
+                           "Ms":  3488
                        },
                        {
                            "Z":  37574,
                            "T":  "Akku-Test (3-Minuten-Messung ohne Netzteil)",
-                           "Ms":  3192
+                           "Ms":  3488
                        },
                        {
                            "Z":  37653,
                            "T":  "Bildschirm-Pixeltest (Vollbild) und Pixel-Wiederbeleber",
-                           "Ms":  3193
+                           "Ms":  3489
                        },
                        {
                            "Z":  37744,
                            "T":  "Tastatur-Test (deutsches QWERTZ-Layout)",
-                           "Ms":  3193
+                           "Ms":  3489
                        },
                        {
                            "Z":  37840,
                            "T":  "Touch/Stift-Test (Vollbild-Zeichenfläche mit Abdeckungsraste",
-                           "Ms":  3193
+                           "Ms":  3489
                        },
                        {
                            "Z":  37908,
                            "T":  "Prüfprotokoll (PDF)",
-                           "Ms":  3193
+                           "Ms":  3489
                        },
                        {
                            "Z":  37950,
                            "T":  "Hardware-Test: Knöpfe",
-                           "Ms":  3193
+                           "Ms":  3489
                        },
                        {
                            "Z":  37987,
                            "T":  "Zustands-Score (Karte auf der Übersicht, Verlauf)",
-                           "Ms":  3195
+                           "Ms":  3491
                        },
                        {
                            "Z":  38182,
                            "T":  "\"Punkte beheben\": alles, was sich sicher automatisch beheben",
-                           "Ms":  3195
+                           "Ms":  3492
                        },
                        {
                            "Z":  38257,
                            "T":  "Startzeit-Analyse (Seite Autostart)",
-                           "Ms":  3197
+                           "Ms":  3494
                        },
                        {
                            "Z":  38318,
                            "T":  "Suche (Strg+K): Hardware-Test und Zustands-Score",
-                           "Ms":  3200
+                           "Ms":  3497
                        },
                        {
                            "Z":  38332,
                            "T":  "Notfall-Stick (Oberfläche)",
-                           "Ms":  3210
+                           "Ms":  3509
                        },
                        {
                            "Z":  38478,
                            "T":  "Fernhilfe (Oberfläche)",
-                           "Ms":  3224
+                           "Ms":  3524
                        },
                        {
                            "Z":  38706,
                            "T":  "Netzwerk-Werkzeuge (Oberfläche)",
-                           "Ms":  3233
+                           "Ms":  3534
                        },
                        {
                            "Z":  38807,
                            "T":  "Geräte im Netz",
-                           "Ms":  3237
+                           "Ms":  3538
                        },
                        {
                            "Z":  38879,
                            "T":  "Wake-on-LAN",
-                           "Ms":  3242
+                           "Ms":  3542
                        },
                        {
                            "Z":  38948,
                            "T":  "Speedtest-Verlauf",
-                           "Ms":  3242
+                           "Ms":  3543
                        },
                        {
                            "Z":  38995,
                            "T":  "DNS-Vergleich",
-                           "Ms":  3246
+                           "Ms":  3547
                        },
                        {
                            "Z":  39077,
                            "T":  "WLAN-Kanal-Planer",
-                           "Ms":  3248
+                           "Ms":  3548
                        },
                        {
                            "Z":  39199,
                            "T":  "Router-Check",
-                           "Ms":  3251
+                           "Ms":  3552
                        },
                        {
                            "Z":  39248,
                            "T":  "Sprungleiste und Laden der Seite (Sprung erst nach dem Seite",
-                           "Ms":  3252
+                           "Ms":  3552
                        },
                        {
                            "Z":  39264,
                            "T":  "Geräte-Akte (Oberfläche)",
-                           "Ms":  3255
+                           "Ms":  3556
                        },
                        {
                            "Z":  39551,
                            "T":  "Suche (Strg+K)",
-                           "Ms":  3263
+                           "Ms":  3563
                        },
                        {
                            "Z":  39563,
                            "T":  "Windows-Reparatur (Oberfläche, Version 9.1)",
-                           "Ms":  3272
+                           "Ms":  3574
                        },
                        {
                            "Z":  39595,
                            "T":  "Auswahl (Häkchen \"In Lauf aufnehmen\")",
-                           "Ms":  3275
+                           "Ms":  3577
                        },
                        {
                            "Z":  39613,
                            "T":  "Zustandskacheln",
-                           "Ms":  3275
+                           "Ms":  3577
                        },
                        {
                            "Z":  39634,
                            "T":  "Lauf starten (mit Vorab-Vergleich der Dienste und Rückfrage)",
-                           "Ms":  3275
+                           "Ms":  3577
                        },
                        {
                            "Z":  39750,
                            "T":  "Ergebnisse und Verlauf",
-                           "Ms":  3276
+                           "Ms":  3578
                        },
                        {
                            "Z":  39768,
                            "T":  "Reparaturquelle (ISO/WIM/ESD)",
-                           "Ms":  3276
+                           "Ms":  3579
                        },
                        {
                            "Z":  39797,
                            "T":  "Netzwerk-Tiefenprüfung",
-                           "Ms":  3276
+                           "Ms":  3579
                        },
                        {
                            "Z":  39894,
                            "T":  "CBS.log und Ereignisse",
-                           "Ms":  3276
+                           "Ms":  3579
                        },
                        {
                            "Z":  39918,
                            "T":  "Reparaturinstallation (In-place Upgrade)",
-                           "Ms":  3276
+                           "Ms":  3579
                        },
                        {
                            "Z":  39957,
                            "T":  "Kacheln: Ausführen-Knopf",
-                           "Ms":  3276
+                           "Ms":  3579
                        },
                        {
                            "Z":  39984,
                            "T":  "Ereignisse verdrahten (Schleifenvariablen mit Wr-Präfix, dam",
-                           "Ms":  3276
+                           "Ms":  3579
                        },
                        {
                            "Z":  40089,
                            "T":  "Toolbox: automatische Aktualisierung (Oberfläche)",
-                           "Ms":  3352
+                           "Ms":  3658
                        },
                        {
                            "Z":  40159,
                            "T":  "Lite-Ansicht und Stabilität / Selbsttest (9.3)",
-                           "Ms":  3353
+                           "Ms":  3660
                        },
                        {
                            "Z":  40182,
                            "T":  "Start-Auswahl Lite / Voll (10.0)",
-                           "Ms":  3353
+                           "Ms":  3660
                        },
                        {
                            "Z":  40302,
                            "T":  "Sprache (Version 14)",
-                           "Ms":  3357
+                           "Ms":  3663
                        },
                        {
                            "Z":  40318,
                            "T":  "Hilfe holen und Einfach-Modus (14.2)",
-                           "Ms":  3386
+                           "Ms":  3690
                        },
                        {
                            "Z":  40513,
                            "T":  "PC-Tools 10.0 (Oberfläche)",
-                           "Ms":  3392
+                           "Ms":  3696
                        },
                        {
                            "Z":  40514,
                            "T":  "Komplettsicherung (Oberfläche)",
-                           "Ms":  3392
+                           "Ms":  3696
                        },
                        {
                            "Z":  40860,
                            "T":  "Ereignisse",
-                           "Ms":  3393
+                           "Ms":  3698
                        },
                        {
                            "Z":  40971,
                            "T":  "Suche (Strg+K)",
-                           "Ms":  3403
+                           "Ms":  3708
                        },
                        {
                            "Z":  40979,
                            "T":  "PC-Reiniger (Oberfläche)",
-                           "Ms":  3409
+                           "Ms":  3715
                        },
                        {
                            "Z":  40994,
                            "T":  "kleine Bausteine",
-                           "Ms":  3445
+                           "Ms":  3753
                        },
                        {
                            "Z":  41024,
                            "T":  "Bereiche umschalten (Unterseiten werden beim ersten Öffnen e",
-                           "Ms":  3445
+                           "Ms":  3754
                        },
                        {
                            "Z":  41040,
                            "T":  "Kacheln",
-                           "Ms":  3453
+                           "Ms":  3761
                        },
                        {
                            "Z":  41063,
                            "T":  "Seite beim ersten Öffnen",
-                           "Ms":  3453
+                           "Ms":  3761
                        },
                        {
                            "Z":  41080,
                            "T":  "Auswahlliste (Gruppen, Unterpunkte, Größe nach der Analyse)",
-                           "Ms":  3453
+                           "Ms":  3762
                        },
                        {
                            "Z":  41185,
                            "T":  "Analyse",
-                           "Ms":  3456
+                           "Ms":  3765
                        },
                        {
                            "Z":  41274,
                            "T":  "Reinigen (läuft als Engine-Teil CleanerRun)",
-                           "Ms":  3457
+                           "Ms":  3765
                        },
                        {
                            "Z":  41333,
                            "T":  "Fortschritt, Ende von Hintergrundaufgaben",
-                           "Ms":  3457
+                           "Ms":  3766
                        },
                        {
                            "Z":  41345,
                            "T":  "Kacheln und Querverweise",
-                           "Ms":  3457
+                           "Ms":  3766
                        },
                        {
                            "Z":  41356,
                            "T":  "Registry",
-                           "Ms":  3458
+                           "Ms":  3768
                        },
                        {
                            "Z":  41431,
                            "T":  "Programme",
-                           "Ms":  3458
+                           "Ms":  3768
                        },
                        {
                            "Z":  41572,
                            "T":  "Nicht genutzte Programme",
-                           "Ms":  3464
+                           "Ms":  3774
                        },
                        {
                            "Z":  41620,
                            "T":  "Browser-Erweiterungen",
-                           "Ms":  3464
+                           "Ms":  3774
                        },
                        {
                            "Z":  41693,
                            "T":  "Kontextmenü",
-                           "Ms":  3468
+                           "Ms":  3778
                        },
                        {
                            "Z":  41734,
                            "T":  "Geplante Aufgaben",
-                           "Ms":  3472
+                           "Ms":  3782
                        },
                        {
                            "Z":  41790,
                            "T":  "Laufwerk säubern",
-                           "Ms":  3476
+                           "Ms":  3786
                        },
                        {
                            "Z":  41833,
                            "T":  "Suche (Strg+K)",
-                           "Ms":  3478
+                           "Ms":  3788
                        },
                        {
                            "Z":  41842,
                            "T":  "PC-Tools 10 (Team D): Ein-Klick-Optimierung (Übersicht)",
-                           "Ms":  3484
+                           "Ms":  3796
                        },
                        {
                            "Z":  41972,
                            "T":  "Vorher/Nachher-Bericht",
-                           "Ms":  3485
+                           "Ms":  3797
                        },
                        {
                            "Z":  42214,
                            "T":  "PC-Tools 10 (Team D): Treiber-Sicherungen vor Updates (Treib",
-                           "Ms":  3495
+                           "Ms":  3807
                        },
                        {
                            "Z":  42364,
                            "T":  "Suche (Strg+K)",
-                           "Ms":  3501
+                           "Ms":  3814
                        },
                        {
                            "Z":  42370,
                            "T":  "Akku und Energie (Oberfläche, 10.0)",
-                           "Ms":  3506
+                           "Ms":  3819
                        },
                        {
                            "Z":  42382,
                            "T":  "Lite-Ansicht: Seite nur auf Geräten mit Akku (oder USV) zeig",
-                           "Ms":  3506
+                           "Ms":  3819
                        },
                        {
                            "Z":  42394,
                            "T":  "kleine Zeichen-Helfer",
-                           "Ms":  3515
+                           "Ms":  3828
                        },
                        {
                            "Z":  42425,
                            "T":  "Laden und Anzeigen: Akku",
-                           "Ms":  3515
+                           "Ms":  3828
                        },
                        {
                            "Z":  42576,
                            "T":  "Was zieht den Akku leer? (SRUM)",
-                           "Ms":  3515
+                           "Ms":  3828
                        },
                        {
                            "Z":  42637,
                            "T":  "Energie-Analyse (powercfg /energy)",
-                           "Ms":  3515
+                           "Ms":  3828
                        },
                        {
                            "Z":  42698,
                            "T":  "Standby und Aufwachen",
-                           "Ms":  3516
+                           "Ms":  3829
                        },
                        {
                            "Z":  42794,
                            "T":  "Energiepläne und Energiemodus",
-                           "Ms":  3516
+                           "Ms":  3829
                        },
                        {
                            "Z":  42844,
                            "T":  "Ladegrenze",
-                           "Ms":  3516
+                           "Ms":  3829
                        },
                        {
                            "Z":  42943,
                            "T":  "USV und Desktop",
-                           "Ms":  3516
+                           "Ms":  3829
                        },
                        {
                            "Z":  43000,
                            "T":  "Ereignisse",
-                           "Ms":  3516
+                           "Ms":  3829
                        },
                        {
                            "Z":  43081,
                            "T":  "15.8: Akku-Pflege mit einem Klick und Kalibrier-Assistent (O",
-                           "Ms":  3524
+                           "Ms":  3838
                        },
                        {
                            "Z":  43192,
                            "T":  "Fernwartungs-Dashboard \"Meine PCs\" (Oberfläche, PC-Tools 10)",
-                           "Ms":  3541
+                           "Ms":  3856
                        },
                        {
                            "Z":  43459,
                            "T":  "Ereignisse",
-                           "Ms":  3541
+                           "Ms":  3856
                        },
                        {
                            "Z":  43578,
                            "T":  "KI-Assistent (Oberfläche, Version 10.0)",
-                           "Ms":  3561
+                           "Ms":  3877
                        },
                        {
                            "Z":  43594,
                            "T":  "Hilfen",
-                           "Ms":  3563
+                           "Ms":  3879
                        },
                        {
                            "Z":  43637,
                            "T":  "Kontext (nur, was angehakt ist)",
-                           "Ms":  3563
+                           "Ms":  3879
                        },
                        {
                            "Z":  43692,
                            "T":  "Darstellung (Blasen, Markdown-light)",
-                           "Ms":  3563
+                           "Ms":  3879
                        },
                        {
                            "Z":  43838,
                            "T":  "Anhänge",
-                           "Ms":  3563
+                           "Ms":  3879
                        },
                        {
                            "Z":  43864,
                            "T":  "Werkzeug-Aufrufe (Bestätigungskarten)",
-                           "Ms":  3563
+                           "Ms":  3879
                        },
                        {
                            "Z":  44052,
                            "T":  "KI 13.9: Automatik, Diagnose, Sprache, Gedächtnis",
-                           "Ms":  3563
+                           "Ms":  3879
                        },
                        {
                            "Z":  44053,
                            "T":  "Einmal-Anfrage ohne Werkzeuge (Auto-Diagnose, Wochenbericht,",
-                           "Ms":  3563
+                           "Ms":  3879
                        },
                        {
                            "Z":  44103,
                            "T":  "Automatische Diagnose nach jedem Pflegelauf",
-                           "Ms":  3563
+                           "Ms":  3879
                        },
                        {
                            "Z":  44121,
                            "T":  "Wochen-Zusammenfassung",
-                           "Ms":  3563
+                           "Ms":  3879
                        },
                        {
                            "Z":  44149,
                            "T":  "Gespräch je PC speichern / laden, Gedächtnis",
-                           "Ms":  3564
+                           "Ms":  3880
                        },
                        {
                            "Z":  44193,
                            "T":  "Sprache: Diktat (Windows-Spracheingabe Win+H) und Vorlesen",
-                           "Ms":  3564
+                           "Ms":  3880
                        },
                        {
                            "Z":  44221,
                            "T":  "Kostenlose KI ohne Zutun: Ollama einrichten (auch automatisc",
-                           "Ms":  3564
+                           "Ms":  3880
                        },
                        {
                            "Z":  44256,
                            "T":  "Netzwerk-Bericht als Text für die KI",
-                           "Ms":  3564
+                           "Ms":  3880
                        },
                        {
                            "Z":  44270,
                            "T":  "Bereit? (leer = ja, sonst Hinweistext)",
-                           "Ms":  3564
+                           "Ms":  3880
                        },
                        {
                            "Z":  44278,
                            "T":  "Anfrage an die KI (im Hintergrund)",
-                           "Ms":  3564
+                           "Ms":  3880
                        },
                        {
                            "Z":  44423,
                            "T":  "Seite öffnen / Einstellungen / Schlüssel",
-                           "Ms":  3564
+                           "Ms":  3880
                        },
                        {
                            "Z":  44580,
                            "T":  "Einbau in Fenster: Knopf in der Statusleiste, Strg+Umschalt+",
-                           "Ms":  3564
+                           "Ms":  3880
                        },
                        {
                            "Z":  44628,
                            "T":  "Ereignisse",
-                           "Ms":  3564
+                           "Ms":  3880
                        },
                        {
                            "Z":  44700,
                            "T":  "Anbieter / Modell",
-                           "Ms":  3567
+                           "Ms":  3883
                        },
                        {
                            "Z":  44788,
                            "T":  "Netzwerk-Diagnose (Oberfläche)",
-                           "Ms":  3600
+                           "Ms":  3916
                        },
                        {
                            "Z":  45039,
                            "T":  "Microsoft Surface (Oberfläche)",
-                           "Ms":  3608
+                           "Ms":  3925
                        },
                        {
                            "Z":  45329,
                            "T":  "BitLocker-Assistent (14.3)",
-                           "Ms":  3638
+                           "Ms":  3955
                        },
                        {
                            "Z":  45487,
                            "T":  "BitLocker-Schlüssel als PDF (14.5)",
-                           "Ms":  3638
+                           "Ms":  3955
                        },
                        {
                            "Z":  45488,
                            "T":  "Einfacher PDF-Erzeuger (ohne Zusatzprogramme): A4, Helvetica",
-                           "Ms":  3638
+                           "Ms":  3955
                        },
                        {
                            "Z":  45745,
                            "T":  "BitLocker 14.4: Start-Passwort als Ausweg, wenn der TPM-Chip",
-                           "Ms":  3638
+                           "Ms":  3955
                        },
                        {
                            "Z":  45816,
                            "T":  "15.0: BitLocker-Zustand, Diagnose-Paket, Start-Passwort-Test",
-                           "Ms":  3638
+                           "Ms":  3955
                        },
                        {
                            "Z":  45916,
                            "T":  "15.1: TPM-Problem beheben (Firmwareschutz aus -\u003e Neustart -\u003e",
-                           "Ms":  3639
+                           "Ms":  3955
                        },
                        {
                            "Z":  45976,
                            "T":  "15.3: Sperrliste (dbx) verkleinern, damit das BIOS-Mess-Prot",
-                           "Ms":  3639
+                           "Ms":  3955
                        },
                        {
                            "Z":  46192,
                            "T":  "15.5: BitLocker komplett reparieren (1 Klick) - Erkenntnisse",
-                           "Ms":  3639
+                           "Ms":  3956
                        },
                        {
                            "Z":  46287,
                            "T":  "15.5: Systemstart beschleunigen (Dienste verzögert, Autostar",
-                           "Ms":  3639
+                           "Ms":  3956
                        },
                        {
                            "Z":  46306,
                            "T":  "15.9: Hersteller-Werkzeuge (Dell Command | Update, HP CMSL, ",
-                           "Ms":  3639
+                           "Ms":  3956
                        },
                        {
                            "Z":  46397,
                            "T":  "15.9: Temperatur- und Drosselungs-Wächter (Arbeitsmaschine)",
-                           "Ms":  3639
+                           "Ms":  3956
                        },
                        {
                            "Z":  46434,
                            "T":  "15.9: Startzeit-Verlauf mit Bremsen-Erkennung",
-                           "Ms":  3639
+                           "Ms":  3956
                        },
                        {
                            "Z":  46556,
                            "T":  "15.9: Hersteller-Werkzeuge, Legion-Modus, Drosselungs-Wächte",
-                           "Ms":  3640
+                           "Ms":  3957
                        },
                        {
                            "Z":  46655,
                            "T":  "Passwort-Check (14.3)",
-                           "Ms":  3646
+                           "Ms":  4004
                        },
                        {
                            "Z":  46800,
                            "T":  "WLAN optimieren",
-                           "Ms":  3743
+                           "Ms":  4046
                        },
                        {
                            "Z":  46839,
                            "T":  "WLAN-Rundgang",
-                           "Ms":  3762
+                           "Ms":  4066
                        },
                        {
                            "Z":  46860,
                            "T":  "Netzwerk dokumentieren",
-                           "Ms":  3772
+                           "Ms":  4076
                        },
                        {
                            "Z":  47207,
                            "T":  "Server-Tools: Funktionen (standalone, laufen in Invoke-Bg)",
-                           "Ms":  4036
+                           "Ms":  4348
                        },
                        {
                            "Z":  47320,
                            "T":  "Netzwerk: IP-/Port-Scanner und Sicherheits-Scan (standalone,",
-                           "Ms":  4079
+                           "Ms":  4390
                        },
                        {
                            "Z":  47488,
                            "T":  "Server-Modus-Schalter und PowerShell-Remoting",
-                           "Ms":  4089
+                           "Ms":  4400
                        },
                        {
                            "Z":  47513,
                            "T":  "Abschnitt",
-                           "Ms":  4091
+                           "Ms":  4402
                        },
                        {
                            "Z":  47515,
                            "T":  "Abschnitt",
-                           "Ms":  4091
+                           "Ms":  4402
                        },
                        {
                            "Z":  47516,
                            "T":  "Dienste-Optimierung: nur eine kurze, sichere Liste; Ziel mei",
-                           "Ms":  4091
+                           "Ms":  4402
                        },
                        {
                            "Z":  47594,
                            "T":  "DNS-Vergleich: misst jeden DNS-Server mit echten Namensauflö",
-                           "Ms":  4091
+                           "Ms":  4403
                        },
                        {
                            "Z":  47633,
                            "T":  "WLAN-Profile mit Kennwörtern exportieren (für neuen PC / Umz",
-                           "Ms":  4091
+                           "Ms":  4403
                        },
                        {
                            "Z":  47653,
                            "T":  "Leistungstest (WinSAT)",
-                           "Ms":  4091
+                           "Ms":  4403
                        },
                        {
                            "Z":  47695,
                            "T":  "Leere Ordner",
-                           "Ms":  4091
+                           "Ms":  4403
                        },
                        {
                            "Z":  47756,
                            "T":  "Kindersicherung: Konten prüfen",
-                           "Ms":  4091
+                           "Ms":  4403
                        },
                        {
                            "Z":  47769,
                            "T":  "Windows 10: Hinweis und Windows-11-Check",
-                           "Ms":  4091
+                           "Ms":  4403
                        },
                        {
                            "Z":  47805,
                            "T":  "Snappy Driver Installer Origin (optional, nicht in der Ein-K",
-                           "Ms":  4091
+                           "Ms":  4403
                        },
                        {
                            "Z":  47822,
                            "T":  "Freiwilliger Fehlerbericht",
-                           "Ms":  4091
+                           "Ms":  4403
                        },
                        {
                            "Z":  47876,
                            "T":  "Bedienungshilfen: Namen für Bildschirmleser ergänzen, hoher ",
-                           "Ms":  4091
+                           "Ms":  4403
                        },
                        {
                            "Z":  47904,
                            "T":  "14.8: Knöpfe",
-                           "Ms":  4091
+                           "Ms":  4403
                        },
                        {
                            "Z":  47957,
                            "T":  "14.8: Oberflächentest für GitHub Actions (nur mit Umgebungsv",
-                           "Ms":  4136
+                           "Ms":  4451
                        }
                    ],
-    "FruehGeladen":  [
-                         "Set-A11yNames",
-                         "Update-OkLast",
-                         "Get-OkPhaseDefs"
-                     ]
+    "FruehGeladen":  "Get-OkPlanPhases"
 }
