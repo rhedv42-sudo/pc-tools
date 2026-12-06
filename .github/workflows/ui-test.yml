@@ -85,6 +85,21 @@ jobs:
             Write-Host ("::notice::Zweiter Start (wie beim Benutzer): Fenster sichtbar nach {0:N1} Sekunden, alles geladen nach {1:N1} Sekunden" -f ($z2.SichtbarMs / 1000), ($z2.GesamtMs / 1000))
             $prev = 0; foreach ($m in $z2.Schritte) { Write-Host ("Warm  {0,7:N0} ms  (+{1,6:N0})  {2}" -f $m.Ms, ($m.Ms - $prev), $m.Schritt); $prev = $m.Ms }
           }
+          # Mess-Lauf: welche Programmzeilen beim Start am meisten Zeit kosten (Mess-Kopie, die echte Datei bleibt unverändert)
+          try {
+            & (Join-Path $PWD 'build\Profile-Start.ps1') -Source (Join-Path $PWD 'PCPflege.ps1') -Target (Join-Path $PWD 'PCPflege-profil.ps1')
+            Remove-Item (Join-Path $data 'profil.json') -ErrorAction SilentlyContinue
+            $p3 = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', (Join-Path $PWD 'PCPflege-profil.ps1')) -PassThru
+            if (-not $p3.WaitForExit(180000)) { try { $p3.Kill() } catch { } }
+            $pf = Join-Path $data 'profil.json'
+            if (Test-Path $pf) {
+              Copy-Item $pf (Join-Path $out 'profil.json')
+              $src = Get-Content (Join-Path $PWD 'PCPflege.ps1') -Encoding UTF8
+              $rows = @(Get-Content $pf -Raw | ConvertFrom-Json)
+              Write-Host ('::notice::Mess-Lauf: {0} Anweisungen, zusammen {1:N0} ms' -f $rows.Count, ($rows | Measure-Object Ms -Sum).Sum)
+              foreach ($r in @($rows | Sort-Object Ms -Descending | Select-Object -First 45)) { $l = [string]$src[[int]$r.Zeile - 1]; Write-Host ('Profil {0,7:N1} ms  Z{1,-6} {2}' -f $r.Ms, $r.Zeile, $l.Substring(0, [math]::Min(130, $l.Length)).Trim()) }
+            } else { Write-Host '::warning::Mess-Lauf ohne Ergebnis' }
+          } catch { Write-Host "::warning::Mess-Lauf nicht möglich: $_" }
           "UITEST_OUT=$out" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           if ($fail) { exit 1 }
       - name: Bildschirmfotos aufheben
@@ -102,7 +117,7 @@ jobs:
           [ -n "$UITEST_OUT" ] || exit 0; d=$(cygpath -u "$UITEST_OUT"); [ -d "$d" ] || exit 0
           R=${{ github.repository }}
           gh api -X POST repos/$R/git/refs -f ref=refs/heads/ci-screens -f sha=${{ github.sha }} >/dev/null 2>&1 || true
-          for f in "$d"/ergebnis.json "$d"/startzeit.json "$d"/startzeit-warm.json "$d"/Oberflaeche-Fehler.log "$d"/*TabOverview.png "$d"/*TabDrv.png "$d"/*TabTune.png "$d"/*TabNet.png "$d"/*TabSettings.png "$d"/*TabHwTest.png "$d"/99-WasIstNeu-hell.png "$d"/99-WasIstNeu-dunkel.png "$d"/warten-01.png "$d"/warten-03.png "$d"/fenster-03.txt "$d"/test-fehler.txt "$d"/xaml-fehler.txt; do
+          for f in "$d"/ergebnis.json "$d"/startzeit.json "$d"/startzeit-warm.json "$d"/profil.json "$d"/Oberflaeche-Fehler.log "$d"/*TabOverview.png "$d"/*TabDrv.png "$d"/*TabTune.png "$d"/*TabNet.png "$d"/*TabSettings.png "$d"/*TabHwTest.png "$d"/99-WasIstNeu-hell.png "$d"/99-WasIstNeu-dunkel.png "$d"/warten-01.png "$d"/warten-03.png "$d"/fenster-03.txt "$d"/test-fehler.txt "$d"/xaml-fehler.txt; do
             [ -f "$f" ] || continue
             dest="ui-$(basename "$f")"
             old=$(gh api "repos/$R/contents/$dest?ref=ci-screens" --jq .sha 2>/dev/null || true)
