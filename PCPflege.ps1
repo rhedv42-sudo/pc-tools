@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.9'
+$AppVersion = '15.9.1'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -23462,6 +23462,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.9.1: Schnellerer Start ab dem zweiten Programmstart (C#-Hilfsteile kommen aus dem geschützten Zwischenspeicher statt jedes Mal neu übersetzt zu werden). Behoben: Durchgestrichene Schritte im Einrichtungs-Assistenten und in der Ein-Klick-Übersicht lösten einen Fehler aus.',
     'Version 15.9: Neu auf der Seite Tuning: Hersteller-Werkzeuge - PC-Tools erkennt Dell Command | Update, HP CMSL, Lenovo System Update und Lenovo Vantage, fragt einmal, ob sie für bessere Optimierung installiert werden sollen, und holt darüber Treiber, Firmware und BIOS direkt vom Hersteller (ohne automatischen Neustart, BitLocker wird beim BIOS-Update ausgesetzt). Legion-Leistungsmodus (Leise/Ausgewogen/Leistung, experimentell). Neu: Temperatur- und Drosselungs-Wächter - erkennt, ob der Prozessor wegen Hitze oder Netzteil gebremst wird, zählt Firmware-Drosselungen der letzten 7 Tage, zeigt Mainboard- und SSD-Temperaturen und stellt die Kühlung im BIOS auf Leistung. "Startzeit messen" zeigt jetzt den Verlauf der letzten 15 Starts mit Trend und den Programmen, die den Start bremsen. PC-Tools startet schneller: Die eingebauten C#-Hilfsteile werden nur noch beim ersten Start übersetzt und danach aus einem geschützten Zwischenspeicher geladen (nur Administratoren dürfen dort schreiben).'
     'Version 15.8: Neu: Akku-Pflege mit einem Klick (Seite Akku und Energie): Ladegrenze 80 %, 60 % oder 100 % direkt über die Schnittstelle des Herstellers - ThinkPad über Lenovos offizielles Werkzeug (geladen von lenovo.com, nur mit gültiger Lenovo-Signatur), Dell und HP über das BIOS, Framework über framework_tool; ASUS und Acer experimentell nach Rückfrage. Expertenmodus ThinkPad: Ladeschwellen direkt über den Lenovo-Energietreiber (inoffiziell, mit Warnhinweisen). Neu: Akku-Kalibrier-Assistent - führt durch Laden, Entladen und Wiederladen, merkt sich den Stand auch über Neustarts, stellt Ladegrenze und Energieoptionen danach zurück und zeigt die Kapazität vorher/nachher. Neu: "BIOS/UEFI optimieren" (Seite BIOS-Einstellungen, Lenovo/HP/Dell): Vorschläge passend zum Gerät für schnellen Start, volle Leistung, Virtualisierung und Sicherheit, dazu Experten-Einstellungen (C-States, ASPM, XMP, Resizable BAR, Lüfter) mit Warnhinweisen - alles mit Vorschau, BitLocker-Schutz und Rückgängig. Neu für Experten: Embedded Controller (EC) auslesen und schreiben - erst nach doppelter Freischaltung mit Warnhinweisen, über den signierten Open-Source-Treiber PawnIO (den du selbst installierst; bewusst nicht WinRing0, das als HackTool gemeldet wird), jede Änderung protokolliert und rückgängig machbar.',
     'Version 15.7.2: Neu: Mit dem Finger scrollen - auf Touchscreens (z.B. ThinkPad T490, Surface) lassen sich jetzt alle Seiten, Listen, Tabellen und Fenster von PC-Tools per Wischen verschieben, mit Schwung und ohne dass das Fenster am Listenende wackelt. Schieberegler, Bildlaufleisten und Eingabefelder bleiben per Finger normal bedienbar.',
@@ -27171,6 +27172,7 @@ $script:AfterShowTimer.Add_Tick({
         $script:AfterShowTimer.Stop()
         Add-StartMark 'Alles im Hintergrund geladen'
         try { [pscustomobject]@{ Version = $AppVersion; Zeit = (Get-Date).ToString('s'); SichtbarMs = $script:VisibleMs; GesamtMs = @($Script:StartMarks)[-1].Ms; Schritte = $Script:StartMarks.ToArray(); Nachladen = $script:LazyTimes.ToArray(); Abschnitte = $Script:StartDetail.ToArray() } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $DataDir 'startzeit.json') -Encoding UTF8 } catch { }
+        if ($env:PCTOOLS_STARTMESSUNG) { [Environment]::Exit(0) }
         return
     }
     $it = $script:AfterShow.Dequeue()
@@ -34368,7 +34370,7 @@ function Update-WizSummary {
         $b = New-Object Windows.Controls.Border; $b.CornerRadius = '14'; $b.Padding = '10,4'; $b.Margin = '0,0,8,6'
         $b.Background = (New-Object Windows.Media.BrushConverter).ConvertFromString($(if ($on) { '#FFFFFF' } else { '#40FFFFFF' }))
         $t = New-Object Windows.Controls.TextBlock; $t.Text = '{0}  {1}' -f $i, $st[1]; $t.FontWeight = 'SemiBold'
-        $t.Foreground = (New-Object Windows.Media.BrushConverter).ConvertFromString($(if ($on) { '#2D3FA8' } else { '#FFFFFF' })); if (-not $on) { $t.TextDecorations = [Windows.TextDecorations]::Strikethrough }
+        $t.Foreground = (New-Object Windows.Media.BrushConverter).ConvertFromString($(if ($on) { '#2D3FA8' } else { '#FFFFFF' })); if (-not $on) { $t.SetValue([Windows.Controls.TextBlock]::TextDecorationsProperty, [Windows.TextDecorations]::Strikethrough) }
         $b.Child = $t; [void]$ui.WizSteps.Children.Add($b)
     }
     try {
@@ -42372,7 +42374,7 @@ function Show-OkPhases([object[]]$Phases) {
         $g = New-Object Windows.Controls.TextBlock; $g.FontFamily = 'Segoe MDL2 Assets'; $g.FontSize = 11; $g.Text = [string][char][int]$sty[2]; $g.Foreground = New-UiBrush $sty[1]; $g.VerticalAlignment = 'Center'; $g.Margin = '0,1,6,0'
         $t = New-Object Windows.Controls.TextBlock; $t.Text = [string]$p.Title; $t.FontSize = 12; $t.Foreground = New-UiBrush $sty[1]; $t.VerticalAlignment = 'Center'
         if ([string]$p.State -eq 'run') { $t.FontWeight = 'SemiBold' }
-        if ([string]$p.State -in 'skip', 'cancel') { $t.TextDecorations = [Windows.TextDecorations]::Strikethrough }
+        if ([string]$p.State -in 'skip', 'cancel') { $t.SetValue([Windows.Controls.TextBlock]::TextDecorationsProperty, [Windows.TextDecorations]::Strikethrough) }
         [void]$sp.Children.Add($g); [void]$sp.Children.Add($t); $b.Child = $sp
         $tip = [string]$p.Title; if ($p.Info) { $tip += ': ' + [string]$p.Info }
         $b.ToolTip = $tip
