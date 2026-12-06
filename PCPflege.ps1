@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.9.2'
+$AppVersion = '15.9.3'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -22,6 +22,9 @@ $Script:StartSw = [Diagnostics.Stopwatch]::StartNew()
 $Script:StartMarks = [System.Collections.Generic.List[object]]::new()
 $Script:StartPre = 0; try { $Script:StartPre = [int]((Get-Date) - [Diagnostics.Process]::GetCurrentProcess().StartTime).TotalMilliseconds } catch { }
 $Script:StartDetail = [System.Collections.Generic.List[object]]::new()
+# 15.9.3: Klick-Handler der Seiten (nicht der Übersicht) werden erst direkt nach dem Anzeigen des Fensters verbunden - das Fenster erscheint so ca. 2 s früher
+$script:LateWire = [System.Collections.Generic.List[scriptblock]]::new()
+function Add-LateWire([scriptblock]$Do) { $script:LateWire.Add($Do) }
 function Add-StartMark([string]$Name) { try { $Script:StartMarks.Add([pscustomobject]@{ Schritt = $Name; Ms = [int]$Script:StartSw.ElapsedMilliseconds + $Script:StartPre }) } catch { } }
 Add-StartMark 'Skript eingelesen (PowerShell gestartet und Programmdatei übersetzt)'
 $Script:StartDetail.Add([pscustomobject]@{ Z = 27; T = 'Ladeanzeige (Splash) auf eigenem Thread, zeigt beim Start de'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
@@ -23462,6 +23465,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.9.3: Das Fenster erscheint noch schneller: Die rund 950 Knöpfe der einzelnen Seiten werden erst direkt nach dem Anzeigen verbunden (dauert danach nur noch etwa zwei Sekunden im Hintergrund).',
     'Version 15.9.2: Das Fenster erscheint schneller: Handbuch, KI-Anbieter, Monitor-Seite, zwischengespeicherter Zustands-Score und Server-Modus werden erst nach dem Anzeigen bzw. beim ersten Öffnen geladen.',
     'Version 15.9.1: Schnellerer Start ab dem zweiten Programmstart (C#-Hilfsteile kommen aus dem geschützten Zwischenspeicher statt jedes Mal neu übersetzt zu werden). Behoben: Durchgestrichene Schritte im Einrichtungs-Assistenten und in der Ein-Klick-Übersicht lösten einen Fehler aus.',
     'Version 15.9: Neu auf der Seite Tuning: Hersteller-Werkzeuge - PC-Tools erkennt Dell Command | Update, HP CMSL, Lenovo System Update und Lenovo Vantage, fragt einmal, ob sie für bessere Optimierung installiert werden sollen, und holt darüber Treiber, Firmware und BIOS direkt vom Hersteller (ohne automatischen Neustart, BitLocker wird beim BIOS-Update ausgesetzt). Legion-Leistungsmodus (Leise/Ausgewogen/Leistung, experimentell). Neu: Temperatur- und Drosselungs-Wächter - erkennt, ob der Prozessor wegen Hitze oder Netzteil gebremst wird, zählt Firmware-Drosselungen der letzten 7 Tage, zeigt Mainboard- und SSD-Temperaturen und stellt die Kühlung im BIOS auf Leistung. "Startzeit messen" zeigt jetzt den Verlauf der letzten 15 Starts mit Trend und den Programmen, die den Start bremsen. PC-Tools startet schneller: Die eingebauten C#-Hilfsteile werden nur noch beim ersten Start übersetzt und danach aus einem geschützten Zwischenspeicher geladen (nur Administratoren dürfen dort schreiben).'
@@ -27169,6 +27173,13 @@ $ui.Tabs.Add_SelectionChanged({
 $script:AfterShowTimer = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Background)
 $script:AfterShowTimer.Interval = [TimeSpan]::FromMilliseconds(15)
 $script:AfterShowTimer.Add_Tick({
+    if ($script:LateWire.Count) {
+        $n = [math]::Min(150, $script:LateWire.Count)
+        for ($i = 0; $i -lt $n; $i++) { try { & $script:LateWire[$i] } catch { try { Add-Content -LiteralPath $script:GuiErrLog -Value ('{0:yyyy-MM-dd HH:mm:ss}  v{1}  Knopf verbinden: {2}' -f (Get-Date), $AppVersion, $_.Exception.Message) -Encoding UTF8 } catch { } } }
+        $script:LateWire.RemoveRange(0, $n)
+        if (-not $script:LateWire.Count) { Add-StartMark 'Alle Knöpfe verbunden' }
+        return
+    }
     if (-not $script:AfterShow.Count) {
         $script:AfterShowTimer.Stop()
         Add-StartMark 'Alles im Hintergrund geladen'
@@ -32501,93 +32512,93 @@ $timer.Add_Tick({
 $Script:StartDetail.Add([pscustomobject]@{ Z = 32105; T = 'Ereignisse'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Ereignisse
 $ui.BtnAnalyze.Add_Click({ Start-Run -Parts 'Clean' -Analyze })
-$ui.BtnCheckUpd.Add_Click({ Start-Run -Parts 'Update' -CheckOnly })
-$ui.BtnCheckUpd2.Add_Click({ Start-Run -Parts 'Update' -CheckOnly })
+Add-LateWire { $ui.BtnCheckUpd.Add_Click({ Start-Run -Parts 'Update' -CheckOnly }) }
+Add-LateWire { $ui.BtnCheckUpd2.Add_Click({ Start-Run -Parts 'Update' -CheckOnly }) }
 $ui.BtnRunAll.Add_Click({ Start-Run -Parts 'Update', 'Clean', 'Optimize' })
-$ui.BtnRunClean.Add_Click({ Start-Run -Parts 'Clean' })
-$ui.BtnRunOpt.Add_Click({ Start-Run -Parts 'Optimize' })
-$ui.BtnRunUpd.Add_Click({ Start-Run -Parts 'Update' })
+Add-LateWire { $ui.BtnRunClean.Add_Click({ Start-Run -Parts 'Clean' }) }
+Add-LateWire { $ui.BtnRunOpt.Add_Click({ Start-Run -Parts 'Optimize' }) }
+Add-LateWire { $ui.BtnRunUpd.Add_Click({ Start-Run -Parts 'Update' }) }
 $ui.BtnSave.Add_Click({ $null = Save-All })
-$ui.BtnSchedule.Add_Click({ $null = Save-All })
+Add-LateWire { $ui.BtnSchedule.Add_Click({ $null = Save-All }) }
 $ui.BtnCancel.Add_Click({ if ($script:Job) { New-Item -Path $script:Job.Cancel -ItemType File -Force | Out-Null; $ui.StatusText.Text = 'Wird abgebrochen ...' } })
-$ui.BtnOpenLogs.Add_Click({
+Add-LateWire { $ui.BtnOpenLogs.Add_Click({
     $d = Join-Path $DataDir 'Logs'; New-Item $d -ItemType Directory -Force | Out-Null
     Start-Process explorer.exe $d
-})
-$ui.BtnClearLog.Add_Click({ $ui.LogBox.Clear() })
+}) }
+Add-LateWire { $ui.BtnClearLog.Add_Click({ $ui.LogBox.Clear() }) }
 $ui.NinSearch.Add_TextChanged({ $ui.NinSearchHint.Visibility = if ([string]$ui.NinSearch.Text) { 'Collapsed' } else { 'Visible' }; if ((Get-NinSrcKey) -eq 'cat') { Update-NinFilter } })
 $ui.NinSearch.Add_KeyDown({ param($s, $e) if ($e.Key -eq 'Return' -and (Get-NinSrcKey) -ne 'cat') { Start-NinOnlineSearch } })
 $ui.NinSource.Add_SelectionChanged({ Update-NinMode })
-$ui.BtnNinOnline.Add_Click({ Start-NinOnlineSearch })
+Add-LateWire { $ui.BtnNinOnline.Add_Click({ Start-NinOnlineSearch }) }
 $ui.NinOnlineGrid.Add_SelectionChanged({ Update-NinSelection })
 $ui.NinCategory.Add_SelectionChanged({ Update-NinFilter })
-$ui.NinOnlySel.Add_Click({ Update-NinFilter })
-$ui.NinHideInst.Add_Click({ Update-NinFilter })
-$ui.BtnNinClear.Add_Click({ if ((Get-NinSrcKey) -ne 'cat') { $ui.NinOnlineGrid.SelectedItems.Clear(); Update-NinSelection; return }; foreach ($a in $script:NinApps) { $a.Check.IsChecked = $false }; Update-NinFilter })
-$ui.BtnNinAudit.Add_Click({ Start-NiniteAudit })
-$ui.BtnProfAll.Add_Click({ foreach ($p in $script:ProfItems) { $p.Check.IsChecked = $true }; Update-ProfInfo })
-$ui.BtnProfNone.Add_Click({ foreach ($p in $script:ProfItems) { $p.Check.IsChecked = $false }; Update-ProfInfo })
-$ui.BtnProfInstall.Add_Click({ Install-SelectedProfile })
-$ui.BtnDeskScan.Add_Click({
+Add-LateWire { $ui.NinOnlySel.Add_Click({ Update-NinFilter }) }
+Add-LateWire { $ui.NinHideInst.Add_Click({ Update-NinFilter }) }
+Add-LateWire { $ui.BtnNinClear.Add_Click({ if ((Get-NinSrcKey) -ne 'cat') { $ui.NinOnlineGrid.SelectedItems.Clear(); Update-NinSelection; return }; foreach ($a in $script:NinApps) { $a.Check.IsChecked = $false }; Update-NinFilter }) }
+Add-LateWire { $ui.BtnNinAudit.Add_Click({ Start-NiniteAudit }) }
+Add-LateWire { $ui.BtnProfAll.Add_Click({ foreach ($p in $script:ProfItems) { $p.Check.IsChecked = $true }; Update-ProfInfo }) }
+Add-LateWire { $ui.BtnProfNone.Add_Click({ foreach ($p in $script:ProfItems) { $p.Check.IsChecked = $false }; Update-ProfInfo }) }
+Add-LateWire { $ui.BtnProfInstall.Add_Click({ Install-SelectedProfile }) }
+Add-LateWire { $ui.BtnDeskScan.Add_Click({
     $window.Cursor = 'Wait'
     try { Save-PflegeConfig (Get-ConfigFromUi); Show-DeskPlan (Get-DeskPlan (Get-ConfigFromUi)) }
     catch { [Windows.MessageBox]::Show((T ('Analyse fehlgeschlagen: ' + $_.Exception.Message)), (T ('PC-Tools')), 'OK', 'Warning') | Out-Null }
     finally { $window.Cursor = $null }
-})
-$ui.BtnDeskRun.Add_Click({ Invoke-DeskCleanup })
-$ui.BtnDeskArrange.Add_Click({ Save-PflegeConfig (Get-ConfigFromUi); Invoke-DeskArrangeGui })
-$ui.BtnDeskArrPreview.Add_Click({ Show-DeskArrangePreview })
-$ui.BtnDeskFolders.Add_Click({ Invoke-DeskFolders })
-$ui.BtnDeskLayoutSave.Add_Click({
+}) }
+Add-LateWire { $ui.BtnDeskRun.Add_Click({ Invoke-DeskCleanup }) }
+Add-LateWire { $ui.BtnDeskArrange.Add_Click({ Save-PflegeConfig (Get-ConfigFromUi); Invoke-DeskArrangeGui }) }
+Add-LateWire { $ui.BtnDeskArrPreview.Add_Click({ Show-DeskArrangePreview }) }
+Add-LateWire { $ui.BtnDeskFolders.Add_Click({ Invoke-DeskFolders }) }
+Add-LateWire { $ui.BtnDeskLayoutSave.Add_Click({
     try { $n = Save-DeskLayout; $ui.DeskArrInfo.Text = ('Anordnung von {0} Symbolen gemerkt.' -f $n) }
     catch { [Windows.MessageBox]::Show((T ('Merken fehlgeschlagen: ' + $_.Exception.Message)), (T ('PC-Tools')), 'OK', 'Warning') | Out-Null }
-})
-$ui.BtnDeskLayoutLoad.Add_Click({
+}) }
+Add-LateWire { $ui.BtnDeskLayoutLoad.Add_Click({
     try {
         $n = Invoke-GuiAutoArrangeCheck { param($allow) if ($allow) { Disable-DeskAutoArrange }; Restore-DeskLayout }
         if ($null -ne $n) { $ui.DeskArrInfo.Text = ('{0} Symbole an ihre gemerkte Position gesetzt.' -f $n) }
     } catch { [Windows.MessageBox]::Show((T ('Wiederherstellen fehlgeschlagen: ' + $_.Exception.Message)), (T ('PC-Tools')), 'OK', 'Warning') | Out-Null }
     finally { $window.Cursor = $null }
-})
-$ui.BtnDeskArrLnk.Add_Click({
+}) }
+Add-LateWire { $ui.BtnDeskArrLnk.Add_Click({
     try {
         Sync-PflegeFiles
         $f = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Desktop ordnen.lnk'
         New-PflegeCommandShortcut $f '-DeskArrange' ((Join-Path $DataDir 'PCPflege.ico') + ',0') 'Desktop-Symbole nach Kategorien anordnen (PC-Tools)'
         $ui.StatusText.Text = 'Verknüpfung erstellt: ' + $f
     } catch { [Windows.MessageBox]::Show((T ('Verknüpfung konnte nicht erstellt werden: ' + $_.Exception.Message)), (T ('PC-Tools')), 'OK', 'Warning') | Out-Null }
-})
-$ui.BtnMonRefresh.Add_Click({ Build-MonitorPage })
-$ui.BtnMonSave.Add_Click({ Save-MonitorProfileGui })
-$ui.BtnMonSettings.Add_Click({ Start-Process 'ms-settings:display' })
+}) }
+Add-LateWire { $ui.BtnMonRefresh.Add_Click({ Build-MonitorPage }) }
+Add-LateWire { $ui.BtnMonSave.Add_Click({ Save-MonitorProfileGui }) }
+Add-LateWire { $ui.BtnMonSettings.Add_Click({ Start-Process 'ms-settings:display' }) }
 $ui.MonCanvas.Add_SizeChanged({ Show-MonitorCanvas })
-$ui.BtnTopoExtend.Add_Click({ Set-TopologyGui 'Erweitern' })
-$ui.BtnTopoClone.Add_Click({ Set-TopologyGui 'Duplizieren' })
-$ui.BtnTopoInternal.Add_Click({ Set-TopologyGui 'Intern' })
-$ui.BtnTopoExternal.Add_Click({ Set-TopologyGui 'Extern' })
-$ui.BtnTwRec.Add_Click({ Set-TweakPreset 'E' })
-$ui.BtnTwPerf.Add_Click({ Set-TweakPreset 'L' })
-$ui.BtnTwPriv.Add_Click({ Set-TweakPreset 'D' })
-$ui.BtnTwStd.Add_Click({ Set-TweakPreset 'X' })
-$ui.BtnTwCur.Add_Click({ Set-TweakPreset 'C' })
-$ui.BtnTweakApply.Add_Click({ Invoke-TweakApply })
-$ui.BtnTwExplorer.Add_Click({ Restart-Explorer; $ui.StatusText.Text = 'Explorer neu gestartet.' })
-$ui.BtnAutoRefresh.Add_Click({ Build-Autostart })
-$ui.BtnAutoMinimal.Add_Click({ Set-AutoBulk 'Minimal' })
-$ui.BtnAutoRecommended.Add_Click({ Set-AutoBulk 'Recommended' })
-$ui.BtnAutoAllOn.Add_Click({ Set-AutoBulk 'On' })
-$ui.BtnAutoAllOff.Add_Click({ Set-AutoBulk 'Off' })
-$ui.BtnAutoUndo.Add_Click({ Undo-AutoBulk })
-$ui.BtnTrayClean.Add_Click({ try { Invoke-TrayCleanup } catch { Show-UiError ('Taskleiste aufräumen: ' + $_.Exception.Message) } })
-$ui.BtnTrayUndo.Add_Click({ try { Undo-TrayCleanup } catch { Show-UiError ('Rückgängig: ' + $_.Exception.Message) } })
-$ui.BtnTraySettings.Add_Click({ try { Start-Process 'ms-settings:taskbar' } catch { } })
+Add-LateWire { $ui.BtnTopoExtend.Add_Click({ Set-TopologyGui 'Erweitern' }) }
+Add-LateWire { $ui.BtnTopoClone.Add_Click({ Set-TopologyGui 'Duplizieren' }) }
+Add-LateWire { $ui.BtnTopoInternal.Add_Click({ Set-TopologyGui 'Intern' }) }
+Add-LateWire { $ui.BtnTopoExternal.Add_Click({ Set-TopologyGui 'Extern' }) }
+Add-LateWire { $ui.BtnTwRec.Add_Click({ Set-TweakPreset 'E' }) }
+Add-LateWire { $ui.BtnTwPerf.Add_Click({ Set-TweakPreset 'L' }) }
+Add-LateWire { $ui.BtnTwPriv.Add_Click({ Set-TweakPreset 'D' }) }
+Add-LateWire { $ui.BtnTwStd.Add_Click({ Set-TweakPreset 'X' }) }
+Add-LateWire { $ui.BtnTwCur.Add_Click({ Set-TweakPreset 'C' }) }
+Add-LateWire { $ui.BtnTweakApply.Add_Click({ Invoke-TweakApply }) }
+Add-LateWire { $ui.BtnTwExplorer.Add_Click({ Restart-Explorer; $ui.StatusText.Text = 'Explorer neu gestartet.' }) }
+Add-LateWire { $ui.BtnAutoRefresh.Add_Click({ Build-Autostart }) }
+Add-LateWire { $ui.BtnAutoMinimal.Add_Click({ Set-AutoBulk 'Minimal' }) }
+Add-LateWire { $ui.BtnAutoRecommended.Add_Click({ Set-AutoBulk 'Recommended' }) }
+Add-LateWire { $ui.BtnAutoAllOn.Add_Click({ Set-AutoBulk 'On' }) }
+Add-LateWire { $ui.BtnAutoAllOff.Add_Click({ Set-AutoBulk 'Off' }) }
+Add-LateWire { $ui.BtnAutoUndo.Add_Click({ Undo-AutoBulk }) }
+Add-LateWire { $ui.BtnTrayClean.Add_Click({ try { Invoke-TrayCleanup } catch { Show-UiError ('Taskleiste aufräumen: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnTrayUndo.Add_Click({ try { Undo-TrayCleanup } catch { Show-UiError ('Rückgängig: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnTraySettings.Add_Click({ try { Start-Process 'ms-settings:taskbar' } catch { } }) }
 if (Test-Path -LiteralPath $TrayUndoFile) { $ui.BtnTrayUndo.IsEnabled = $true }
-$ui.BtnAutoBroken.Add_Click({ Remove-AutoBroken })
-$ui.BtnAutoFolder.Add_Click({ Start-Process explorer.exe ('"{0}"' -f [Environment]::GetFolderPath('Startup')) })
-$ui.BtnAutoTaskMgr.Add_Click({ Start-Process taskmgr.exe -ArgumentList '/0 /startup' })
+Add-LateWire { $ui.BtnAutoBroken.Add_Click({ Remove-AutoBroken }) }
+Add-LateWire { $ui.BtnAutoFolder.Add_Click({ Start-Process explorer.exe ('"{0}"' -f [Environment]::GetFolderPath('Startup')) }) }
+Add-LateWire { $ui.BtnAutoTaskMgr.Add_Click({ Start-Process taskmgr.exe -ArgumentList '/0 /startup' }) }
 $ui.AutoFilter.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; if ($script:AutoEntries) { Show-Autostart } })
-$ui.AutoShowTasks.Add_Click({ Build-Autostart })
-$ui.BtnUpdCheck.Add_Click({ Save-PflegeConfig (Get-ConfigFromUi); Invoke-UpdateCheck })
+Add-LateWire { $ui.AutoShowTasks.Add_Click({ Build-Autostart }) }
+Add-LateWire { $ui.BtnUpdCheck.Add_Click({ Save-PflegeConfig (Get-ConfigFromUi); Invoke-UpdateCheck }) }
 function Update-GhReadStatus {
     if (Get-ReadToken) { $ui.GhReadStatus.Text = 'Nur-Lesen-Token ist hinterlegt - Einrichtungspakete können erstellt werden.'; $ui.GhReadStatus.Foreground = $Brush.Green }
     else { $ui.GhReadStatus.Text = 'Noch kein Nur-Lesen-Token hinterlegt. GitHub > Settings > Developer settings > Fine-grained tokens: nur Repository pc-pflege, Contents: Read-only.'; $ui.GhReadStatus.Foreground = $Brush.Gray }
@@ -32636,20 +32647,20 @@ function New-SetupPackage {
         Start-Process explorer.exe ('"{0}"' -f $dir)
     } catch { [Windows.MessageBox]::Show((T ('Paket konnte nicht erstellt werden: ' + $_.Exception.Message)), (T ('PC-Tools')), 'OK', 'Warning') | Out-Null }
 }
-$ui.BtnGhReadSave.Add_Click({ Save-ReadTokenGui })
-$ui.BtnPkgCreate.Add_Click({ New-SetupPackage })
+Add-LateWire { $ui.BtnGhReadSave.Add_Click({ Save-ReadTokenGui }) }
+Add-LateWire { $ui.BtnPkgCreate.Add_Click({ New-SetupPackage }) }
 Update-GhReadStatus
 function Update-GhStatus {
     if (Get-GitHubToken) { $ui.GhStatus.Text = 'Token ist hinterlegt (verschlüsselt).'; $ui.GhStatus.Foreground = $Brush.Green }
     else { $ui.GhStatus.Text = 'Kein Token hinterlegt - nur nötig für eine GitHub-Quelle.'; $ui.GhStatus.Foreground = $Brush.Gray }
 }
-$ui.BtnGhSave.Add_Click({
+Add-LateWire { $ui.BtnGhSave.Add_Click({
     $t = $ui.GhToken.Password.Trim()
     if (-not $t) { Remove-Item -LiteralPath $TokenFile -Force -ErrorAction SilentlyContinue; $ui.StatusText.Text = 'GitHub-Token entfernt.'; Update-GhStatus; return }
     try { Save-GitHubToken $t; $ui.GhToken.Password = ''; $ui.StatusText.Text = 'GitHub-Token gespeichert.' } catch { [Windows.MessageBox]::Show((T ('Speichern fehlgeschlagen: ' + $_.Exception.Message)), (T ('PC-Tools'))) | Out-Null }
     Update-GhStatus
-})
-$ui.BtnGhTest.Add_Click({
+}) }
+Add-LateWire { $ui.BtnGhTest.Add_Click({
     $window.Cursor = 'Wait'
     try {
         $r = Test-GitHubConnection $ui.Settings_UpdateSource.Text.Trim()
@@ -32659,15 +32670,15 @@ $ui.BtnGhTest.Add_Click({
         $ui.GhStatus.Text = 'Verbindung fehlgeschlagen: ' + $_.Exception.Message
         $ui.GhStatus.Foreground = $Brush.Red
     } finally { $window.Cursor = $null }
-})
-$ui.BtnUpdInstall.Add_Click({ Install-UpdateGui })
-$ui.BtnUpdBrowse.Add_Click({
+}) }
+Add-LateWire { $ui.BtnUpdInstall.Add_Click({ Install-UpdateGui }) }
+Add-LateWire { $ui.BtnUpdBrowse.Add_Click({
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object System.Windows.Forms.FolderBrowserDialog
     $d.Description = 'Ordner für Updates von PC-Tools wählen'
     if ($d.ShowDialog() -eq 'OK') { $ui.Settings_UpdateSource.Text = $d.SelectedPath }
-})
-$ui.BtnUpdPublish.Add_Click({
+}) }
+Add-LateWire { $ui.BtnUpdPublish.Add_Click({
     $src = $ui.Settings_UpdateSource.Text.Trim()
     if (-not $src) { [Windows.MessageBox]::Show((T ('Bitte zuerst eine Update-Quelle (Ordner) eintragen.')), (T ('PC-Tools'))) | Out-Null; return }
     $old = Get-UpdateManifest $src
@@ -32676,16 +32687,16 @@ $ui.BtnUpdPublish.Add_Click({
     } elseif ([Windows.MessageBox]::Show((T (('Version {0} nach {1} veröffentlichen? Alle Geräte mit dieser Update-Quelle übernehmen sie dann.' -f $AppVersion, $src))), (T ('PC-Tools')), 'YesNo', 'Question') -ne 'Yes') { return }
     try { Publish-PflegeUpdate $src ('PC-Tools ' + $AppVersion); Save-PflegeConfig (Get-ConfigFromUi); $ui.StatusText.Text = ('Version {0} veröffentlicht nach {1}' -f $AppVersion, $src); Invoke-UpdateCheck }
     catch { [Windows.MessageBox]::Show((T ('Veröffentlichen fehlgeschlagen: ' + $_.Exception.Message)), (T ('PC-Tools')), 'OK', 'Error') | Out-Null }
-})
+}) }
 Update-GhStatus
 $window.Add_ContentRendered({ if ($ui.Settings_UpdateAuto.IsChecked) { Invoke-UpdateCheck -Quiet } else { Invoke-UpdateCheck } })
-$ui.BtnDeskUndo.Add_Click({ Undo-DeskCleanup })
-$ui.BtnDeskOpen.Add_Click({
+Add-LateWire { $ui.BtnDeskUndo.Add_Click({ Undo-DeskCleanup }) }
+Add-LateWire { $ui.BtnDeskOpen.Add_Click({
     $d = (Get-ConfigFromUi).Desk
     $p = Join-Path ([Environment]::GetFolderPath('Desktop')) $(if ([string]$d.OldFolder) { [string]$d.OldFolder } else { '_Alt' })
     if (Test-Path -LiteralPath $p) { Start-Process explorer.exe $p } else { [Windows.MessageBox]::Show((T ('Der Alt-Ordner existiert noch nicht.')), (T ('PC-Tools'))) | Out-Null }
-})
-$ui.DeskAll.Add_Click({ foreach ($r in $script:DeskRows) { $r.Check.IsChecked = $ui.DeskAll.IsChecked }; Update-DeskInfo })
+}) }
+Add-LateWire { $ui.DeskAll.Add_Click({ foreach ($r in $script:DeskRows) { $r.Check.IsChecked = $ui.DeskAll.IsChecked }; Update-DeskInfo }) }
 foreach ($pair in @(@('BtnLnkDesktop', 'Desktop'), @('BtnLnkPublic', 'Public'), @('BtnLnkStart', 'StartMenu'))) {
     $btn = $ui[$pair[0]]; $btn.Tag = $pair[1]
     $btn.Add_Click({
@@ -32695,37 +32706,37 @@ foreach ($pair in @(@('BtnLnkDesktop', 'Desktop'), @('BtnLnkPublic', 'Public'), 
         Update-ShortcutStatus
     })
 }
-$ui.BtnAvCopy.Add_Click({ [Windows.Clipboard]::SetText($ui.AvPaths.Text); $ui.StatusText.Text = 'Pfade in die Zwischenablage kopiert.' })
-$ui.BtnAvDefender.Add_Click({
+Add-LateWire { $ui.BtnAvCopy.Add_Click({ [Windows.Clipboard]::SetText($ui.AvPaths.Text); $ui.StatusText.Text = 'Pfade in die Zwischenablage kopiert.' }) }
+Add-LateWire { $ui.BtnAvDefender.Add_Click({
     try {
         foreach ($p in (Get-AvExclusionPaths)) { Add-MpPreference -ExclusionPath $p -ErrorAction Stop }
         $ui.StatusText.Text = 'Defender-Ausnahmen eingetragen: ' + ((Get-AvExclusionPaths) -join ', ')
     } catch { [Windows.MessageBox]::Show((T ('Defender-Ausnahmen konnten nicht eingetragen werden (evtl. ist ein anderer Virenscanner aktiv): ' + $_.Exception.Message)), (T ('PC-Tools')), 'OK', 'Warning') | Out-Null }
-})
-$ui.BtnAvOpen.Add_Click({
+}) }
+Add-LateWire { $ui.BtnAvOpen.Add_Click({
     $av = Get-AvProducts | Where-Object { -not $_.IsMs -and $_.Exe } | Select-Object -First 1
     $exe = if ($av) { [Environment]::ExpandEnvironmentVariables($av.Exe) } else { $null }
     if ($exe -and (Test-Path -LiteralPath $exe)) { Start-Process -FilePath $exe } else { Start-Process 'windowsdefender:' }
-})
-$ui.BtnLnkRemove.Add_Click({
+}) }
+Add-LateWire { $ui.BtnLnkRemove.Add_Click({
     foreach ($w in 'Desktop', 'Public', 'StartMenu') { Remove-Item -LiteralPath (Get-ShortcutPath $w) -Force -ErrorAction SilentlyContinue }
     Update-ShortcutStatus
     $ui.StatusText.Text = 'Verknüpfungen entfernt.'
-})
-$ui.BtnApplyDays.Add_Click({
+}) }
+Add-LateWire { $ui.BtnApplyDays.Add_Click({
     $d = 0
     if (-not [int]::TryParse($ui.Settings_CleanDays.Text.Trim(), [ref]$d) -or $d -lt 0) { [Windows.MessageBox]::Show((T ('Bitte eine Zahl eingeben.')), (T ('PC-Tools'))) | Out-Null; return }
     foreach ($n in 'Clean_UserTempDays', 'Clean_WinTempDays', 'Clean_RecycleBinDays', 'Clean_WERDays', 'Clean_OldLogsDays') { $window.FindName($n).Text = [string]$d }
     $ui.StatusText.Text = ('Alter von {0} Tag(en) auf alle Bereinigungen übertragen - bitte speichern.' -f $d)
-})
-$ui.BtnOpenLogs2.Add_Click({ $d = Join-Path $DataDir 'Logs'; New-Item $d -ItemType Directory -Force | Out-Null; Start-Process explorer.exe $d })
-$ui.BtnOpenData.Add_Click({ Start-Process explorer.exe $DataDir })
-$ui.BtnCfgExport.Add_Click({
+}) }
+Add-LateWire { $ui.BtnOpenLogs2.Add_Click({ $d = Join-Path $DataDir 'Logs'; New-Item $d -ItemType Directory -Force | Out-Null; Start-Process explorer.exe $d }) }
+Add-LateWire { $ui.BtnOpenData.Add_Click({ Start-Process explorer.exe $DataDir }) }
+Add-LateWire { $ui.BtnCfgExport.Add_Click({
     $dlg = New-Object Microsoft.Win32.SaveFileDialog
     $dlg.Filter = 'PC-Tools-Konfiguration (*.json)|*.json'; $dlg.FileName = 'PCPflege-Konfiguration.json'
     if ($dlg.ShowDialog()) { (Get-ConfigFromUi) | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $dlg.FileName -Encoding UTF8; $ui.StatusText.Text = 'Konfiguration exportiert: ' + $dlg.FileName }
-})
-$ui.BtnCfgImport.Add_Click({
+}) }
+Add-LateWire { $ui.BtnCfgImport.Add_Click({
     $dlg = New-Object Microsoft.Win32.OpenFileDialog
     $dlg.Filter = 'PC-Tools-Konfiguration (*.json)|*.json'
     if (-not $dlg.ShowDialog()) { return }
@@ -32735,24 +32746,24 @@ $ui.BtnCfgImport.Add_Click({
         $null = Save-All
         $ui.StatusText.Text = 'Konfiguration importiert und gespeichert.'
     } catch { [Windows.MessageBox]::Show((T ('Import fehlgeschlagen: ' + $_.Exception.Message)), (T ('PC-Tools')), 'OK', 'Error') | Out-Null }
-})
-$ui.BtnCfgReset.Add_Click({
+}) }
+Add-LateWire { $ui.BtnCfgReset.Add_Click({
     if ([Windows.MessageBox]::Show((T ('Alle Einstellungen auf die empfohlenen Standardwerte zurücksetzen? Pfade und Ausnahmen bleiben erhalten.')), (T ('PC-Tools')), 'YesNo', 'Question') -ne 'Yes') { return }
     $keep = Get-ConfigFromUi
     $def = Get-DefaultConfig
     foreach ($n in 'NinitePath', 'OEMToolPath', 'NiniteExclude', 'WingetExclude') { $def.Update.$n = $keep.Update.$n }
     Set-UiFromConfig $def
     $null = Save-All
-})
-$ui.BtnTaskRemove.Add_Click({
+}) }
+Add-LateWire { $ui.BtnTaskRemove.Add_Click({
     if ([Windows.MessageBox]::Show((T ('Geplante Aufgabe "PC-Tools" entfernen? Die automatische Pflege wird dann ausgeschaltet.')), (T ('PC-Tools')), 'YesNo', 'Question') -ne 'Yes') { return }
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
     $window.FindName('Schedule_Enabled').IsChecked = $false
     Save-PflegeConfig (Get-ConfigFromUi)
     Update-Overview
     $ui.StatusText.Text = 'Zeitplan-Aufgabe entfernt.'
-})
-$ui.BtnNinInstall.Add_Click({
+}) }
+Add-LateWire { $ui.BtnNinInstall.Add_Click({
     if ((Get-NinSrcKey) -ne 'cat') {
         $rows = @($ui.NinOnlineGrid.SelectedItems | Where-Object { $_ -and $_.Id })
         if (-not $rows.Count) { [Windows.MessageBox]::Show((T ('Bitte in der Liste Programme markieren (Strg oder Umschalt für mehrere).')), (T ('PC-Tools')), 'OK', 'Information') | Out-Null; return }
@@ -32773,21 +32784,21 @@ $ui.BtnNinInstall.Add_Click({
     if (-not (Get-NinitePathGui)) { [Windows.MessageBox]::Show((T ('NinitePro.exe nicht gefunden.' + [char]10 + [char]10 + 'Tipp: Oben bei "Quelle" auf "Online: alle Quellen" umschalten - dann kannst du dieselben Programme kostenlos über winget und Chocolatey installieren.' + [char]10 + [char]10 + 'NinitePro Pro (mehr Programme, Zwischenspeicher) gibt es unter ninite.com/pro - danach den Pfad unter Updates eintragen.')), (T ('PC-Tools')), 'OK', 'Information') | Out-Null; return }
     $r = [Windows.MessageBox]::Show((T (("Folgende {0} Programm(e) installieren?`n`n{1}" -f $sel.Count, ($sel -join "`n")))), (T ('PC-Tools - Installieren')), 'YesNo', 'Question')
     if ($r -eq 'Yes') { Start-Run -Parts 'NiniteInstall' -Apps $sel }
-})
-$ui.BtnBrowseNinite.Add_Click({
+}) }
+Add-LateWire { $ui.BtnBrowseNinite.Add_Click({
     $dlg = New-Object Microsoft.Win32.OpenFileDialog
     $dlg.Filter = 'Ninite Pro (NinitePro.exe)|NinitePro.exe;*.exe'
     if ($dlg.ShowDialog()) { $ui.Update_NinitePath.Text = $dlg.FileName }
-})
-$ui.BtnNiniteFree.Add_Click({ Start-Process 'https://ninite.com'; $ui.StatusText.Text = 'ninite.com geöffnet - dort Programme auswählen und den kostenlosen Installer herunterladen (für manuelle, private Nutzung).' })
-$ui.BtnNinitePro.Add_Click({ Start-Process 'https://ninite.com/pro' })
-$ui.BtnGetUniGet.Add_Click({ Start-Process 'https://www.marticliment.com/unigetui/'; $ui.StatusText.Text = 'UniGetUI-Seite geöffnet - grafische Oberfläche über winget, Chocolatey und Scoop.' })
-$ui.BtnGetPatchMyPc.Add_Click({ Start-Process 'https://patchmypc.com/home-updater'; $ui.StatusText.Text = 'Patch My PC Home Updater-Seite geöffnet - für private Nutzung kostenlos.' })
-$ui.BtnBrowse.Add_Click({
+}) }
+Add-LateWire { $ui.BtnNiniteFree.Add_Click({ Start-Process 'https://ninite.com'; $ui.StatusText.Text = 'ninite.com geöffnet - dort Programme auswählen und den kostenlosen Installer herunterladen (für manuelle, private Nutzung).' }) }
+Add-LateWire { $ui.BtnNinitePro.Add_Click({ Start-Process 'https://ninite.com/pro' }) }
+Add-LateWire { $ui.BtnGetUniGet.Add_Click({ Start-Process 'https://www.marticliment.com/unigetui/'; $ui.StatusText.Text = 'UniGetUI-Seite geöffnet - grafische Oberfläche über winget, Chocolatey und Scoop.' }) }
+Add-LateWire { $ui.BtnGetPatchMyPc.Add_Click({ Start-Process 'https://patchmypc.com/home-updater'; $ui.StatusText.Text = 'Patch My PC Home Updater-Seite geöffnet - für private Nutzung kostenlos.' }) }
+Add-LateWire { $ui.BtnBrowse.Add_Click({
     $dlg = New-Object Microsoft.Win32.OpenFileDialog
     $dlg.Filter = 'Programme (*.exe)|*.exe'
     if ($dlg.ShowDialog()) { $ui.Update_OEMToolPath.Text = $dlg.FileName }
-})
+}) }
 $window.Add_Closing({
     param($s, $e)
     if ($script:Restarting) { return }
@@ -32891,18 +32902,18 @@ Sync-PflegeFiles
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 32494; T = 'Übersicht, Task-Manager, Fehlerdaten, Computerverwaltung: Er'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Übersicht, Task-Manager, Fehlerdaten, Computerverwaltung: Ereignisse
-$ui.BtnInfoCopy.Add_Click({ Copy-SysInfo })
-$ui.BtnInfoRefresh.Add_Click({ Update-SysInfo; Update-Overview })
-$ui.BtnQuickDrv.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabDrv })
-$ui.BtnAmpRefresh.Add_Click({ Update-Ampel })
-$ui.BtnQuickSec.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabSecurity })
-$ui.BtnQuickRepair.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabRepair; Start-RepScan })
-$ui.BtnQuickBackup.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabBackup })
-$ui.BtnQuickManual.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabManual })
-$ui.BtnQuickUnused.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabCleaner; try { Show-CcSection 'CcNavPrg' } catch { }; & $script:UnRun })
-$ui.BtnQuickTweakAll.Add_Click({ try { Invoke-AllTweaks } catch { $window.Cursor = $null; Show-UiError ('Alle Optimierungen: ' + $_.Exception.Message) } })
-$ui.BtnQuickAutoMin.Add_Click({ try { Set-AutoBulk 'Minimal' } catch { Show-UiError ('Autostart: ' + $_.Exception.Message) } })
-$ui.BtnQuickDiag.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabDiag; Start-Run -Parts @('Diag') })
+Add-LateWire { $ui.BtnInfoCopy.Add_Click({ Copy-SysInfo }) }
+Add-LateWire { $ui.BtnInfoRefresh.Add_Click({ Update-SysInfo; Update-Overview }) }
+Add-LateWire { $ui.BtnQuickDrv.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabDrv }) }
+Add-LateWire { $ui.BtnAmpRefresh.Add_Click({ Update-Ampel }) }
+Add-LateWire { $ui.BtnQuickSec.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabSecurity }) }
+Add-LateWire { $ui.BtnQuickRepair.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabRepair; Start-RepScan }) }
+Add-LateWire { $ui.BtnQuickBackup.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabBackup }) }
+Add-LateWire { $ui.BtnQuickManual.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabManual }) }
+Add-LateWire { $ui.BtnQuickUnused.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabCleaner; try { Show-CcSection 'CcNavPrg' } catch { }; & $script:UnRun }) }
+Add-LateWire { $ui.BtnQuickTweakAll.Add_Click({ try { Invoke-AllTweaks } catch { $window.Cursor = $null; Show-UiError ('Alle Optimierungen: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnQuickAutoMin.Add_Click({ try { Set-AutoBulk 'Minimal' } catch { Show-UiError ('Autostart: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnQuickDiag.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabDiag; Start-Run -Parts @('Diag') }) }
 # Handbuch: Inhaltsverzeichnis springt zum Kapitel, "Zur Seite" öffnet die Funktion
 # 15.9.2: Handbuch erst beim ersten Öffnen aufbauen (spart beim Start das Zusammensetzen und Einlesen von ca. 1 MB Oberfläche)
 $script:ManFrag = $null
@@ -32929,67 +32940,67 @@ try {
     $tmView.IsLiveSorting = $true
 } catch { }
 $ui.TmFilter.Add_TextChanged({ Update-TmFilter })
-$ui.TmApps.Add_Click({ Update-TmFilter })
-$ui.TmKill.Add_Click({ Stop-SelectedProcess })
-$ui.TmKillTree.Add_Click({ Stop-SelectedProcess -Tree })
-$ui.TmOpen.Add_Click({ $r = $ui.TmGrid.SelectedItem; if ($r -and $r.Path) { Start-Process explorer.exe ('/select,"{0}"' -f $r.Path) } })
-$ui.TmPause.Add_Click({ $script:TmPaused = -not $script:TmPaused; $ui.TmPause.Content = $(if ($script:TmPaused) { 'Fortsetzen' } else { 'Anhalten' }) })
-$ui.TmResmon.Add_Click({ Start-Tool 'resmon.exe' })
-$ui.TmTaskmgr.Add_Click({ Start-Tool 'taskmgr.exe' })
+Add-LateWire { $ui.TmApps.Add_Click({ Update-TmFilter }) }
+Add-LateWire { $ui.TmKill.Add_Click({ Stop-SelectedProcess }) }
+Add-LateWire { $ui.TmKillTree.Add_Click({ Stop-SelectedProcess -Tree }) }
+Add-LateWire { $ui.TmOpen.Add_Click({ $r = $ui.TmGrid.SelectedItem; if ($r -and $r.Path) { Start-Process explorer.exe ('/select,"{0}"' -f $r.Path) } }) }
+Add-LateWire { $ui.TmPause.Add_Click({ $script:TmPaused = -not $script:TmPaused; $ui.TmPause.Content = $(if ($script:TmPaused) { 'Fortsetzen' } else { 'Anhalten' }) }) }
+Add-LateWire { $ui.TmResmon.Add_Click({ Start-Tool 'resmon.exe' }) }
+Add-LateWire { $ui.TmTaskmgr.Add_Click({ Start-Tool 'taskmgr.exe' }) }
 
-$ui.BtnProbRefresh.Add_Click({ Update-Problems })
+Add-LateWire { $ui.BtnProbRefresh.Add_Click({ Update-Problems }) }
 $ui.ProbDays.Add_SelectionChanged({ if ($script:DiagLoaded) { Update-Problems } })
-$ui.BtnProbReliab.Add_Click({ Start-Tool 'perfmon.exe /rel' })
+Add-LateWire { $ui.BtnProbReliab.Add_Click({ Start-Tool 'perfmon.exe /rel' }) }
 $ui.ProbGrid.Add_SelectionChanged({ $r = $ui.ProbGrid.SelectedItem; $ui.ProbDetail.Text = $(if ($r) { '{0}  {1}  (Quelle {2}, ID {3}){4}{4}{5}' -f $r.TimeText, $r.Cat, $r.Source, $r.Id, [Environment]::NewLine, $r.Message } else { '' }) })
-$ui.BtnDiagRun.Add_Click({ Start-Run -Parts @('Diag') })
-$ui.BtnDiagBrowse.Add_Click({
+Add-LateWire { $ui.BtnDiagRun.Add_Click({ Start-Run -Parts @('Diag') }) }
+Add-LateWire { $ui.BtnDiagBrowse.Add_Click({
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object System.Windows.Forms.FolderBrowserDialog
     if ($d.ShowDialog() -eq 'OK') { $ui.Diag_Target.Text = $d.SelectedPath }
-})
-$ui.BtnDiagOpen.Add_Click({
+}) }
+Add-LateWire { $ui.BtnDiagOpen.Add_Click({
     $f = Join-Path $DataDir 'diag_last.txt'
     $z = if (Test-Path $f) { (Get-Content $f -Raw -Encoding UTF8).Trim() } else { '' }
     if ($z -and (Test-Path -LiteralPath $z)) { Start-Process explorer.exe ('/select,"{0}"' -f $z) } else { Show-UiError 'Es wurden noch keine Fehlerdaten gesammelt (oder die ZIP-Datei wurde verschoben).' }
-})
+}) }
 
 # Computerverwaltung
 $ui.AdmTabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -ne $s) { return }; if ($s.SelectedItem) { Invoke-AdmLoad ([string]$s.SelectedItem.Name) } })
-$ui.BtnDkRefresh.Add_Click({ Update-DiskList -Select $(if ($ui.DkGrid.SelectedItem) { $ui.DkGrid.SelectedItem.Number } else { -1 }) })
-$ui.BtnDkMgmt.Add_Click({ Start-Tool 'diskmgmt.msc' })
+Add-LateWire { $ui.BtnDkRefresh.Add_Click({ Update-DiskList -Select $(if ($ui.DkGrid.SelectedItem) { $ui.DkGrid.SelectedItem.Number } else { -1 }) }) }
+Add-LateWire { $ui.BtnDkMgmt.Add_Click({ Start-Tool 'diskmgmt.msc' }) }
 $ui.DkGrid.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s) { Update-DkDetails } })
 foreach ($n in 'DkStyle') { $ui[$n].Add_SelectionChanged({ Update-DkState }) }
 foreach ($n in 'DkCreate', 'DkMax') { $ui[$n].Add_Click({ Update-DkState }) }
-$ui.DkRun.Add_Click({ Start-DiskJob })
-$ui.DkCancel.Add_Click({
+Add-LateWire { $ui.DkRun.Add_Click({ Start-DiskJob }) }
+Add-LateWire { $ui.DkCancel.Add_Click({
     if (Confirm-Ui "Überschreiben wirklich abbrechen? Die Platte ist danach nur teilweise überschrieben und hat keine Partitionstabelle." 'Warning') {
         $dkSync.Cancel = $true
         $p = $dkSync.Process; if ($p -and -not $p.HasExited) { try { $p.Kill() } catch { } }
         Write-DkLog 'Abbruch angefordert ...'
     }
-})
+}) }
 $ui.SvcFilter.Add_TextChanged({ Update-SvcFilter })
 $ui.SvcState.Add_SelectionChanged({ Update-SvcFilter })
 $ui.SvcGrid.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -ne $s) { return }; $r = $ui.SvcGrid.SelectedItem; $ui.SvcInfo.Text = $(if ($r) { '{0} ({1}){2}{3}{2}Programm: {4}' -f $r.DisplayName, $r.Name, [Environment]::NewLine, $r.Description, $r.Path } else { '' }) })
-$ui.SvcStart.Add_Click({ Invoke-SvcAction 'Start' }); $ui.SvcStop.Add_Click({ Invoke-SvcAction 'Stop' }); $ui.SvcRestart.Add_Click({ Invoke-SvcAction 'Restart' })
-$ui.SvcAuto.Add_Click({ Invoke-SvcAction 'Automatic' }); $ui.SvcManual.Add_Click({ Invoke-SvcAction 'Manual' }); $ui.SvcDisable.Add_Click({ Invoke-SvcAction 'Disabled' })
-$ui.SvcRefresh.Add_Click({ Update-Services }); $ui.SvcMmc.Add_Click({ Start-Tool 'services.msc' })
-$ui.DevFilter.Add_TextChanged({ Update-DevFilter }); $ui.DevProblems.Add_Click({ Update-DevFilter }); $ui.DevHidden.Add_Click({ Update-DevFilter })
+Add-LateWire { $ui.SvcStart.Add_Click({ Invoke-SvcAction 'Start' }) }; Add-LateWire { $ui.SvcStop.Add_Click({ Invoke-SvcAction 'Stop' }) }; Add-LateWire { $ui.SvcRestart.Add_Click({ Invoke-SvcAction 'Restart' }) }
+Add-LateWire { $ui.SvcAuto.Add_Click({ Invoke-SvcAction 'Automatic' }) }; Add-LateWire { $ui.SvcManual.Add_Click({ Invoke-SvcAction 'Manual' }) }; Add-LateWire { $ui.SvcDisable.Add_Click({ Invoke-SvcAction 'Disabled' }) }
+Add-LateWire { $ui.SvcRefresh.Add_Click({ Update-Services }) }; Add-LateWire { $ui.SvcMmc.Add_Click({ Start-Tool 'services.msc' }) }
+$ui.DevFilter.Add_TextChanged({ Update-DevFilter }); Add-LateWire { $ui.DevProblems.Add_Click({ Update-DevFilter }) }; Add-LateWire { $ui.DevHidden.Add_Click({ Update-DevFilter }) }
 $ui.DevGrid.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -ne $s) { return }; $r = $ui.DevGrid.SelectedItem; $ui.DevInfo.Text = $(if ($r) { '{0}{1}Status: {2}{1}Hardware-ID: {3}{1}Treiber: {4} {5} ({6})' -f $r.Name, [Environment]::NewLine, $r.StatusText, $r.InstanceId, $r.DriverVersion, $r.DriverDate, $r.Inf } else { '' }) })
-$ui.DevEnable.Add_Click({ Invoke-DevAction 'Enable' }); $ui.DevDisable.Add_Click({ Invoke-DevAction 'Disable' })
-$ui.DevScan.Add_Click({ $window.Cursor = 'Wait'; try { $null = & pnputil.exe /scan-devices 2>&1 } finally { $window.Cursor = $null }; Update-Devices })
-$ui.DevRefresh.Add_Click({ Update-Devices }); $ui.DevMmc.Add_Click({ Start-Tool 'devmgmt.msc' })
-$ui.TskFilter.Add_TextChanged({ Update-TskFilter }); $ui.TskMs.Add_Click({ Update-Tasks })
+Add-LateWire { $ui.DevEnable.Add_Click({ Invoke-DevAction 'Enable' }) }; Add-LateWire { $ui.DevDisable.Add_Click({ Invoke-DevAction 'Disable' }) }
+Add-LateWire { $ui.DevScan.Add_Click({ $window.Cursor = 'Wait'; try { $null = & pnputil.exe /scan-devices 2>&1 } finally { $window.Cursor = $null }; Update-Devices }) }
+Add-LateWire { $ui.DevRefresh.Add_Click({ Update-Devices }) }; Add-LateWire { $ui.DevMmc.Add_Click({ Start-Tool 'devmgmt.msc' }) }
+$ui.TskFilter.Add_TextChanged({ Update-TskFilter }); Add-LateWire { $ui.TskMs.Add_Click({ Update-Tasks }) }
 $ui.TskGrid.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -ne $s) { return }; $r = $ui.TskGrid.SelectedItem; $ui.TskInfo.Text = $(if ($r) { '{0}{1}{2}' -f ($r.Path + $r.Name), [Environment]::NewLine, $r.Info } else { '' }) })
-$ui.TskRun.Add_Click({ Invoke-TskAction 'Run' }); $ui.TskEnable.Add_Click({ Invoke-TskAction 'Enable' }); $ui.TskDisable.Add_Click({ Invoke-TskAction 'Disable' }); $ui.TskDelete.Add_Click({ Invoke-TskAction 'Delete' })
-$ui.TskRefresh.Add_Click({ Update-Tasks }); $ui.TskMmc.Add_Click({ Start-Tool 'taskschd.msc' })
-$ui.EvRefresh.Add_Click({ Update-Events }); $ui.EvMmc.Add_Click({ Start-Tool 'eventvwr.msc' })
+Add-LateWire { $ui.TskRun.Add_Click({ Invoke-TskAction 'Run' }) }; Add-LateWire { $ui.TskEnable.Add_Click({ Invoke-TskAction 'Enable' }) }; Add-LateWire { $ui.TskDisable.Add_Click({ Invoke-TskAction 'Disable' }) }; Add-LateWire { $ui.TskDelete.Add_Click({ Invoke-TskAction 'Delete' }) }
+Add-LateWire { $ui.TskRefresh.Add_Click({ Update-Tasks }) }; Add-LateWire { $ui.TskMmc.Add_Click({ Start-Tool 'taskschd.msc' }) }
+Add-LateWire { $ui.EvRefresh.Add_Click({ Update-Events }) }; Add-LateWire { $ui.EvMmc.Add_Click({ Start-Tool 'eventvwr.msc' }) }
 foreach ($n in 'EvLog', 'EvLevel', 'EvDays') { $ui[$n].Add_SelectionChanged({ if ($script:AdmLoaded['AdmEv']) { Update-Events } }) }
 $ui.EvFilter.Add_TextChanged({ Update-EvFilter })
 $ui.EvGrid.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -ne $s) { return }; $r = $ui.EvGrid.SelectedItem; $ui.EvDetail.Text = $(if ($r) { '{0}  {1}  {2}  ID {3}{4}{4}{5}' -f $r.TimeText, $r.LevelText, $r.Source, $r.Id, [Environment]::NewLine, $r.Message } else { '' }) })
-$ui.UsrNew.Add_Click({ Invoke-UserAction 'New' }); $ui.UsrPwd.Add_Click({ Invoke-UserAction 'Pwd' }); $ui.UsrEnable.Add_Click({ Invoke-UserAction 'Enable' })
-$ui.UsrDisable.Add_Click({ Invoke-UserAction 'Disable' }); $ui.UsrAdmin.Add_Click({ Invoke-UserAction 'Admin' }); $ui.UsrDelete.Add_Click({ Invoke-UserAction 'Delete' })
-$ui.UsrRefresh.Add_Click({ Update-Users }); $ui.UsrMmc.Add_Click({ Start-Tool 'lusrmgr.msc' })
+Add-LateWire { $ui.UsrNew.Add_Click({ Invoke-UserAction 'New' }) }; Add-LateWire { $ui.UsrPwd.Add_Click({ Invoke-UserAction 'Pwd' }) }; Add-LateWire { $ui.UsrEnable.Add_Click({ Invoke-UserAction 'Enable' }) }
+Add-LateWire { $ui.UsrDisable.Add_Click({ Invoke-UserAction 'Disable' }) }; Add-LateWire { $ui.UsrAdmin.Add_Click({ Invoke-UserAction 'Admin' }) }; Add-LateWire { $ui.UsrDelete.Add_Click({ Invoke-UserAction 'Delete' }) }
+Add-LateWire { $ui.UsrRefresh.Add_Click({ Update-Users }) }; Add-LateWire { $ui.UsrMmc.Add_Click({ Start-Tool 'lusrmgr.msc' }) }
 $ui.GrpGrid.Add_SelectionChanged({
     param($s, $e) if ($e.OriginalSource -ne $s) { return }
     $g = $ui.GrpGrid.SelectedItem
@@ -32997,13 +33008,13 @@ $ui.GrpGrid.Add_SelectionChanged({
     $m = @(Get-LocalGroupMember -SID $g.Sid -ErrorAction SilentlyContinue | ForEach-Object { '{0}  ({1})' -f $_.Name, $_.ObjectClass })
     $ui.GrpMembers.Text = ('Mitglieder von {0}:{1}{2}' -f $g.Name, [Environment]::NewLine, $(if ($m.Count) { $m -join [Environment]::NewLine } else { '(keine)' }))
 })
-$ui.ShrNew.Add_Click({ Invoke-ShareAction 'New' }); $ui.ShrRemove.Add_Click({ Invoke-ShareAction 'Remove' }); $ui.ShrOpen.Add_Click({ Invoke-ShareAction 'Open' })
-$ui.ShrRefresh.Add_Click({ Update-Shares }); $ui.ShrMmc.Add_Click({ Start-Tool 'fsmgmt.msc' })
+Add-LateWire { $ui.ShrNew.Add_Click({ Invoke-ShareAction 'New' }) }; Add-LateWire { $ui.ShrRemove.Add_Click({ Invoke-ShareAction 'Remove' }) }; Add-LateWire { $ui.ShrOpen.Add_Click({ Invoke-ShareAction 'Open' }) }
+Add-LateWire { $ui.ShrRefresh.Add_Click({ Update-Shares }) }; Add-LateWire { $ui.ShrMmc.Add_Click({ Start-Tool 'fsmgmt.msc' }) }
 $ui.PrgFilter.Add_TextChanged({ Update-PrgFilter })
 $ui.PrgGrid.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -ne $s) { return }; $r = $ui.PrgGrid.SelectedItem; $ui.PrgInfo.Text = $(if ($r) { '{0} {1} - {2}{3}Ordner: {4}{3}Deinstallation: {5}' -f $r.Name, $r.Version, $r.Publisher, [Environment]::NewLine, $r.Location, $r.Uninstall } else { '' }) })
-$ui.PrgUninstall.Add_Click({ Invoke-PrgUninstall })
-$ui.PrgOpen.Add_Click({ $r = $ui.PrgGrid.SelectedItem; if ($r -and $r.Location -and (Test-Path -LiteralPath $r.Location)) { Start-Process explorer.exe $r.Location } else { Show-UiError 'Kein Installationsordner hinterlegt.' } })
-$ui.PrgRefresh.Add_Click({ Update-Programs }); $ui.PrgAppwiz.Add_Click({ Start-Tool 'appwiz.cpl' }); $ui.PrgApps.Add_Click({ Start-Process 'ms-settings:appsfeatures' })
+Add-LateWire { $ui.PrgUninstall.Add_Click({ Invoke-PrgUninstall }) }
+Add-LateWire { $ui.PrgOpen.Add_Click({ $r = $ui.PrgGrid.SelectedItem; if ($r -and $r.Location -and (Test-Path -LiteralPath $r.Location)) { Start-Process explorer.exe $r.Location } else { Show-UiError 'Kein Installationsordner hinterlegt.' } }) }
+Add-LateWire { $ui.PrgRefresh.Add_Click({ Update-Programs }) }; Add-LateWire { $ui.PrgAppwiz.Add_Click({ Start-Tool 'appwiz.cpl' }) }; Add-LateWire { $ui.PrgApps.Add_Click({ Start-Process 'ms-settings:appsfeatures' }) }
 foreach ($b in $ui.ToolPanel.Children) { $b.Add_Click({ param($s, $e) Start-Tool ([string]$s.Tag) }) }
 
 # Seitenwechsel: Daten beim ersten Öffnen laden, Live-Anzeigen nur solange sichtbar
@@ -33032,9 +33043,9 @@ $window.Add_Closing({
 
 
 # Treiber
-$ui.BtnDrvAll.Add_Click({ Start-Run -Parts $(if ($ui.Update_DriverBackup.IsChecked) { @('DriverBackup', 'DriverOptimize') } else { @('DriverOptimize') }) })
-$ui.BtnDrvRepair.Add_Click({ Start-Run -Parts @('DriverRepair') })
-$ui.BtnDrvFixAll.Add_Click({ Start-Run -Parts @('DriverRepair') })
+Add-LateWire { $ui.BtnDrvAll.Add_Click({ Start-Run -Parts $(if ($ui.Update_DriverBackup.IsChecked) { @('DriverBackup', 'DriverOptimize') } else { @('DriverOptimize') }) }) }
+Add-LateWire { $ui.BtnDrvRepair.Add_Click({ Start-Run -Parts @('DriverRepair') }) }
+Add-LateWire { $ui.BtnDrvFixAll.Add_Click({ Start-Run -Parts @('DriverRepair') }) }
 function Update-DrvCoverage {
     try {
         $c = Get-DriverCoverage
@@ -33044,74 +33055,74 @@ function Update-DrvCoverage {
         $ui.DrvCoverage.Text = ('{0} {1}' -f $c.Vendor, $c.Model).Trim() + "`n" + $t
     } catch { $ui.DrvCoverage.Text = 'Konnte nicht ermittelt werden: ' + $_.Exception.Message }
 }
-$ui.BtnIntelGfx.Add_Click({ Start-Run -Parts @('IntelAll') })
-$ui.BtnIntelWifi.Add_Click({ Start-Run -Parts @('IntelWireless') })
-$ui.BtnIntelCheck.Add_Click({ Start-Run -Parts @('IntelAll') -CheckOnly })
-$ui.BtnIntelDsa.Add_Click({ if (Get-IntelDsaPath) { Start-Process 'https://www.intel.com/content/www/de/de/support/intel-driver-support-assistant.html' } else { Start-Run -Parts @('IntelDsa') } })
-$ui.BtnDrvReload.Add_Click({ Update-DrvInventory })
+Add-LateWire { $ui.BtnIntelGfx.Add_Click({ Start-Run -Parts @('IntelAll') }) }
+Add-LateWire { $ui.BtnIntelWifi.Add_Click({ Start-Run -Parts @('IntelWireless') }) }
+Add-LateWire { $ui.BtnIntelCheck.Add_Click({ Start-Run -Parts @('IntelAll') -CheckOnly }) }
+Add-LateWire { $ui.BtnIntelDsa.Add_Click({ if (Get-IntelDsaPath) { Start-Process 'https://www.intel.com/content/www/de/de/support/intel-driver-support-assistant.html' } else { Start-Run -Parts @('IntelDsa') } }) }
+Add-LateWire { $ui.BtnDrvReload.Add_Click({ Update-DrvInventory }) }
 $ui.DrvSearch.Add_TextChanged({ Update-DrvFilter })
 $ui.DrvFilter.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; Update-DrvFilter })
 $ui.DrvGrid.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; $r = $ui.DrvGrid.SelectedItem; $ui.DrvDetail.Text = if ($r) { 'INF: {0}  ·  Hardware-ID: {1}  ·  signiert: {2}' -f $r.Inf, $r.HwId, $(if ($r.Signed) { 'ja' } else { 'nein' }) } else { '' } })
-$ui.BtnDrvWeb.Add_Click({ $r = $ui.DrvGrid.SelectedItem; if ($r) { Start-Process ('https://www.bing.com/search?q=' + [uri]::EscapeDataString(('{0} {1} Treiber Windows 11' -f $r.Name, ($r.HwId -replace '&REV_.*$', '')))) } })
-$ui.BtnDrvCopyId.Add_Click({ $r = $ui.DrvGrid.SelectedItem; if ($r) { Set-Clipboard -Value $r.HwId; $ui.StatusText.Text = 'Hardware-ID kopiert: ' + $r.HwId } })
-$ui.BtnDrvCsv.Add_Click({
+Add-LateWire { $ui.BtnDrvWeb.Add_Click({ $r = $ui.DrvGrid.SelectedItem; if ($r) { Start-Process ('https://www.bing.com/search?q=' + [uri]::EscapeDataString(('{0} {1} Treiber Windows 11' -f $r.Name, ($r.HwId -replace '&REV_.*$', '')))) } }) }
+Add-LateWire { $ui.BtnDrvCopyId.Add_Click({ $r = $ui.DrvGrid.SelectedItem; if ($r) { Set-Clipboard -Value $r.HwId; $ui.StatusText.Text = 'Hardware-ID kopiert: ' + $r.HwId } }) }
+Add-LateWire { $ui.BtnDrvCsv.Add_Click({
     Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.SaveFileDialog; $d.Filter = 'CSV (*.csv)|*.csv'; $d.FileName = ('Treiber_{0}_{1:yyyy-MM-dd}.csv' -f $env:COMPUTERNAME, (Get-Date))
     if ($d.ShowDialog() -eq 'OK') { @($script:DrvAll) | Select-Object Name, ClassDe, Maker, Provider, Version, Date, AgeText, Status, Inf, HwId | Export-Csv -LiteralPath $d.FileName -NoTypeInformation -Delimiter ';' -Encoding UTF8; $ui.StatusText.Text = 'Treiberliste gespeichert: ' + $d.FileName }
-})
-$ui.BtnDrvBackup.Add_Click({ Start-Run -Parts @('DriverBackup') })
-$ui.BtnDrvAddFolder.Add_Click({
+}) }
+Add-LateWire { $ui.BtnDrvBackup.Add_Click({ Start-Run -Parts @('DriverBackup') }) }
+Add-LateWire { $ui.BtnDrvAddFolder.Add_Click({
     Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = 'Ordner mit Treibern (.inf) - Unterordner werden mit durchsucht, z.B. eine Treiber-Sicherung'
     if ($d.ShowDialog() -ne 'OK') { return }
     if (-not (Confirm-Ui ("Alle Treiber (.inf) aus`n{0}`nund Unterordnern installieren? Windows nimmt nur Treiber, die zu vorhandenen Geräten passen." -f $d.SelectedPath))) { return }
     $o = & (Join-Path $env:windir 'System32\pnputil.exe') /add-driver (Join-Path $d.SelectedPath '*.inf') /subdirs /install 2>&1
     $ui.StatusText.Text = 'pnputil: ' + (($o | Where-Object { $_ -match '\d' } | Select-Object -Last 2) -join ' ')
     Update-DrvInventory
-})
-$ui.BtnDrvScanHw.Add_Click({ $null = & (Join-Path $env:windir 'System32\pnputil.exe') /scan-devices 2>&1; $ui.StatusText.Text = 'Hardware neu erkannt.'; Update-DrvInventory })
-$ui.BtnDrvCheck.Add_Click({ Start-Run -Parts @('DriverOptimize') -CheckOnly })
-$ui.BtnDrvDevMgr.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabAdmin; $ui.AdmTabs.SelectedItem = $ui.AdmDev; $ui.DevProblems.IsChecked = $true; Invoke-AdmLoad 'AdmDev'; Update-DevFilter })
-$ui.BtnGpuCheck.Add_Click({ Update-GpuPanel })
-$ui.BtnGpuUpdate.Add_Click({ Start-Run -Parts @('GpuDriver') })
-$ui.BtnWuDrvScan.Add_Click({ Update-WuDrivers })
-$ui.BtnWuDrvInstall.Add_Click({
+}) }
+Add-LateWire { $ui.BtnDrvScanHw.Add_Click({ $null = & (Join-Path $env:windir 'System32\pnputil.exe') /scan-devices 2>&1; $ui.StatusText.Text = 'Hardware neu erkannt.'; Update-DrvInventory }) }
+Add-LateWire { $ui.BtnDrvCheck.Add_Click({ Start-Run -Parts @('DriverOptimize') -CheckOnly }) }
+Add-LateWire { $ui.BtnDrvDevMgr.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabAdmin; $ui.AdmTabs.SelectedItem = $ui.AdmDev; $ui.DevProblems.IsChecked = $true; Invoke-AdmLoad 'AdmDev'; Update-DevFilter }) }
+Add-LateWire { $ui.BtnGpuCheck.Add_Click({ Update-GpuPanel }) }
+Add-LateWire { $ui.BtnGpuUpdate.Add_Click({ Start-Run -Parts @('GpuDriver') }) }
+Add-LateWire { $ui.BtnWuDrvScan.Add_Click({ Update-WuDrivers }) }
+Add-LateWire { $ui.BtnWuDrvInstall.Add_Click({
     $ids = @($script:WuDrvRows | Where-Object { $_.Check.IsChecked } | ForEach-Object { $_.Id })
     if ($ids.Count) { Start-Run -Parts @('WUDrivers') -Job @{ DriverIds = $ids } }
-})
-$ui.BtnDrvOem.Add_Click({ Start-Run -Parts @('OemDrivers') })
+}) }
+Add-LateWire { $ui.BtnDrvOem.Add_Click({ Start-Run -Parts @('OemDrivers') }) }
 # Windows und Office
-$ui.BtnIsoBrowse.Add_Click({ Select-FolderInto $ui.IsoTarget })
-$ui.BtnIsoBuild.Add_Click({ Update-IsoBuild })
+Add-LateWire { $ui.BtnIsoBrowse.Add_Click({ Select-FolderInto $ui.IsoTarget }) }
+Add-LateWire { $ui.BtnIsoBuild.Add_Click({ Update-IsoBuild }) }
 $ui.IsoRing.Add_SelectionChanged({ Update-IsoBuild })
-$ui.BtnIsoGet.Add_Click({
+Add-LateWire { $ui.BtnIsoGet.Add_Click({
     $j = Get-IsoJob
     if ($j.Upgrade -and -not (Confirm-Ui ('Nach dem Download startet das Windows-Setup als Upgrade ({0}). Programme und Dateien bleiben erhalten, der PC startet dabei mehrmals neu. Fortfahren?' -f $ui.IsoRing.SelectedItem.Content))) { return }
     Start-Run -Parts @('WinIso') -Job $j
-})
-$ui.BtnIsoUpgrade.Add_Click({
+}) }
+Add-LateWire { $ui.BtnIsoUpgrade.Add_Click({
     $f = Select-IsoFile 'Windows-ISO für das Upgrade wählen'
     if (-not $f) { return }
     if (-not (Confirm-Ui ("Windows-Setup mit`n{0}`nals Upgrade starten? Programme und Dateien bleiben erhalten, der PC startet dabei mehrmals neu." -f $f))) { return }
     try { $s = Start-IsoUpgrade $f; $ui.StatusText.Text = 'Windows-Setup gestartet: ' + $s } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnIsoMct.Add_Click({ Start-Process 'https://go.microsoft.com/fwlink/?linkid=2156295' })
-$ui.BtnIsoInsider.Add_Click({ Start-Process 'ms-settings:windowsinsider' })
-$ui.BtnOffBrowse.Add_Click({ Select-FolderInto $ui.OffTarget })
-$ui.BtnOffInstall.Add_Click({
+}) }
+Add-LateWire { $ui.BtnIsoMct.Add_Click({ Start-Process 'https://go.microsoft.com/fwlink/?linkid=2156295' }) }
+Add-LateWire { $ui.BtnIsoInsider.Add_Click({ Start-Process 'ms-settings:windowsinsider' }) }
+Add-LateWire { $ui.BtnOffBrowse.Add_Click({ Select-FolderInto $ui.OffTarget }) }
+Add-LateWire { $ui.BtnOffInstall.Add_Click({
     $j = Get-OfficeJob 'Install'
     if (Confirm-Ui ('{0} installieren (Kanal {1}, Sprache {2})?' -f $ui.OffProduct.SelectedItem.Content, $j.Channel, $j.Lang)) { Start-Run -Parts @('Office') -Job $j }
-})
-$ui.BtnOffDownload.Add_Click({ Start-Run -Parts @('Office') -Job (Get-OfficeJob 'Download') })
-$ui.BtnOffChannel.Add_Click({
+}) }
+Add-LateWire { $ui.BtnOffDownload.Add_Click({ Start-Run -Parts @('Office') -Job (Get-OfficeJob 'Download') }) }
+Add-LateWire { $ui.BtnOffChannel.Add_Click({
     $j = Get-OfficeJob 'Channel'
     $ch = @('Current', 'MonthlyEnterprise', 'SemiAnnual', 'BetaChannel', 'CurrentPreview')[[math]::Max(0, $ui.OffChannel.SelectedIndex)]
     $j.Channel = $ch
     if (Confirm-Ui ('Updatekanal des installierten Office auf "{0}" umstellen? Office lädt die passende Version danach selbst.' -f $ui.OffChannel.SelectedItem.Content)) { Start-Run -Parts @('Office') -Job $j }
-})
-$ui.BtnUsbRefresh.Add_Click({ Update-UsbList })
-$ui.BtnUsbIsoBrowse.Add_Click({ $f = Select-IsoFile 'Windows-ISO für den Stick wählen'; if ($f) { $ui.UsbIso.Text = $f } })
-$ui.BtnUsbOffBrowse.Add_Click({ Select-FolderInto $ui.UsbOffice })
-$ui.BtnUsbBuild.Add_Click({ Start-UsbJob -Format })
-$ui.BtnUsbPortable.Add_Click({ Start-UsbJob })
+}) }
+Add-LateWire { $ui.BtnUsbRefresh.Add_Click({ Update-UsbList }) }
+Add-LateWire { $ui.BtnUsbIsoBrowse.Add_Click({ $f = Select-IsoFile 'Windows-ISO für den Stick wählen'; if ($f) { $ui.UsbIso.Text = $f } }) }
+Add-LateWire { $ui.BtnUsbOffBrowse.Add_Click({ Select-FolderInto $ui.UsbOffice }) }
+Add-LateWire { $ui.BtnUsbBuild.Add_Click({ Start-UsbJob -Format }) }
+Add-LateWire { $ui.BtnUsbPortable.Add_Click({ Start-UsbJob }) }
 $ui.Tabs.Add_SelectionChanged({
     param($s, $e)
     if ($e.OriginalSource -ne $s) { return }
@@ -33128,31 +33139,31 @@ $ui.Tabs.Add_SelectionChanged({
     elseif ($s.SelectedItem -eq $ui.TabChanges -and -not $script:ChgLoaded) { $script:ChgLoaded = $true; Update-ChgLists }
     elseif ($s.SelectedItem -eq $ui.TabHealth -and -not $script:HealthLoaded) { $script:HealthLoaded = $true; Update-HealthPage }
 })
-$ui.BtnFleetRefresh.Add_Click({ Update-Fleet })
-$ui.BtnFleetDir.Add_Click({ Select-FolderInto $ui.Fleet_Dir })
-$ui.BtnFleetOpen.Add_Click({ $d = $ui.Fleet_Dir.Text.Trim(); if ($d) { Start-Process explorer.exe ('"{0}"' -f $d) } })
-$ui.BtnFleetRdp.Add_Click({ if ($script:FleetSel) { Start-Process mstsc.exe -ArgumentList ('/v:{0}' -f $script:FleetSel.Computer) } else { Show-UiError 'Bitte zuerst einen PC anklicken.' } })
-$ui.BtnFleetRemove.Add_Click({ if ($script:FleetSel -and (Confirm-Ui ('{0} aus der Übersicht entfernen? Meldet sich der PC wieder, taucht er erneut auf.' -f $script:FleetSel.Computer))) { Remove-Item -LiteralPath (Join-Path $ui.Fleet_Dir.Text.Trim() ($script:FleetSel.Computer + '.json')) -Force -ErrorAction SilentlyContinue; $script:FleetSel = $null; Update-Fleet } })
-$ui.BtnNotifyTest.Add_Click({
+Add-LateWire { $ui.BtnFleetRefresh.Add_Click({ Update-Fleet }) }
+Add-LateWire { $ui.BtnFleetDir.Add_Click({ Select-FolderInto $ui.Fleet_Dir }) }
+Add-LateWire { $ui.BtnFleetOpen.Add_Click({ $d = $ui.Fleet_Dir.Text.Trim(); if ($d) { Start-Process explorer.exe ('"{0}"' -f $d) } }) }
+Add-LateWire { $ui.BtnFleetRdp.Add_Click({ if ($script:FleetSel) { Start-Process mstsc.exe -ArgumentList ('/v:{0}' -f $script:FleetSel.Computer) } else { Show-UiError 'Bitte zuerst einen PC anklicken.' } }) }
+Add-LateWire { $ui.BtnFleetRemove.Add_Click({ if ($script:FleetSel -and (Confirm-Ui ('{0} aus der Übersicht entfernen? Meldet sich der PC wieder, taucht er erneut auf.' -f $script:FleetSel.Computer))) { Remove-Item -LiteralPath (Join-Path $ui.Fleet_Dir.Text.Trim() ($script:FleetSel.Computer + '.json')) -Force -ErrorAction SilentlyContinue; $script:FleetSel = $null; Update-Fleet } }) }
+Add-LateWire { $ui.BtnNotifyTest.Add_Click({
     Save-PflegeConfig (Get-ConfigFromUi)
     $ui.NotifyInfo.Text = 'Sende ...'
     $r = Send-PflegeNotify 'Testnachricht' ('Die Benachrichtigungen von PC-Tools {0} funktionieren. Zustand: {1}' -f $AppVersion, $ui.AmpTitle.Text) 'Info' -Force
     $ui.NotifyInfo.Text = if (@($r).Count) { ($r -join '  ·  ') } else { 'Kein Ziel eingetragen.' }
-})
-$ui.BtnChgCompare.Add_Click({ Start-ChgCompare })
-$ui.BtnChgSnap.Add_Click({ $ui.ChgInfo.Text = 'Stand wird festgehalten ...'; Invoke-Bg -Script { param($d) $s = Get-SystemSnapshot; $s | Add-Member -NotePropertyName Reason -NotePropertyValue 'Von Hand festgehalten'; $dir = Join-Path $d 'Stände'; New-Item $dir -ItemType Directory -Force | Out-Null; $s | ConvertTo-Json -Depth 4 -Compress | Set-Content -LiteralPath (Join-Path $dir ('{0:yyyyMMdd_HHmmss}.json' -f (Get-Date))) -Encoding UTF8 } -Arguments @($DataDir) -Functions @('Get-SystemSnapshot') -Done { param($r, $err) if ($err) { Show-UiError $err.Message }; Update-ChgLists } })
+}) }
+Add-LateWire { $ui.BtnChgCompare.Add_Click({ Start-ChgCompare }) }
+Add-LateWire { $ui.BtnChgSnap.Add_Click({ $ui.ChgInfo.Text = 'Stand wird festgehalten ...'; Invoke-Bg -Script { param($d) $s = Get-SystemSnapshot; $s | Add-Member -NotePropertyName Reason -NotePropertyValue 'Von Hand festgehalten'; $dir = Join-Path $d 'Stände'; New-Item $dir -ItemType Directory -Force | Out-Null; $s | ConvertTo-Json -Depth 4 -Compress | Set-Content -LiteralPath (Join-Path $dir ('{0:yyyyMMdd_HHmmss}.json' -f (Get-Date))) -Encoding UTF8 } -Arguments @($DataDir) -Functions @('Get-SystemSnapshot') -Done { param($r, $err) if ($err) { Show-UiError $err.Message }; Update-ChgLists } }) }
 $ui.ChgFilter.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; if ($script:ChgAll) { Update-ChgFilter } })
-$ui.BtnChgRollback.Add_Click({ Invoke-ChgRollback })
-$ui.BtnChgDevMgr.Add_Click({ Start-Process devmgmt.msc })
-$ui.BtnChgRestore.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabRepair })
-$ui.BtnBootTimeRefresh.Add_Click({ Update-BootPage })
-$ui.BtnBootAutostart.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabTune })
-$ui.BtnBootFast.Add_Click({ Start-Process control.exe -ArgumentList '/name Microsoft.PowerOptions /page pageGlobalSettings' })
-$ui.BtnBootDelay.Add_Click({
+Add-LateWire { $ui.BtnChgRollback.Add_Click({ Invoke-ChgRollback }) }
+Add-LateWire { $ui.BtnChgDevMgr.Add_Click({ Start-Process devmgmt.msc }) }
+Add-LateWire { $ui.BtnChgRestore.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabRepair }) }
+Add-LateWire { $ui.BtnBootTimeRefresh.Add_Click({ Update-BootPage }) }
+Add-LateWire { $ui.BtnBootAutostart.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabTune }) }
+Add-LateWire { $ui.BtnBootFast.Add_Click({ Start-Process control.exe -ArgumentList '/name Microsoft.PowerOptions /page pageGlobalSettings' }) }
+Add-LateWire { $ui.BtnBootDelay.Add_Click({
     $r = $ui.BootSlow.SelectedItem
     if (-not $r -or -not $r.Service) { Show-UiError 'Bitte einen Eintrag der Art "Dienst" auswählen. Programme im Autostart: Seite Tuning > Autostart.'; return }
     if (Confirm-Ui ('Dienst "{0}" erst kurz nach dem Start laden (verzögerter Autostart)? Er läuft dann ca. 2 Minuten später an.' -f $r.Name)) { $o = & sc.exe config $r.Service start= delayed-auto 2>&1; $ui.StatusText.Text = 'Dienst {0}: {1}' -f $r.Service, ($o -join ' ') }
-})
+}) }
 
 # Apps entfernen, Datenschutz, Netzwerk, Speicherplatz
 $ui.Tabs.Add_SelectionChanged({
@@ -33163,25 +33174,25 @@ $ui.Tabs.Add_SelectionChanged({
     elseif ($s.SelectedItem -eq $ui.TabNet -and -not $script:NetLoaded) { $script:NetLoaded = $true; Update-NetPage }
     elseif ($s.SelectedItem -eq $ui.TabSpace -and -not $ui.SpcRoot.Text) { $ui.SpcRoot.Text = $env:SystemDrive + '\' }
 })
-$ui.BtnBloat1.Add_Click({ Set-BloatPreset 1 }); $ui.BtnBloat2.Add_Click({ Set-BloatPreset 2 }); $ui.BtnBloat3.Add_Click({ Set-BloatPreset 3 })
-$ui.BtnBloatNone.Add_Click({ foreach ($g in $ui.BloatList.Children) { $g.Children[0].IsChecked = $false } })
-$ui.BtnBloatRefresh.Add_Click({ Update-Bloat })
-$ui.BtnBloatRun.Add_Click({
+Add-LateWire { $ui.BtnBloat1.Add_Click({ Set-BloatPreset 1 }) }; Add-LateWire { $ui.BtnBloat2.Add_Click({ Set-BloatPreset 2 }) }; Add-LateWire { $ui.BtnBloat3.Add_Click({ Set-BloatPreset 3 }) }
+Add-LateWire { $ui.BtnBloatNone.Add_Click({ foreach ($g in $ui.BloatList.Children) { $g.Children[0].IsChecked = $false } }) }
+Add-LateWire { $ui.BtnBloatRefresh.Add_Click({ Update-Bloat }) }
+Add-LateWire { $ui.BtnBloatRun.Add_Click({
     $sel = @($ui.BloatList.Children | ForEach-Object { $_.Children[0] } | Where-Object { $_.IsChecked } | ForEach-Object { $_.Tag })
     if (-not $sel.Count) { Show-UiError 'Bitte Apps auswählen (Schnellwahl oben).'; return }
     if (-not (Confirm-Ui ("{0} Apps entfernen?`n`n{1}`n`nVorher wird ein Wiederherstellungspunkt gesetzt; Apps lassen sich im Store wiederholen." -f $sel.Count, (($sel | Select-Object -First 30 | ForEach-Object { '  - ' + $_.Name }) -join "`n")))) { return }
     Start-Run -Parts @('Debloat') -Job @{ Apps = @($sel | Where-Object Kind -eq 'App' | ForEach-Object { $_.Id }); Win32 = @($sel | Where-Object Kind -eq 'Programm' | ForEach-Object { $_.Id }); Provisioned = [bool]$ui.BloatProv.IsChecked }
     $script:BloatLoaded = $false
-})
-$ui.BtnBloatRestore.Add_Click({ $r = $ui.BloatDone.SelectedItem; if ($r) { if ($r.Pfn) { Start-Process ('ms-windows-store://pdp/?PFN=' + $r.Pfn) } else { Start-Process ('ms-windows-store://search/?query=' + [uri]::EscapeDataString($r.Id)) } } })
-$ui.BtnPrivAll.Add_Click({ foreach ($cb in $ui.PrivList.Children) { $cb.IsChecked = $true }; Save-Privacy })
-$ui.BtnPrivApply.Add_Click({ Save-Privacy })
-$ui.BtnPrivSettings.Add_Click({ Start-Process 'ms-settings:privacy' })
+}) }
+Add-LateWire { $ui.BtnBloatRestore.Add_Click({ $r = $ui.BloatDone.SelectedItem; if ($r) { if ($r.Pfn) { Start-Process ('ms-windows-store://pdp/?PFN=' + $r.Pfn) } else { Start-Process ('ms-windows-store://search/?query=' + [uri]::EscapeDataString($r.Id)) } } }) }
+Add-LateWire { $ui.BtnPrivAll.Add_Click({ foreach ($cb in $ui.PrivList.Children) { $cb.IsChecked = $true }; Save-Privacy }) }
+Add-LateWire { $ui.BtnPrivApply.Add_Click({ Save-Privacy }) }
+Add-LateWire { $ui.BtnPrivSettings.Add_Click({ Start-Process 'ms-settings:privacy' }) }
 $ui.PrivCap.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; if ($script:PrivApps) { Update-PrivFilter } })
 $ui.PrivSearch.Add_TextChanged({ if ($script:PrivApps) { Update-PrivFilter } })
-$ui.BtnPrivRefresh.Add_Click({ Update-PrivApps })
-$ui.BtnPrivAllow.Add_Click({ $r = $ui.PrivGrid.SelectedItem; if ($r) { Set-ItemProperty -LiteralPath $r.Path -Name Value -Value 'Allow' -Type String; Update-PrivApps } })
-$ui.BtnPrivDeny.Add_Click({ $r = $ui.PrivGrid.SelectedItem; if ($r) { Set-ItemProperty -LiteralPath $r.Path -Name Value -Value 'Deny' -Type String; Update-PrivApps } })
+Add-LateWire { $ui.BtnPrivRefresh.Add_Click({ Update-PrivApps }) }
+Add-LateWire { $ui.BtnPrivAllow.Add_Click({ $r = $ui.PrivGrid.SelectedItem; if ($r) { Set-ItemProperty -LiteralPath $r.Path -Name Value -Value 'Allow' -Type String; Update-PrivApps } }) }
+Add-LateWire { $ui.BtnPrivDeny.Add_Click({ $r = $ui.PrivGrid.SelectedItem; if ($r) { Set-ItemProperty -LiteralPath $r.Path -Name Value -Value 'Deny' -Type String; Update-PrivApps } }) }
 foreach ($pair in @(@('BtnPrivCapOff', 'Deny'), @('BtnPrivCapOn', 'Allow'))) {
     $ui[$pair[0]].Tag = $pair[1]
     $ui[$pair[0]].Add_Click({ param($s, $e)
@@ -33190,10 +33201,10 @@ foreach ($pair in @(@('BtnPrivCapOff', 'Deny'), @('BtnPrivCapOn', 'Allow'))) {
         foreach ($root in 'HKCU:', 'HKLM:') { $k = "$root\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$cap"; if (Test-Path $k) { Set-ItemProperty $k -Name Value -Value ([string]$s.Tag) -Type String -ErrorAction SilentlyContinue } }
         $ui.StatusText.Text = '{0}: für alle Apps {1}' -f $PrivacyCaps[$cap], $(if ($s.Tag -eq 'Deny') { 'ausgeschaltet' } else { 'erlaubt' }); Update-PrivApps })
 }
-$ui.BtnNetRefresh.Add_Click({ Update-NetPage })
-$ui.BtnNetSettings.Add_Click({ Start-Process 'ms-settings:network-status' })
-$ui.BtnNetRepair.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabRepair; if (-not $script:RepChecks.Count) { Build-RepGroups; Build-RepTools }; Set-RepSelection $RepPresets.Net })
-$ui.BtnSpeed.Add_Click({
+Add-LateWire { $ui.BtnNetRefresh.Add_Click({ Update-NetPage }) }
+Add-LateWire { $ui.BtnNetSettings.Add_Click({ Start-Process 'ms-settings:network-status' }) }
+Add-LateWire { $ui.BtnNetRepair.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabRepair; if (-not $script:RepChecks.Count) { Build-RepGroups; Build-RepTools }; Set-RepSelection $RepPresets.Net }) }
+Add-LateWire { $ui.BtnSpeed.Add_Click({
     $ui.SpInfo.Text = 'Messe ... (ca. 20-40 Sekunden)'; $ui.BtnSpeed.IsEnabled = $false
     Invoke-Bg -Script { Invoke-SpeedTest } -Functions @('Invoke-SpeedTest') -Done { param($r, $err)
         $ui.BtnSpeed.IsEnabled = $true
@@ -33202,31 +33213,31 @@ $ui.BtnSpeed.Add_Click({
         try { Add-NtSpeedHistory $x } catch { }
         $ui.SpDown.Text = [string]$x.Down; $ui.SpUp.Text = [string]$x.Up; $ui.SpPing.Text = [string]$x.Ping; $ui.SpJitter.Text = [string]$x.Jitter
         $ui.SpInfo.Text = 'Gemessen am {0:dd.MM.yyyy HH:mm}. {1}' -f (Get-Date), $(if ($x.Down -ge 100) { 'Sehr schnell - 4K-Streaming und große Downloads kein Problem.' } elseif ($x.Down -ge 25) { 'Gut für Streaming und Videokonferenzen.' } elseif ($x.Down -gt 0) { 'Eher langsam - WLAN-Empfang prüfen oder per Kabel testen.' } else { 'Test nicht möglich (Internet erreichbar?).' }) }
-})
-$ui.BtnDnsApply.Add_Click({ Set-NetDns })
-$ui.BtnWifiScan.Add_Click({ Update-WifiScan })
-$ui.BtnConnRefresh.Add_Click({ Invoke-Bg -Script { Get-NetConnectionsList } -Functions @('Get-NetConnectionsList') -Done { param($r, $err) $script:ConnRows = @($r | ForEach-Object { $_ } | Where-Object { $_ }); Set-GridItems $ui.ConnGrid $script:ConnRows } })
-$ui.BtnConnResolve.Add_Click({
+}) }
+Add-LateWire { $ui.BtnDnsApply.Add_Click({ Set-NetDns }) }
+Add-LateWire { $ui.BtnWifiScan.Add_Click({ Update-WifiScan }) }
+Add-LateWire { $ui.BtnConnRefresh.Add_Click({ Invoke-Bg -Script { Get-NetConnectionsList } -Functions @('Get-NetConnectionsList') -Done { param($r, $err) $script:ConnRows = @($r | ForEach-Object { $_ } | Where-Object { $_ }); Set-GridItems $ui.ConnGrid $script:ConnRows } }) }
+Add-LateWire { $ui.BtnConnResolve.Add_Click({
     if (-not $script:ConnRows) { return }
     $ips = @($script:ConnRows | ForEach-Object { $_.Remote } | Select-Object -Unique)
     Invoke-Bg -Script { param($ips) $t = @{}; foreach ($ip in $ips) { $t[$ip] = [Net.Dns]::GetHostEntryAsync($ip) }; Start-Sleep -Seconds 3; $o = @{}; foreach ($k in $t.Keys) { if ($t[$k].IsCompleted -and -not $t[$k].IsFaulted) { $o[$k] = $t[$k].Result.HostName } }; $o } -Arguments @(, $ips) -Done { param($r, $err)
         $m = @($r)[0]; if ($m) { foreach ($c in $script:ConnRows) { if ($m.ContainsKey($c.Remote)) { $c.Host = $m[$c.Remote] } } }; Set-GridItems $ui.ConnGrid $script:ConnRows }
-})
-$ui.BtnConnBlock.Add_Click({ $r = $ui.ConnGrid.SelectedItem; if (-not $r -or -not $r.Path) { Show-UiError 'Bitte eine Verbindung mit bekanntem Programmpfad auswählen.'; return }
-    if (Confirm-Ui ("{0} den Internetzugang sperren?`n{1}`n`nRückgängig: Seite Sicherheit > Firewall > Erweiterte Regeln (Regel ""PC-Tools Sperre"")." -f $r.Program, $r.Path)) { New-NetFirewallRule -DisplayName ('PC-Tools Sperre: ' + $r.Program) -Direction Outbound -Program $r.Path -Action Block | Out-Null; $ui.StatusText.Text = $r.Program + ' gesperrt.' } })
-$ui.BtnWpwLoad.Add_Click({ Set-GridItems $ui.WpwGrid @(Get-WifiPasswords | ForEach-Object { $_ | Add-Member -NotePropertyName Show -NotePropertyValue $_.Key -PassThru }) })
-$ui.BtnWpwCopy.Add_Click({ $r = $ui.WpwGrid.SelectedItem; if ($r) { Set-Clipboard -Value $r.Key; $ui.StatusText.Text = 'WLAN-Kennwort von ' + $r.Ssid + ' kopiert.' } })
-$ui.BtnWpwForget.Add_Click({ $r = $ui.WpwGrid.SelectedItem; if ($r -and (Confirm-Ui ('WLAN "{0}" vergessen? Beim nächsten Verbinden muss das Kennwort neu eingegeben werden.' -f $r.Ssid))) { $null = & netsh.exe wlan delete profile name="$($r.Ssid)" 2>&1; $ui.BtnWpwLoad.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Button]::ClickEvent))) } })
-$ui.BtnNetPing.Add_Click({ Start-NetTool 'ping' }); $ui.BtnNetTrace.Add_Click({ Start-NetTool 'trace' }); $ui.BtnNetNs.Add_Click({ Start-NetTool 'ns' }); $ui.BtnNetPort.Add_Click({ Start-NetTool 'port' })
-$ui.BtnSpcBrowse.Add_Click({ Select-FolderInto $ui.SpcRoot })
-$ui.BtnSpcScan.Add_Click({ Start-SpaceScan })
-$ui.BtnSpcUp.Add_Click({ $p = $ui.SpcRoot.Text.Trim().TrimEnd('\'); $par = Split-Path $p -Parent; if ($par) { $ui.SpcRoot.Text = $(if ($par.Length -eq 2) { $par + '\' } else { $par }); Start-SpaceScan } })
+}) }
+Add-LateWire { $ui.BtnConnBlock.Add_Click({ $r = $ui.ConnGrid.SelectedItem; if (-not $r -or -not $r.Path) { Show-UiError 'Bitte eine Verbindung mit bekanntem Programmpfad auswählen.'; return }
+    if (Confirm-Ui ("{0} den Internetzugang sperren?`n{1}`n`nRückgängig: Seite Sicherheit > Firewall > Erweiterte Regeln (Regel ""PC-Tools Sperre"")." -f $r.Program, $r.Path)) { New-NetFirewallRule -DisplayName ('PC-Tools Sperre: ' + $r.Program) -Direction Outbound -Program $r.Path -Action Block | Out-Null; $ui.StatusText.Text = $r.Program + ' gesperrt.' } }) }
+Add-LateWire { $ui.BtnWpwLoad.Add_Click({ Set-GridItems $ui.WpwGrid @(Get-WifiPasswords | ForEach-Object { $_ | Add-Member -NotePropertyName Show -NotePropertyValue $_.Key -PassThru }) }) }
+Add-LateWire { $ui.BtnWpwCopy.Add_Click({ $r = $ui.WpwGrid.SelectedItem; if ($r) { Set-Clipboard -Value $r.Key; $ui.StatusText.Text = 'WLAN-Kennwort von ' + $r.Ssid + ' kopiert.' } }) }
+Add-LateWire { $ui.BtnWpwForget.Add_Click({ $r = $ui.WpwGrid.SelectedItem; if ($r -and (Confirm-Ui ('WLAN "{0}" vergessen? Beim nächsten Verbinden muss das Kennwort neu eingegeben werden.' -f $r.Ssid))) { $null = & netsh.exe wlan delete profile name="$($r.Ssid)" 2>&1; $ui.BtnWpwLoad.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Button]::ClickEvent))) } }) }
+Add-LateWire { $ui.BtnNetPing.Add_Click({ Start-NetTool 'ping' }) }; Add-LateWire { $ui.BtnNetTrace.Add_Click({ Start-NetTool 'trace' }) }; Add-LateWire { $ui.BtnNetNs.Add_Click({ Start-NetTool 'ns' }) }; Add-LateWire { $ui.BtnNetPort.Add_Click({ Start-NetTool 'port' }) }
+Add-LateWire { $ui.BtnSpcBrowse.Add_Click({ Select-FolderInto $ui.SpcRoot }) }
+Add-LateWire { $ui.BtnSpcScan.Add_Click({ Start-SpaceScan }) }
+Add-LateWire { $ui.BtnSpcUp.Add_Click({ $p = $ui.SpcRoot.Text.Trim().TrimEnd('\'); $par = Split-Path $p -Parent; if ($par) { $ui.SpcRoot.Text = $(if ($par.Length -eq 2) { $par + '\' } else { $par }); Start-SpaceScan } }) }
 $ui.SpcFilesMode.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; if ($script:SpcBig) { Update-SpcFiles } })
-$ui.BtnSpcShow.Add_Click({ $r = $ui.SpcFiles.SelectedItem; if ($r) { Start-Process explorer.exe ('/select,"{0}"' -f $r.Path) } })
-$ui.BtnSpcDelete.Add_Click({ $sel = @($ui.SpcFiles.SelectedItems); if (-not $sel.Count) { return }; if (Confirm-Ui ("{0} Datei(en) in den Papierkorb verschieben?" -f $sel.Count)) { $n = Remove-ToRecycle @($sel | ForEach-Object { $_.Path }); $ui.StatusText.Text = '{0} Datei(en) im Papierkorb.' -f $n; $script:SpcBig = @($script:SpcBig | Where-Object { Test-Path -LiteralPath $_.Path }); Update-SpcFiles } })
-$ui.BtnDupScan.Add_Click({ Start-DupScan })
-$ui.BtnDupSelect.Add_Click({ $ui.DupGrid.SelectedItems.Clear(); foreach ($r in @($ui.DupGrid.ItemsSource)) { if ($r.Copy) { [void]$ui.DupGrid.SelectedItems.Add($r) } } })
-$ui.BtnDupDelete.Add_Click({ $sel = @($ui.DupGrid.SelectedItems); if (-not $sel.Count) { return }; if (@($sel | Where-Object { -not $_.Copy }).Count -and -not (Confirm-Ui 'Unter der Auswahl sind auch Originale (grün). Trotzdem löschen?' 'Warning')) { return }; if (Confirm-Ui ("{0} Kopien in den Papierkorb verschieben?" -f $sel.Count)) { $n = Remove-ToRecycle @($sel | ForEach-Object { $_.Path }); $ui.StatusText.Text = '{0} doppelte Dateien im Papierkorb.' -f $n; Start-DupScan } })
+Add-LateWire { $ui.BtnSpcShow.Add_Click({ $r = $ui.SpcFiles.SelectedItem; if ($r) { Start-Process explorer.exe ('/select,"{0}"' -f $r.Path) } }) }
+Add-LateWire { $ui.BtnSpcDelete.Add_Click({ $sel = @($ui.SpcFiles.SelectedItems); if (-not $sel.Count) { return }; if (Confirm-Ui ("{0} Datei(en) in den Papierkorb verschieben?" -f $sel.Count)) { $n = Remove-ToRecycle @($sel | ForEach-Object { $_.Path }); $ui.StatusText.Text = '{0} Datei(en) im Papierkorb.' -f $n; $script:SpcBig = @($script:SpcBig | Where-Object { Test-Path -LiteralPath $_.Path }); Update-SpcFiles } }) }
+Add-LateWire { $ui.BtnDupScan.Add_Click({ Start-DupScan }) }
+Add-LateWire { $ui.BtnDupSelect.Add_Click({ $ui.DupGrid.SelectedItems.Clear(); foreach ($r in @($ui.DupGrid.ItemsSource)) { if ($r.Copy) { [void]$ui.DupGrid.SelectedItems.Add($r) } } }) }
+Add-LateWire { $ui.BtnDupDelete.Add_Click({ $sel = @($ui.DupGrid.SelectedItems); if (-not $sel.Count) { return }; if (@($sel | Where-Object { -not $_.Copy }).Count -and -not (Confirm-Ui 'Unter der Auswahl sind auch Originale (grün). Trotzdem löschen?' 'Warning')) { return }; if (Confirm-Ui ("{0} Kopien in den Papierkorb verschieben?" -f $sel.Count)) { $n = Remove-ToRecycle @($sel | ForEach-Object { $_.Path }); $ui.StatusText.Text = '{0} doppelte Dateien im Papierkorb.' -f $n; Start-DupScan } }) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 32822; T = 'Lizenzen (Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Lizenzen (Oberfläche)
@@ -33344,37 +33355,37 @@ $ui.Tabs.Add_SelectionChanged({
     if ($e.OriginalSource -ne $s -or $s.SelectedItem -ne $ui.TabLic -or $script:LicLoaded) { return }
     $script:LicLoaded = $true; Update-LicPage
 })
-$ui.BtnLicCopyKey.Add_Click({
+Add-LateWire { $ui.BtnLicCopyKey.Add_Click({
     $w = $script:LicWin; if (-not $w) { return }
     $k = if ($w.InstalledNote -and $w.Firmware) { $w.Firmware } else { $w.Installed }
     if (-not $k) { Show-UiError 'Der vollständige Schlüssel ist nicht auslesbar (nur die letzten 5 Zeichen sind gespeichert).'; return }
     Set-Clipboard -Value $k; $ui.StatusText.Text = 'Windows-Schlüssel kopiert' + $(if ($w.InstalledNote -and $w.Firmware) { ' (BIOS-Schlüssel)' } elseif ($w.InstalledNote) { ' - Hinweis: das ist nur der allgemeine Standard-Schlüssel, die Lizenz ist digital.' } else { '.' })
-})
-$ui.BtnLicToVault.Add_Click({
+}) }
+Add-LateWire { $ui.BtnLicToVault.Add_Click({
     $w = $script:LicWin; if (-not $w) { return }
     $n = 0
     if ($w.Installed -and -not $w.InstalledNote) { Add-LicVaultItem ('Windows ' + $w.Edition) $w.Installed ($w.Kind + ', von ' + $env:COMPUTERNAME); $n++ }
     if ($w.Firmware) { Add-LicVaultItem ('Windows (BIOS) ' + $w.FirmwareDesc) $w.Firmware ('OEM-Schlüssel aus dem BIOS von ' + $env:COMPUTERNAME + ' - gilt nur für dieses Gerät'); $n++ }
     if (-not $n) { [Windows.MessageBox]::Show((T ('Diese Windows-Lizenz ist digital (an Hardware bzw. Microsoft-Konto gebunden) - es gibt keinen Schlüssel zum Sichern. Wichtig ist, dass dein Microsoft-Konto verknüpft ist (Knopf daneben).')), (T ('PC-Tools')), 'OK', 'Information') | Out-Null }
-})
-$ui.BtnLicActivation.Add_Click({ Start-Process 'ms-settings:activation' })
-$ui.BtnLicAccount.Add_Click({ Start-Process 'https://account.microsoft.com/devices' })
-$ui.BtnLicRelease.Add_Click({
+}) }
+Add-LateWire { $ui.BtnLicActivation.Add_Click({ Start-Process 'ms-settings:activation' }) }
+Add-LateWire { $ui.BtnLicAccount.Add_Click({ Start-Process 'https://account.microsoft.com/devices' }) }
+Add-LateWire { $ui.BtnLicRelease.Add_Click({
     $w = $script:LicWin
     if ($w -and $w.Channel -match 'OEM') { Show-UiError 'OEM-Lizenzen gehören zum Gerät und können nicht umziehen - Lösen bringt hier nichts.'; return }
     if ($w -and $w.InstalledNote) { if (-not (Confirm-Ui 'Die Lizenz ist digital. Lösen ist meist nicht nötig - auf dem neuen PC genügt die Anmeldung mit dem Microsoft-Konto. Trotzdem fortfahren?' 'Warning')) { return } }
     $r = Show-InputDialog 'Lizenz lösen' "Windows wird auf diesem PC DEAKTIVIERT (Schlüssel entfernen, slmgr /upk und /cpky). Danach läuft Windows hier unaktiviert mit Wasserzeichen.`n`nVorher den Schlüssel sichern! Zum Bestätigen LÖSEN eintippen:" @(@{ Key = 'C'; Label = 'Bestätigung'; Type = 'Text' })
     if (-not $r -or $r.C -cne 'LÖSEN') { return }
     Invoke-Slmgr @('/upk', '/cpky') 'Lizenz wird gelöst'
-})
-$ui.BtnLicActivate.Add_Click({
+}) }
+Add-LateWire { $ui.BtnLicActivate.Add_Click({
     $k = $ui.LicNewKey.Text.Trim().ToUpper()
     if ($k -notmatch '^[A-Z0-9]{5}(-[A-Z0-9]{5}){4}$') { Show-UiError 'Bitte einen Schlüssel im Format XXXXX-XXXXX-XXXXX-XXXXX-XXXXX eingeben.'; return }
     if (-not (Confirm-Ui ('Schlüssel {0} installieren und Windows online aktivieren?' -f $k))) { return }
     Invoke-Slmgr @("/ipk $k", '/ato') 'Schlüssel wird installiert und aktiviert'
     $ui.LicNewKey.Text = ''
-})
-$ui.BtnLicOffRemove.Add_Click({
+}) }
+Add-LateWire { $ui.BtnLicOffRemove.Add_Click({
     $r = $ui.LicOffGrid.SelectedItem
     if (-not $r) { Show-UiError 'Bitte eine Office-Lizenz auswählen.'; return }
     if (-not $r.Partial) { Show-UiError 'Diese Office-Version hängt am Microsoft-Konto: in Office unter Datei > Konto abmelden bzw. unter account.microsoft.com/services die Installation deaktivieren.'; Start-Process 'https://account.microsoft.com/services'; return }
@@ -33382,26 +33393,26 @@ $ui.BtnLicOffRemove.Add_Click({
     if (-not (Confirm-Ui ("Office-Lizenz {0} (…{1}) von diesem PC entfernen? Office läuft hier danach unlizenziert.`nSchlüssel vorher gesichert?" -f $r.Product, $r.Partial) 'Warning')) { return }
     $o = (& cscript.exe //nologo $os ('/unpkey:' + $r.Partial) 2>&1) -join "`n"
     $ui.LicSlmgrOut.Text = $o.Trim(); Update-LicPage
-})
-$ui.BtnLicOffAccount.Add_Click({ Start-Process 'https://account.microsoft.com/services' })
-$ui.BtnLicSwFile.Add_Click({
+}) }
+Add-LateWire { $ui.BtnLicOffAccount.Add_Click({ Start-Process 'https://account.microsoft.com/services' }) }
+Add-LateWire { $ui.BtnLicSwFile.Add_Click({
     $r = $ui.LicSwGrid.SelectedItem
     if (-not $r -or -not $r.HasFile) { Show-UiError 'Bitte ein Programm mit Lizenzdatei auswählen (Spalte "Lizenzdatei").'; return }
     foreach ($f in @($r.File -split '; ' | Where-Object { $_ })) {
         try { $b = [IO.File]::ReadAllBytes($f); Add-LicVaultItem ($r.Program + ' - Lizenzdatei') '' ('Original: ' + $f) (Split-Path $f -Leaf) ([Convert]::ToBase64String($b)) } catch { Show-UiError ('{0}: {1}' -f $f, $_.Exception.Message) }
     }
-})
-$ui.BtnLicSwAdd.Add_Click({ $r = $ui.LicSwGrid.SelectedItem; if ($r) { $ui.LicVName.Text = $r.Program; $ui.LicVNote.Text = $r.Hint; $ui.LicVKey.Text = ''; [void]$ui.LicVKey.Focus(); $ui.StatusText.Text = 'Schlüssel unten eintragen und "Hinzufügen" klicken.' } })
-$ui.BtnLicVAdd.Add_Click({
+}) }
+Add-LateWire { $ui.BtnLicSwAdd.Add_Click({ $r = $ui.LicSwGrid.SelectedItem; if ($r) { $ui.LicVName.Text = $r.Program; $ui.LicVNote.Text = $r.Hint; $ui.LicVKey.Text = ''; [void]$ui.LicVKey.Focus(); $ui.StatusText.Text = 'Schlüssel unten eintragen und "Hinzufügen" klicken.' } }) }
+Add-LateWire { $ui.BtnLicVAdd.Add_Click({
     $n = $ui.LicVName.Text.Trim(); $k = $ui.LicVKey.Text.Trim()
     if (-not $n) { Show-UiError 'Bitte einen Namen eingeben.'; return }
     if (-not $k -and -not $ui.LicVNote.Text.Trim()) { Show-UiError 'Bitte einen Schlüssel oder eine Notiz eingeben.'; return }
     Add-LicVaultItem $n $k $ui.LicVNote.Text.Trim()
     $ui.LicVName.Text = ''; $ui.LicVKey.Text = ''; $ui.LicVNote.Text = ''
-})
-$ui.BtnLicVShow.Add_Click({ $script:LicShowKeys = -not $script:LicShowKeys; $ui.BtnLicVShow.Content = $(if ($script:LicShowKeys) { 'Schlüssel verbergen' } else { 'Schlüssel anzeigen' }); Update-LicVault })
-$ui.BtnLicVCopy.Add_Click({ $r = $ui.LicVaultGrid.SelectedItem; if ($r -and $r.Key) { Set-Clipboard -Value $r.Key; $ui.StatusText.Text = 'Schlüssel von "' + $r.Name + '" kopiert.' } elseif ($r) { Show-UiError 'Dieser Eintrag hat keinen Schlüssel.' } })
-$ui.BtnLicVSaveFile.Add_Click({
+}) }
+Add-LateWire { $ui.BtnLicVShow.Add_Click({ $script:LicShowKeys = -not $script:LicShowKeys; $ui.BtnLicVShow.Content = $(if ($script:LicShowKeys) { 'Schlüssel verbergen' } else { 'Schlüssel anzeigen' }); Update-LicVault }) }
+Add-LateWire { $ui.BtnLicVCopy.Add_Click({ $r = $ui.LicVaultGrid.SelectedItem; if ($r -and $r.Key) { Set-Clipboard -Value $r.Key; $ui.StatusText.Text = 'Schlüssel von "' + $r.Name + '" kopiert.' } elseif ($r) { Show-UiError 'Dieser Eintrag hat keinen Schlüssel.' } }) }
+Add-LateWire { $ui.BtnLicVSaveFile.Add_Click({
     $r = $ui.LicVaultGrid.SelectedItem
     if (-not $r -or -not $r.FileData) { Show-UiError 'Bitte einen Eintrag mit Lizenzdatei auswählen.'; return }
     $orig = if ($r.Note -match '^Original: (.+)$') { $Matches[1] } else { '' }
@@ -33410,13 +33421,13 @@ $ui.BtnLicVSaveFile.Add_Click({
     if ($orig) { $dir = Split-Path $orig -Parent; if (Test-Path -LiteralPath $dir) { $d.InitialDirectory = $dir } }
     if ($d.ShowDialog() -ne 'OK') { return }
     try { [IO.File]::WriteAllBytes($d.FileName, [Convert]::FromBase64String($r.FileData)); $ui.StatusText.Text = 'Lizenzdatei gespeichert: ' + $d.FileName } catch { Show-UiError ('Speichern fehlgeschlagen (Programmordner brauchen Adminrechte): ' + $_.Exception.Message) }
-})
-$ui.BtnLicVDel.Add_Click({
+}) }
+Add-LateWire { $ui.BtnLicVDel.Add_Click({
     $r = $ui.LicVaultGrid.SelectedItem; if (-not $r) { return }
     if (-not (Confirm-Ui ('"{0}" aus dem Tresor entfernen?' -f $r.Name))) { return }
     Save-LicVaultRows @($ui.LicVaultGrid.ItemsSource | Where-Object { $_ -ne $r })
-})
-$ui.BtnLicVExport.Add_Click({
+}) }
+Add-LateWire { $ui.BtnLicVExport.Add_Click({
     $p = $ui.LicVPwd.Password
     if ($p.Length -lt 8) { Show-UiError 'Bitte ein Kennwort mit mindestens 8 Zeichen eingeben - damit wird die Exportdatei verschlüsselt (AES-256).'; return }
     if (-not @($script:LicVault).Count) { Show-UiError 'Der Tresor ist leer. Erst Schlüssel oder Lizenzdateien hinzufügen.'; return }
@@ -33429,8 +33440,8 @@ $ui.BtnLicVExport.Add_Click({
         $ui.LicVPwd.Password = ''
         [Windows.MessageBox]::Show((T (("{0} Einträge verschlüsselt exportiert:`n{1}`n`nAuf dem neuen PC: PC-Tools > Lizenzen > Import, gleiches Kennwort eingeben. Das Kennwort NICHT zusammen mit der Datei aufbewahren." -f @($script:LicVault).Count, $d.FileName))), (T ('PC-Tools')), 'OK', 'Information') | Out-Null
     } catch { Show-UiError ('Export fehlgeschlagen: ' + $_.Exception.Message) }
-})
-$ui.BtnLicVImport.Add_Click({
+}) }
+Add-LateWire { $ui.BtnLicVImport.Add_Click({
     $p = $ui.LicVPwd.Password
     if (-not $p) { Show-UiError 'Bitte zuerst das Kennwort der Exportdatei eingeben.'; return }
     Add-Type -AssemblyName System.Windows.Forms
@@ -33444,8 +33455,8 @@ $ui.BtnLicVImport.Add_Click({
         Save-LicVaultRows $all; $ui.LicVPwd.Password = ''
         [Windows.MessageBox]::Show((T (("{0} Einträge gelesen, {1} neu im Tresor.`n`nWindows-Schlüssel: oben eintragen und aktivieren. Lizenzdateien: Eintrag wählen > ""Datei speichern unter"" (in den Programmordner)." -f $items.Count, $new))), (T ('PC-Tools')), 'OK', 'Information') | Out-Null
     } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnLicReport.Add_Click({ Export-LicReport })
+}) }
+Add-LateWire { $ui.BtnLicReport.Add_Click({ Export-LicReport }) }
 
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 33041; T = 'PDF-Bericht'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
@@ -33734,9 +33745,9 @@ $window.Add_PreviewKeyDown({
     elseif ([string]$e.Key -eq 'Escape' -and $ui.SearchOverlay.Visibility -eq 'Visible') { Hide-Search; $e.Handled = $true }
 })
 $window.Add_Loaded({ try { $b = $ui.Tabs.Template.FindName('SideSearch', $ui.Tabs); if ($b) { $b.Add_Click({ Show-Search }) } } catch { } })
-$ui.BtnQuickSearch.Add_Click({ Show-Search })
-$ui.BtnQuickPdf.Add_Click({ Start-PdfReport })
-$ui.BtnQuickCarefree.Add_Click({ Start-Carefree })
+Add-LateWire { $ui.BtnQuickSearch.Add_Click({ Show-Search }) }
+Add-LateWire { $ui.BtnQuickPdf.Add_Click({ Start-PdfReport }) }
+Add-LateWire { $ui.BtnQuickCarefree.Add_Click({ Start-Carefree }) }
 try { $cf = Join-Path $DataDir 'sorgenfrei.txt'; if (Test-Path -LiteralPath $cf) { $ui.CarefreeState.Text = 'Sorgenfrei-Modus eingerichtet am ' + ([datetime](Get-Content -LiteralPath $cf -Raw).Trim()).ToString('dd.MM.yyyy') } } catch { }
 
 
@@ -34200,19 +34211,19 @@ $ui.Tabs.Add_SelectionChanged({
     if ($e.OriginalSource -ne $s -or $s.SelectedItem -ne $ui.TabBios -or $script:BiosLoaded) { return }
     $script:BiosLoaded = $true; Update-BiosPage
 })
-$ui.BtnBiosReload.Add_Click({ Update-BiosPage })
-$ui.BtnBiosReboot.Add_Click({ if (Confirm-Ui 'Jetzt neu starten und direkt das BIOS/UEFI öffnen? Offene Dateien vorher speichern.' 'Warning') { $o = & shutdown.exe /r /fw /t 5 2>&1; if ($LASTEXITCODE) { Show-UiError ('Direkter Start ins BIOS nicht möglich (Legacy-BIOS?): ' + ($o -join ' ') + "`nDann beim Start die BIOS-Taste drücken.") } } })
-$ui.BtnBiosUpdate.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabDrv })
-$ui.BtnBiosSerial.Add_Click({ if ($script:BiosInfoData) { Set-Clipboard -Value $script:BiosInfoData.Serial; $ui.StatusText.Text = 'Seriennummer kopiert: ' + $script:BiosInfoData.Serial } })
-$ui.BtnBiosSupport.Add_Click({
+Add-LateWire { $ui.BtnBiosReload.Add_Click({ Update-BiosPage }) }
+Add-LateWire { $ui.BtnBiosReboot.Add_Click({ if (Confirm-Ui 'Jetzt neu starten und direkt das BIOS/UEFI öffnen? Offene Dateien vorher speichern.' 'Warning') { $o = & shutdown.exe /r /fw /t 5 2>&1; if ($LASTEXITCODE) { Show-UiError ('Direkter Start ins BIOS nicht möglich (Legacy-BIOS?): ' + ($o -join ' ') + "`nDann beim Start die BIOS-Taste drücken.") } } }) }
+Add-LateWire { $ui.BtnBiosUpdate.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabDrv }) }
+Add-LateWire { $ui.BtnBiosSerial.Add_Click({ if ($script:BiosInfoData) { Set-Clipboard -Value $script:BiosInfoData.Serial; $ui.StatusText.Text = 'Seriennummer kopiert: ' + $script:BiosInfoData.Serial } }) }
+Add-LateWire { $ui.BtnBiosSupport.Add_Click({
     $i = $script:BiosInfoData; if (-not $i) { return }
     $sn = [uri]::EscapeDataString($i.Serial)
     $u = switch ($i.Vendor) { 'Lenovo' { 'https://pcsupport.lenovo.com/de/de/search?query=' + $sn } 'HP' { 'https://support.hp.com/de-de/check-warranty' } 'Dell' { 'https://www.dell.com/support/home/de-de/product-support/servicetag/' + $sn } default { 'https://www.bing.com/search?q=' + [uri]::EscapeDataString($i.Manufacturer + ' ' + $i.Model + ' BIOS update') } }
     Start-Process $u
-})
+}) }
 $ui.BiosSearch.Add_TextChanged({ if ($script:BiosRows) { Update-BiosFilter } })
 $ui.BiosCat.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; if ($script:BiosRows) { Update-BiosFilter } })
-$ui.BiosChangedOnly.Add_Click({ Update-BiosFilter })
+Add-LateWire { $ui.BiosChangedOnly.Add_Click({ Update-BiosFilter }) }
 $ui.BiosGrid.Add_SelectionChanged({
     param($s, $e)
     $r = $ui.BiosGrid.SelectedItem; $ui.BiosSelValue.Items.Clear()
@@ -34224,14 +34235,14 @@ $ui.BiosGrid.Add_SelectionChanged({
     $ui.BiosSelInfo.Text = '{0}  ·  Typ: {1}  ·  Aktuell: {2}{3}{4}' -f $r.Label, $r.Type, $r.Current, $(if ($r.Path) { '  ·  Menü: ' + $r.Path } else { '' }), $(if ($r.ReadOnly) { '  ·  nur lesbar' } elseif ($r.Type -eq 'Order') { '  ·  Reihenfolge als Liste eingeben (Lenovo mit ":" getrennt, HP mit ",")' } else { '' })
 })
 $ui.BiosGrid.Add_MouseDoubleClick({ [void]$ui.BiosSelValue.Focus() })
-$ui.BtnBiosMark.Add_Click({ $r = $ui.BiosGrid.SelectedItem; if ($r) { Set-BiosPending $r $ui.BiosSelValue.Text.Trim() } })
-$ui.BtnBiosUnmark.Add_Click({ $r = $ui.BiosGrid.SelectedItem; if ($r) { Set-BiosPending $r $r.Current } })
-$ui.BtnBiosUnmarkAll.Add_Click({ foreach ($r in @($script:BiosRows | Where-Object Pending)) { Set-BiosPending $r $r.Current } })
-$ui.BtnBiosApplyAll.Add_Click({ Invoke-BiosApply })
-$ui.BtnBiosOptimize.Add_Click({ Start-BiosOptimize })
-$ui.BtnBiosOptUndo.Add_Click({ Undo-BiosOptimize })
-$ui.BtnBiosEc.Add_Click({ Show-EcTool })
-$ui.BtnBiosBackup.Add_Click({
+Add-LateWire { $ui.BtnBiosMark.Add_Click({ $r = $ui.BiosGrid.SelectedItem; if ($r) { Set-BiosPending $r $ui.BiosSelValue.Text.Trim() } }) }
+Add-LateWire { $ui.BtnBiosUnmark.Add_Click({ $r = $ui.BiosGrid.SelectedItem; if ($r) { Set-BiosPending $r $r.Current } }) }
+Add-LateWire { $ui.BtnBiosUnmarkAll.Add_Click({ foreach ($r in @($script:BiosRows | Where-Object Pending)) { Set-BiosPending $r $r.Current } }) }
+Add-LateWire { $ui.BtnBiosApplyAll.Add_Click({ Invoke-BiosApply }) }
+Add-LateWire { $ui.BtnBiosOptimize.Add_Click({ Start-BiosOptimize }) }
+Add-LateWire { $ui.BtnBiosOptUndo.Add_Click({ Undo-BiosOptimize }) }
+Add-LateWire { $ui.BtnBiosEc.Add_Click({ Show-EcTool }) }
+Add-LateWire { $ui.BtnBiosBackup.Add_Click({
     if (-not @($script:BiosRows).Count) { return }
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object System.Windows.Forms.SaveFileDialog; $d.Filter = 'BIOS-Sicherung (*.json)|*.json'; $d.FileName = ('BIOS_{0}_{1:yyyy-MM-dd}.json' -f $env:COMPUTERNAME, (Get-Date))
@@ -34239,8 +34250,8 @@ $ui.BtnBiosBackup.Add_Click({
     $i = $script:BiosInfoData
     [pscustomobject]@{ Computer = $env:COMPUTERNAME; Vendor = $i.Vendor; Model = $i.Model; Bios = $i.BiosVer; Date = (Get-Date).ToString('o'); Settings = @($script:BiosRows | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Value = $_.Current; ReadOnly = $_.ReadOnly } }) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $d.FileName -Encoding UTF8
     $ui.StatusText.Text = '{0} BIOS-Einstellungen gesichert: {1}' -f @($script:BiosRows).Count, $d.FileName
-})
-$ui.BtnBiosRestore.Add_Click({
+}) }
+Add-LateWire { $ui.BtnBiosRestore.Add_Click({
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'BIOS-Sicherung (*.json)|*.json'
     if ($d.ShowDialog() -ne 'OK') { return }
@@ -34256,16 +34267,16 @@ $ui.BtnBiosRestore.Add_Click({
     $ui.BiosGrid.Items.Refresh(); Build-BiosQuick; Update-BiosPendingInfo
     $ui.BiosChangedOnly.IsChecked = [bool]$n; Update-BiosFilter
     $ui.StatusText.Text = '{0} abweichende Einstellung(en) aus der Sicherung vorgemerkt - prüfen und "Änderungen übernehmen".' -f $n
-})
-$ui.BtnBiosCsv.Add_Click({
+}) }
+Add-LateWire { $ui.BtnBiosCsv.Add_Click({
     if (-not @($script:BiosRows).Count) { return }
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object System.Windows.Forms.SaveFileDialog; $d.Filter = 'CSV (*.csv)|*.csv'; $d.FileName = ('BIOS_{0}_{1:yyyy-MM-dd}.csv' -f $env:COMPUTERNAME, (Get-Date))
     if ($d.ShowDialog() -ne 'OK') { return }
     $script:BiosRows | Select-Object Cat, Name, Label, Current, OptText, Type, ReadOnly, Path | Export-Csv -LiteralPath $d.FileName -Delimiter ';' -NoTypeInformation -Encoding UTF8
     $ui.StatusText.Text = 'BIOS-Liste gespeichert: ' + $d.FileName
-})
-$ui.BtnBiosDefaults.Add_Click({
+}) }
+Add-LateWire { $ui.BtnBiosDefaults.Add_Click({
     if ($script:BiosInfoData.Vendor -ne 'Lenovo') { return }
     $r = Show-InputDialog 'BIOS-Werkseinstellungen' "ALLE BIOS-Einstellungen auf Lenovo-Werkseinstellungen zurücksetzen (Kennwörter bleiben)?`nVorher mit ""Alle Einstellungen sichern"" eine Sicherung anlegen! Zum Bestätigen STANDARD eintippen:" @(@{ Key = 'C'; Label = 'Bestätigung'; Type = 'Text' })
     if (-not $r -or $r.C -cne 'STANDARD') { return }
@@ -34279,7 +34290,7 @@ $ui.BtnBiosDefaults.Add_Click({
         if ($y -ne 'Success') { throw $y }
         $ui.StatusText.Text = 'BIOS-Werkseinstellungen geladen - aktiv nach dem Neustart.'; Update-BiosSettings
     } catch { Show-UiError ('Nicht möglich: ' + $_.Exception.Message + ' (BIOS-Kennwort nötig?)') }
-})
+}) }
 $Script:StartDetail.Add([pscustomobject]@{ Z = 33867; T = 'Einrichtungs-Assistent (Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Einrichtungs-Assistent (Oberfläche)
 $WizFields = @('WizOnBase', 'WizName', 'WizTheme', 'WizRegion', 'WizOnPower', 'WizPower', 'WizScrAc', 'WizScrDc', 'WizSlpAc', 'WizSlpDc', 'WizLid', 'WizOnUx', 'WizPrivacy', 'WizExplorer', 'WizHidden', 'WizClassic', 'WizTaskbar', 'WizTaskLeft', 'WizRdp',
@@ -34412,28 +34423,28 @@ function Start-Wizard {
     if ($s.Carefree) { Set-CarefreeSilent }
     Start-Run -Parts $s.Parts -Apps $s.NiniteApps -WingetApps $s.WingetApps -DirectApps $s.DirectApps -Job $s.Job
 }
-$ui.BtnWizStart.Add_Click({ Start-Wizard })
-$ui.BtnWizSetDir.Add_Click({ Select-FolderInto $ui.WizSetDir; Update-WizSummary })
-$ui.BtnWizKeyDir.Add_Click({ Select-FolderInto $ui.WizKeyDir })
-$ui.BtnWizCoInvDir.Add_Click({ Select-FolderInto $ui.WizCoInvDir })
-$ui.BtnWizCoCertDir.Add_Click({ Select-FolderInto $ui.WizCoCertDir })
+Add-LateWire { $ui.BtnWizStart.Add_Click({ Start-Wizard }) }
+Add-LateWire { $ui.BtnWizSetDir.Add_Click({ Select-FolderInto $ui.WizSetDir; Update-WizSummary }) }
+Add-LateWire { $ui.BtnWizKeyDir.Add_Click({ Select-FolderInto $ui.WizKeyDir }) }
+Add-LateWire { $ui.BtnWizCoInvDir.Add_Click({ Select-FolderInto $ui.WizCoInvDir }) }
+Add-LateWire { $ui.BtnWizCoCertDir.Add_Click({ Select-FolderInto $ui.WizCoCertDir }) }
 foreach ($n in 'LockImg', 'DeskImg') { $ui['BtnWizCo' + $n].Tag = 'WizCo' + $n; $ui['BtnWizCo' + $n].Add_Click({ param($s, $e) Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Bilder (*.jpg;*.png;*.bmp)|*.jpg;*.jpeg;*.png;*.bmp'; if ($d.ShowDialog() -eq 'OK') { $ui[[string]$s.Tag].Text = $d.FileName } }) }
 $ui.WizSetDir.Add_LostFocus({ Update-WizSummary })
-$ui.BtnWizSave.Add_Click({
+Add-LateWire { $ui.BtnWizSave.Add_Click({
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object System.Windows.Forms.SaveFileDialog; $d.Filter = 'Assistent-Vorlage (*.json)|*.json'; $d.FileName = 'Einrichtung-Vorlage.json'
     if ($d.ShowDialog() -ne 'OK') { return }
     Get-WizState | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $d.FileName -Encoding UTF8
     $ui.StatusText.Text = 'Vorlage gespeichert (enthält Kennwörter aus Schritt 7 im Klartext - sicher aufbewahren): ' + $d.FileName
-})
-$ui.BtnWizLoad.Add_Click({
+}) }
+Add-LateWire { $ui.BtnWizLoad.Add_Click({
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Assistent-Vorlage (*.json)|*.json'
     if ($d.ShowDialog() -ne 'OK') { return }
     try { Set-WizState (Get-Content -LiteralPath $d.FileName -Raw -Encoding UTF8 | ConvertFrom-Json); Update-WizSummary; $ui.StatusText.Text = 'Vorlage geladen.' } catch { Show-UiError ('Vorlage nicht lesbar: ' + $_.Exception.Message) }
-})
-$ui.BtnWizStick.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabUnattend })
-$ui.BtnWizCheck.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabCheck })
+}) }
+Add-LateWire { $ui.BtnWizStick.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabUnattend }) }
+Add-LateWire { $ui.BtnWizCheck.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabCheck }) }
 $ui.Tabs.Add_SelectionChanged({
     param($s, $e)
     if ($e.OriginalSource -ne $s) { return }
@@ -34480,15 +34491,15 @@ function Select-CustomProfile([string]$Title) {
     if (-not $r) { return $null }
     return @($c | Where-Object { $_.Name -eq $r.P })[0]
 }
-$ui.BtnProfSave.Add_Click({
+Add-LateWire { $ui.BtnProfSave.Add_Click({
     $sel = @($script:ProfItems | Where-Object { $_.Check.IsChecked } | ForEach-Object { $_.Item })
     if (-not $sel.Count) { Show-UiError 'Bitte oben Profile wählen und unten die gewünschten Programme ankreuzen.'; return }
     $r = Show-InputDialog 'Eigenes Profil speichern' ('{0} ausgewählte Programme als eigenes Profil speichern. Es erscheint danach als eigene Karte und im Einrichtungs-Assistenten.' -f $sel.Count) @(@{ Key = 'N'; Label = 'Name (z.B. Renés Standard)'; Type = 'Text' }, @{ Key = 'D'; Label = 'Beschreibung'; Type = 'Text' })
     if (-not $r -or -not $r.N) { return }
     Save-CustomProfile $r.N $r.D @($sel | ForEach-Object { ConvertTo-ProfileEntry $_ })
     $ui.StatusText.Text = 'Profil "' + $r.N + '" gespeichert.'
-})
-$ui.BtnProfFromPc.Add_Click({
+}) }
+Add-LateWire { $ui.BtnProfFromPc.Add_Click({
     $ui.StatusText.Text = 'Installierte Programme werden mit winget abgeglichen (ca. 30 Sekunden) ...'; $window.Cursor = 'Wait'
     Invoke-Bg -Script {
         $wg = Get-WingetPathX; if (-not $wg) { throw 'winget fehlt (App-Installer aus dem Store).' }
@@ -34509,23 +34520,23 @@ $ui.BtnProfFromPc.Add_Click({
         Save-CustomProfile $d.N ('Aus {0} übernommen ({1} Programme)' -f $env:COMPUTERNAME, $ids.Count) @($ids | ForEach-Object { 'w:{0}|{1}' -f $_, (& $lbl $_) })
         $ui.StatusText.Text = ('Profil "{0}" mit {1} Programmen angelegt - oben als Karte auswählbar.' -f $d.N, $ids.Count)
     }
-})
-$ui.BtnProfImport.Add_Click({
+}) }
+Add-LateWire { $ui.BtnProfImport.Add_Click({
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'PC-Tools-Profil (*.json)|*.json'
     if ($d.ShowDialog() -ne 'OK') { return }
     try { $j = Get-Content -LiteralPath $d.FileName -Raw -Encoding UTF8 | ConvertFrom-Json; if (-not $j.Name -or -not @($j.Apps).Count) { throw 'Kein gültiges Profil.' }; New-Item $ProfileDir -ItemType Directory -Force | Out-Null; Copy-Item -LiteralPath $d.FileName (Join-Path $ProfileDir ([IO.Path]::GetFileName($d.FileName))) -Force; Update-ProfileCards; $ui.StatusText.Text = 'Profil "' + $j.Name + '" importiert.' } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnProfExport.Add_Click({
+}) }
+Add-LateWire { $ui.BtnProfExport.Add_Click({
     $p = Select-CustomProfile 'Profil exportieren'; if (-not $p) { return }
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object System.Windows.Forms.SaveFileDialog; $d.Filter = 'PC-Tools-Profil (*.json)|*.json'; $d.FileName = [IO.Path]::GetFileName($p.File)
     if ($d.ShowDialog() -eq 'OK') { Copy-Item -LiteralPath $p.File $d.FileName -Force; $ui.StatusText.Text = 'Profil exportiert: ' + $d.FileName }
-})
-$ui.BtnProfDelete.Add_Click({
+}) }
+Add-LateWire { $ui.BtnProfDelete.Add_Click({
     $p = Select-CustomProfile 'Profil löschen'; if (-not $p) { return }
     if (Confirm-Ui ('Eigenes Profil "{0}" löschen?' -f $p.Name)) { Remove-Item -LiteralPath $p.File -Force; [void]$script:ProfSel.Remove($p.Key); Update-ProfileCards }
-})
+}) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 34112; T = 'Automatische Installation (Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Automatische Installation (Oberfläche)
@@ -34556,10 +34567,10 @@ function Test-UaOptions($o) {
     if (-not $o.User -and -not (Confirm-Ui 'Ohne Benutzername fragt Windows beim Setup nach einem Konto (und drängt zum Microsoft-Konto). Trotzdem so?')) { return $false }
     return $true
 }
-$ui.BtnUaRefresh.Add_Click({ Update-UaDrives })
-$ui.BtnUaWizard.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabWizard })
-$ui.BtnUaMedia.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabMedia })
-$ui.BtnUaWrite.Add_Click({
+Add-LateWire { $ui.BtnUaRefresh.Add_Click({ Update-UaDrives }) }
+Add-LateWire { $ui.BtnUaWizard.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabWizard }) }
+Add-LateWire { $ui.BtnUaMedia.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabMedia }) }
+Add-LateWire { $ui.BtnUaWrite.Add_Click({
     $i = $ui.UaDrive.SelectedItem; if (-not $i) { Show-UiError 'Bitte einen USB-Stick wählen.'; return }
     $o = Get-UaOptions; if (-not (Test-UaOptions $o)) { return }
     if ($i.Content -match 'kein Windows-Stick' -and -not (Confirm-Ui 'Auf dem Stick wurde keine Windows-Installation gefunden. Die Antwortdatei wirkt nur auf einem Windows-Installationsstick. Trotzdem schreiben?')) { return }
@@ -34570,8 +34581,8 @@ $ui.BtnUaWrite.Add_Click({
         $ui.UaInfo.Text = 'Fertig. Geschrieben: ' + ($files -join ', ') + '. Vom Stick starten (Boot-Menü: F12 bei Lenovo/Dell, F9 bei HP) - der Rest läuft allein.'
         [Windows.MessageBox]::Show((T (("Der Stick ist bereit.`n`nSo geht es weiter:`n1. Stick in den neuen PC, vom Stick starten (Boot-Menü F12/F9/F11/Esc).`n2. Bei der Frage nach der Festplatte die richtige wählen (alte Partitionen ggf. löschen).`n3. Den Rest macht Windows allein - nach dem ersten Anmelden richtet sich PC-Tools ein und startet den Einrichtungs-Assistenten.`n`nAchtung: Der Stick installiert auf jedem PC, von dem gestartet wird, ohne weitere Fragen - vorsichtig aufbewahren."))), (T ('PC-Tools')), 'OK', 'Information') | Out-Null
     } catch { Show-UiError ('Schreiben fehlgeschlagen: ' + $_.Exception.Message) }
-})
-$ui.BtnUaSave.Add_Click({
+}) }
+Add-LateWire { $ui.BtnUaSave.Add_Click({
     $o = Get-UaOptions; if (-not (Test-UaOptions $o)) { return }
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object System.Windows.Forms.SaveFileDialog; $d.Filter = 'Antwortdatei (autounattend.xml)|autounattend.xml|XML (*.xml)|*.xml'; $d.FileName = 'autounattend.xml'
@@ -34579,7 +34590,7 @@ $ui.BtnUaSave.Add_Click({
     $o.RunPflege = $false
     [IO.File]::WriteAllText($d.FileName, (New-UnattendXml $o), (New-Object Text.UTF8Encoding $false))
     $ui.StatusText.Text = 'Antwortdatei gespeichert (ohne PC-Tools-Erststart): ' + $d.FileName
-})
+}) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 34165; T = 'Neugerät-Check (Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Neugerät-Check (Oberfläche)
@@ -34879,10 +34890,10 @@ function Export-ChkReport {
     $window.Cursor = 'Wait'
     try { $f = Convert-HtmlToPdf ($H -join "`n") $d.FileName; $ui.StatusText.Text = 'Prüfbericht gespeichert: ' + $f; Start-Process -FilePath $f } catch { Show-UiError $_.Exception.Message } finally { $window.Cursor = $null }
 }
-$ui.BtnChkReport.Add_Click({ Export-ChkReport })
-$ui.BtnChkAuto.Add_Click({ $script:ChkQueue.Clear(); foreach ($k in 'Battery', 'Devices', 'License', 'Disk', 'Stress') { $script:ChkQueue.Add($k) }; Start-ChkTest 'Net' })
-$ui.BtnChkReset.Add_Click({ if (Confirm-Ui 'Alle Testergebnisse löschen und neu beginnen?') { $script:ChkRes = @{}; Remove-Item $ChkFile -Force -ErrorAction SilentlyContinue; $ui.ChkLog.Clear(); foreach ($t in $ChkTests) { Update-ChkTile $t.K } } })
-$ui.BtnChkWarranty.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabBios })
+Add-LateWire { $ui.BtnChkReport.Add_Click({ Export-ChkReport }) }
+Add-LateWire { $ui.BtnChkAuto.Add_Click({ $script:ChkQueue.Clear(); foreach ($k in 'Battery', 'Devices', 'License', 'Disk', 'Stress') { $script:ChkQueue.Add($k) }; Start-ChkTest 'Net' }) }
+Add-LateWire { $ui.BtnChkReset.Add_Click({ if (Confirm-Ui 'Alle Testergebnisse löschen und neu beginnen?') { $script:ChkRes = @{}; Remove-Item $ChkFile -Force -ErrorAction SilentlyContinue; $ui.ChkLog.Clear(); foreach ($t in $ChkTests) { Update-ChkTile $t.K } } }) }
+Add-LateWire { $ui.BtnChkWarranty.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabBios }) }
 $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s -and $s.SelectedItem -eq $ui.TabCheck -and -not $ui.ChkTiles.Children.Count) { Build-ChkTiles } })
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 34468; T = 'Einstellungen übertragen (Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
@@ -34900,12 +34911,12 @@ function Read-WsImport {
     $ui.WsImpInfo.Text = 'Gesichert auf {0} (Konto {1}) am {2:dd.MM.yyyy HH:mm}: {3}' -f $j.Computer, $j.User, [datetime]$j.Date, ((@($j.Items) | ForEach-Object { $_ }) -join ', ')
     foreach ($c in $ui.WsItems.Children) { $c.IsChecked = (@($j.Items) -contains [string]$c.Tag) }
 }
-$ui.BtnWsAll.Add_Click({ foreach ($c in $ui.WsItems.Children) { $c.IsChecked = $true } })
-$ui.BtnWsNone.Add_Click({ foreach ($c in $ui.WsItems.Children) { $c.IsChecked = $false } })
-$ui.BtnWsExpDir.Add_Click({ Select-FolderInto $ui.WsExpDir })
-$ui.BtnWsImpDir.Add_Click({ Select-FolderInto $ui.WsImpDir; if ($ui.WsImpDir.Text) { Read-WsImport } })
+Add-LateWire { $ui.BtnWsAll.Add_Click({ foreach ($c in $ui.WsItems.Children) { $c.IsChecked = $true } }) }
+Add-LateWire { $ui.BtnWsNone.Add_Click({ foreach ($c in $ui.WsItems.Children) { $c.IsChecked = $false } }) }
+Add-LateWire { $ui.BtnWsExpDir.Add_Click({ Select-FolderInto $ui.WsExpDir }) }
+Add-LateWire { $ui.BtnWsImpDir.Add_Click({ Select-FolderInto $ui.WsImpDir; if ($ui.WsImpDir.Text) { Read-WsImport } }) }
 $ui.WsImpDir.Add_LostFocus({ if ($ui.WsImpDir.Text) { Read-WsImport } })
-$ui.BtnWsExport.Add_Click({
+Add-LateWire { $ui.BtnWsExport.Add_Click({
     $d = $ui.WsExpDir.Text.Trim(); $it = Get-WsSelected
     if (-not $d -or -not $it.Count) { Show-UiError 'Bitte Zielordner und mindestens einen Bereich wählen.'; return }
     $ui.WsLog.Text = 'Sichere ...'; $ui.BtnWsExport.IsEnabled = $false
@@ -34916,8 +34927,8 @@ $ui.BtnWsExport.Add_Click({
         $ui.WsLog.Text = ((@($r | ForEach-Object { $_ }) -join "`r`n") + "`r`n`r`nFertig. Ordner auf den neuen PC mitnehmen: " + $ui.WsExpDir.Text)
         Start-Process explorer.exe ('"{0}"' -f $ui.WsExpDir.Text.Trim())
     }
-})
-$ui.BtnWsImport.Add_Click({
+}) }
+Add-LateWire { $ui.BtnWsImport.Add_Click({
     $d = $ui.WsImpDir.Text.Trim(); $it = Get-WsSelected
     if (-not (Test-Path -LiteralPath (Join-Path $d 'Einstellungen.json'))) { Show-UiError 'Bitte den Ordner mit der Sicherung wählen.'; return }
     if (-not (Confirm-Ui ("Diese Einstellungen übernehmen?`n`n{0}`n`nDer Explorer startet danach kurz neu." -f (($it | ForEach-Object { '  - ' + $WinSettingsDefs[$_] }) -join "`n")))) { return }
@@ -34930,7 +34941,7 @@ $ui.BtnWsImport.Add_Click({
         try { Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue } catch { }
         if ((Get-WsSelected) -contains 'StandardApps') { Start-Process 'ms-settings:defaultapps'; $lst = Join-Path $ui.WsImpDir.Text.Trim() 'Standard-Apps-Liste.txt'; if (Test-Path $lst) { Start-Process notepad.exe ('"{0}"' -f $lst) } }
     }
-})
+}) }
 $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s -and $s.SelectedItem -eq $ui.TabWinSet) { Build-WsItems } })
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 34515; T = 'Konten und Netzwerk (Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
@@ -34958,8 +34969,8 @@ function Update-NetDrives {
     if ($ui.NdLetter.Items.Count) { $ui.NdLetter.SelectedIndex = 0 }
 }
 function Get-AccSel { $r = $ui.AccGrid.SelectedItem; if (-not $r) { Show-UiError 'Bitte ein Konto auswählen.' }; return $r }
-$ui.BtnAccRefresh.Add_Click({ Update-Accounts })
-$ui.BtnAccAdd.Add_Click({
+Add-LateWire { $ui.BtnAccRefresh.Add_Click({ Update-Accounts }) }
+Add-LateWire { $ui.BtnAccAdd.Add_Click({
     $n = $ui.AccName.Text.Trim(); if ($n -notmatch '^[\w\.\- ]{1,20}$') { Show-UiError 'Benutzername: 1-20 Zeichen, keine Sonderzeichen wie \ / " [ ] : ; | = , + * ? < >'; return }
     try {
         $pw = $ui.AccPwdBox.Password
@@ -34968,48 +34979,48 @@ $ui.BtnAccAdd.Add_Click({
         $ui.AccName.Text = ''; $ui.AccFull.Text = ''; $ui.AccPwdBox.Password = ''; $ui.StatusText.Text = 'Konto ' + $n + ' angelegt - das Profil entsteht bei der ersten Anmeldung.'
     } catch { Show-UiError $_.Exception.Message }
     Update-Accounts
-})
-$ui.BtnAccToggle.Add_Click({ $r = Get-AccSel; if (-not $r) { return }; if ($r.Name -eq $env:USERNAME) { Show-UiError 'Das eigene Konto lässt sich hier nicht deaktivieren.'; return }; try { if ($r.Enabled -eq 'ja') { Disable-LocalUser -Name $r.Name -ErrorAction Stop } else { Enable-LocalUser -Name $r.Name -ErrorAction Stop } } catch { Show-UiError $_.Exception.Message }; Update-Accounts })
-$ui.BtnAccAdmin.Add_Click({
+}) }
+Add-LateWire { $ui.BtnAccToggle.Add_Click({ $r = Get-AccSel; if (-not $r) { return }; if ($r.Name -eq $env:USERNAME) { Show-UiError 'Das eigene Konto lässt sich hier nicht deaktivieren.'; return }; try { if ($r.Enabled -eq 'ja') { Disable-LocalUser -Name $r.Name -ErrorAction Stop } else { Enable-LocalUser -Name $r.Name -ErrorAction Stop } } catch { Show-UiError $_.Exception.Message }; Update-Accounts }) }
+Add-LateWire { $ui.BtnAccAdmin.Add_Click({
     $r = Get-AccSel; if (-not $r) { return }
     if ($r.IsAdmin -and $r.Name -eq $env:USERNAME) { Show-UiError 'Dem eigenen Konto die Administratorrechte zu nehmen, geht hier nicht (sonst sperrst du dich aus).'; return }
     try { if ($r.IsAdmin) { Remove-LocalGroupMember -SID 'S-1-5-32-544' -Member $r.Name -ErrorAction Stop; Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $r.Name -ErrorAction SilentlyContinue } else { Add-LocalGroupMember -SID 'S-1-5-32-544' -Member $r.Name -ErrorAction Stop } } catch { Show-UiError $_.Exception.Message }
     Update-Accounts
-})
-$ui.BtnAccPwd.Add_Click({
+}) }
+Add-LateWire { $ui.BtnAccPwd.Add_Click({
     $r = Get-AccSel; if (-not $r) { return }
     $d = Show-InputDialog 'Kennwort setzen' ('Neues Kennwort für {0}. Bei Microsoft-Konten bitte online ändern (account.microsoft.com).' -f $r.Name) @(@{ Key = 'A'; Label = 'Neues Kennwort'; Type = 'Password' }, @{ Key = 'B'; Label = 'Wiederholen'; Type = 'Password' })
     if (-not $d) { return }; if ($d.A -ne $d.B) { Show-UiError 'Die Kennwörter stimmen nicht überein.'; return }
     try { Set-LocalUser -Name $r.Name -Password (ConvertTo-SecureString $d.A -AsPlainText -Force) -ErrorAction Stop; $ui.StatusText.Text = 'Kennwort von ' + $r.Name + ' geändert.' } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnAccDel.Add_Click({
+}) }
+Add-LateWire { $ui.BtnAccDel.Add_Click({
     $r = Get-AccSel; if (-not $r) { return }; if ($r.Name -eq $env:USERNAME) { Show-UiError 'Das eigene Konto kann nicht gelöscht werden.'; return }
     if (-not (Confirm-Ui ("Konto {0} löschen?`nDer Profilordner (C:\Users\{0}) bleibt erhalten und kann danach von Hand gelöscht werden." -f $r.Name) 'Warning')) { return }
     try { Remove-LocalUser -Name $r.Name -ErrorAction Stop } catch { Show-UiError $_.Exception.Message }; Update-Accounts
-})
-$ui.BtnAccHello.Add_Click({ Start-Process 'ms-settings:signinoptions' })
-$ui.BtnAccNetplwiz.Add_Click({ Start-Tool 'netplwiz.exe' })
-$ui.BtnNdRefresh.Add_Click({ Update-NetDrives })
-$ui.BtnNdAdd.Add_Click({
+}) }
+Add-LateWire { $ui.BtnAccHello.Add_Click({ Start-Process 'ms-settings:signinoptions' }) }
+Add-LateWire { $ui.BtnAccNetplwiz.Add_Click({ Start-Tool 'netplwiz.exe' }) }
+Add-LateWire { $ui.BtnNdRefresh.Add_Click({ Update-NetDrives }) }
+Add-LateWire { $ui.BtnNdAdd.Add_Click({
     $l = [string]$ui.NdLetter.SelectedItem; $p = $ui.NdPath.Text.Trim()
     if (-not $l -or $p -notmatch '^\\\\[^\\]+\\[^\\]+') { Show-UiError 'Bitte Laufwerksbuchstabe und Pfad (\\Server\Freigabe) angeben.'; return }
     $window.Cursor = 'Wait'
     try { $o = Add-NetDrive $l $p $ui.NdUser.Text.Trim() $ui.NdPwd.Password; $ui.StatusText.Text = 'Netzlaufwerk ' + $l + ': ' + $o; $ui.NdPath.Text = ''; $ui.NdPwd.Password = '' } catch { Show-UiError $_.Exception.Message } finally { $window.Cursor = $null }
     Update-NetDrives
-})
-$ui.BtnNdOpen.Add_Click({ $r = $ui.NdGrid.SelectedItem; if ($r) { Start-Process explorer.exe $(if (Test-Path ($r.Letter + '\')) { $r.Letter + '\' } else { $r.Path }) } })
-$ui.BtnNdDel.Add_Click({ $r = $ui.NdGrid.SelectedItem; if (-not $r) { return }; if (Confirm-Ui ('Netzlaufwerk {0} ({1}) trennen?' -f $r.Letter, $r.Path)) { $null = & net.exe use $r.Letter /delete /y 2>&1; Remove-Item ('HKCU:\Network\' + $r.Letter.TrimEnd(':')) -Recurse -Force -ErrorAction SilentlyContinue; Update-NetDrives } })
-$ui.BtnNdLinked.Add_Click({ try { Set-PReg 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' 'EnableLinkedConnections' 1; [Windows.MessageBox]::Show((T ('Eingeschaltet. Nach dem nächsten Neustart sehen auch Programme mit Administratorrechten (z.B. Installer) die Netzlaufwerke.')), (T ('PC-Tools')), 'OK', 'Information') | Out-Null } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnAccKeyDir.Add_Click({ Select-FolderInto $ui.AccKeyDir })
-$ui.BtnAccBlOn.Add_Click({ if (Confirm-Ui ("BitLocker für {0} einschalten?`n`nDer Wiederherstellungsschlüssel wird unter {1}\BitLocker-Schluessel{2} gespeichert (mit Hinweis-Datei zum Sichern). Die Verschlüsselung läuft im Hintergrund (PC bleibt nutzbar).`n`nWICHTIG: Den Schlüssel danach zusätzlich außerhalb des PCs sichern." -f $env:SystemDrive, $DataDir, $(if ($ui.AccKeyDir.Text.Trim()) { ' und in ' + $ui.AccKeyDir.Text.Trim() } else { '' }))) { Start-Run -Parts @('BitLockerSetup') -Job @{ KeyDir = $ui.AccKeyDir.Text.Trim() } } })
-$ui.BtnAccBlVault.Add_Click({
+}) }
+Add-LateWire { $ui.BtnNdOpen.Add_Click({ $r = $ui.NdGrid.SelectedItem; if ($r) { Start-Process explorer.exe $(if (Test-Path ($r.Letter + '\')) { $r.Letter + '\' } else { $r.Path }) } }) }
+Add-LateWire { $ui.BtnNdDel.Add_Click({ $r = $ui.NdGrid.SelectedItem; if (-not $r) { return }; if (Confirm-Ui ('Netzlaufwerk {0} ({1}) trennen?' -f $r.Letter, $r.Path)) { $null = & net.exe use $r.Letter /delete /y 2>&1; Remove-Item ('HKCU:\Network\' + $r.Letter.TrimEnd(':')) -Recurse -Force -ErrorAction SilentlyContinue; Update-NetDrives } }) }
+Add-LateWire { $ui.BtnNdLinked.Add_Click({ try { Set-PReg 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' 'EnableLinkedConnections' 1; [Windows.MessageBox]::Show((T ('Eingeschaltet. Nach dem nächsten Neustart sehen auch Programme mit Administratorrechten (z.B. Installer) die Netzlaufwerke.')), (T ('PC-Tools')), 'OK', 'Information') | Out-Null } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnAccKeyDir.Add_Click({ Select-FolderInto $ui.AccKeyDir }) }
+Add-LateWire { $ui.BtnAccBlOn.Add_Click({ if (Confirm-Ui ("BitLocker für {0} einschalten?`n`nDer Wiederherstellungsschlüssel wird unter {1}\BitLocker-Schluessel{2} gespeichert (mit Hinweis-Datei zum Sichern). Die Verschlüsselung läuft im Hintergrund (PC bleibt nutzbar).`n`nWICHTIG: Den Schlüssel danach zusätzlich außerhalb des PCs sichern." -f $env:SystemDrive, $DataDir, $(if ($ui.AccKeyDir.Text.Trim()) { ' und in ' + $ui.AccKeyDir.Text.Trim() } else { '' }))) { Start-Run -Parts @('BitLockerSetup') -Job @{ KeyDir = $ui.AccKeyDir.Text.Trim() } } }) }
+Add-LateWire { $ui.BtnAccBlVault.Add_Click({
     try { $v = Get-BitLockerVolume -ErrorAction Stop } catch { Show-UiError 'BitLocker ist nicht verfügbar.'; return }
     $n = 0; foreach ($x in @($v)) { foreach ($k in @($x.KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword')) { try { $script:LicVault = @(Read-LicVault) } catch { }; Add-LicVaultItem ('BitLocker {0} {1}' -f $env:COMPUTERNAME, $x.MountPoint) $k.RecoveryPassword ('Kennung ' + $k.KeyProtectorId); $n++ } }
     if (-not $n) { Show-UiError 'Keine BitLocker-Wiederherstellungsschlüssel gefunden.' } else { $ui.StatusText.Text = '{0} Schlüssel im Lizenz-Tresor (Seite Lizenzen) - verschlüsselt gespeichert.' -f $n }
-})
-$ui.BtnAccBlPage.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabSecurity })
+}) }
+Add-LateWire { $ui.BtnAccBlPage.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabSecurity }) }
 $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s -and $s.SelectedItem -eq $ui.TabAccounts) { try { Update-Accounts } catch { }; try { Update-NetDrives } catch { } } })
-$ui.BtnAccPrinters.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabPrinter })
+Add-LateWire { $ui.BtnAccPrinters.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabPrinter }) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 34592; T = 'Update-Steuerung (Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Update-Steuerung (Oberfläche)
@@ -35029,28 +35040,28 @@ function Update-UcPage {
 function Set-ComboText($Cb, [string]$Text) { foreach ($i in $Cb.Items) { $t = if ($i -is [Windows.Controls.ComboBoxItem]) { [string]$i.Content } else { [string]$i }; if ($t -eq $Text) { $Cb.SelectedItem = $i; return } }; if ($Cb.IsEditable) { $Cb.Text = $Text } }
 function Get-ComboText($Cb) { $i = $Cb.SelectedItem; if ($i -is [Windows.Controls.ComboBoxItem]) { [string]$i.Content } elseif ($i) { [string]$i } else { [string]$Cb.Text } }
 foreach ($d in 7, 14, 35) { $ui[('BtnUcPause{0}' -f $d)].Tag = $d; $ui[('BtnUcPause{0}' -f $d)].Add_Click({ param($s, $e) try { $ui.StatusText.Text = Set-UpdatePause ([int]$s.Tag) } catch { Show-UiError $_.Exception.Message }; Update-UcPage }) }
-$ui.BtnUcResume.Add_Click({ try { $ui.StatusText.Text = Set-UpdatePause 0 } catch { Show-UiError $_.Exception.Message }; Update-UcPage })
-$ui.BtnUcApply.Add_Click({
+Add-LateWire { $ui.BtnUcResume.Add_Click({ try { $ui.StatusText.Text = Set-UpdatePause 0 } catch { Show-UiError $_.Exception.Message }; Update-UcPage }) }
+Add-LateWire { $ui.BtnUcApply.Add_Click({
     $o = [pscustomobject]@{ Pin = [bool]$ui.UcPin.IsChecked; PinVer = (Get-ComboText $ui.UcPinVer).Trim().ToUpper(); DeferFeature = [int](Get-ComboText $ui.UcDeferF); DeferQuality = [int](Get-ComboText $ui.UcDeferQ); NoDrivers = [bool]$ui.UcNoDrivers.IsChecked; NoAutoReboot = [bool]$ui.UcNoReboot.IsChecked
         ActiveStart = [int]$ui.UcActS.SelectedItem; ActiveEnd = [int]$ui.UcActE.SelectedItem; Preview = [bool]$ui.UcPreview.IsChecked; StoreAuto = (Get-ComboText $ui.UcStore) }
     if ($o.Pin -and $o.PinVer -notmatch '^\d{2}H\d$') { Show-UiError 'Version bitte wie 24H2 angeben.'; return }
     if ($o.DeferQuality -gt 7 -and -not (Confirm-Ui 'Sicherheitsupdates mehr als eine Woche zurückzustellen lässt Lücken länger offen. Trotzdem?' 'Warning')) { return }
     try { $l = Set-UpdateControl $o; $ui.StatusText.Text = 'Update-Regeln übernommen: ' + (@($l) -join ', ') } catch { Show-UiError $_.Exception.Message }
     Update-UcPage
-})
-$ui.BtnUcDefault.Add_Click({ if (Confirm-Ui 'Alle Update-Regeln entfernen und Windows-Standard herstellen (Pause bleibt)?') { try { $null = Set-UpdateControl ([pscustomobject]@{ Pin = $false; DeferFeature = 0; DeferQuality = 0; NoDrivers = $false; NoAutoReboot = $false; ActiveStart = 8; ActiveEnd = 17; Preview = $false; StoreAuto = 'Standard' }) } catch { Show-UiError $_.Exception.Message }; Update-UcPage } })
-$ui.BtnUcBypassOn.Add_Click({
+}) }
+Add-LateWire { $ui.BtnUcDefault.Add_Click({ if (Confirm-Ui 'Alle Update-Regeln entfernen und Windows-Standard herstellen (Pause bleibt)?') { try { $null = Set-UpdateControl ([pscustomobject]@{ Pin = $false; DeferFeature = 0; DeferQuality = 0; NoDrivers = $false; NoAutoReboot = $false; ActiveStart = 8; ActiveEnd = 17; Preview = $false; StoreAuto = 'Standard' }) } catch { Show-UiError $_.Exception.Message }; Update-UcPage } }) }
+Add-LateWire { $ui.BtnUcBypassOn.Add_Click({
     if (-not (Confirm-Ui ("Windows 11 auf diesem PC auch ohne TPM 2.0 / Secure Boot erlauben und die Microsoft-Hinweise dauerhaft ausschalten?`n`nGedacht für ältere, aber funktionierende PCs. Microsoft weist auf mögliche Einschränkungen hin; für Wartungs-PCs ist das ein bewährter Weg. Danach kann die Reparaturinstallation (Seite Windows-Reparatur) auf Windows 11 / 26H2 aktualisieren."))) { return }
     $ok1 = Set-Win11Bypass; $ok2 = Hide-Win11HwNag
     $ui.StatusText.Text = $(if ($ok1 -and $ok2) { 'Windows 11 ist jetzt auch ohne TPM/Secure Boot erlaubt, Hinweise aus. Upgrade über Seite Windows-Reparatur > Reparaturinstallation mit einer 26H2-ISO.' } else { 'Nicht alles konnte gesetzt werden - bitte PC-Tools als Administrator starten (Protokoll beachten).' })
     Update-UcPage
-})
-$ui.BtnUcNagOff.Add_Click({ $null = Hide-Win11HwNag; $ui.StatusText.Text = 'Hinweise und Wasserzeichen zu nicht unterstützter Hardware unterdrückt (wirkt nach Ab-/Anmeldung).'; Update-UcPage })
-$ui.BtnUcBypassOff.Add_Click({ if (Confirm-Ui 'Windows-11-Freigabe und Hinweis-Unterdrückung auf Windows-Standard zurücksetzen?') { $null = Clear-Win11Bypass; $ui.StatusText.Text = 'Auf Windows-Standard zurückgesetzt.'; Update-UcPage } })
-$ui.BtnUcInsider.Add_Click({ Start-Process 'ms-settings:windowsinsider' })
-$ui.BtnUcInstall.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabUpd })
-$ui.BtnUcRepair.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabRepair; if (-not $script:RepChecks.Count) { Build-RepGroups; Build-RepTools }; Set-RepSelection $RepPresets.Wu })
-$ui.BtnUcSearch.Add_Click({
+}) }
+Add-LateWire { $ui.BtnUcNagOff.Add_Click({ $null = Hide-Win11HwNag; $ui.StatusText.Text = 'Hinweise und Wasserzeichen zu nicht unterstützter Hardware unterdrückt (wirkt nach Ab-/Anmeldung).'; Update-UcPage }) }
+Add-LateWire { $ui.BtnUcBypassOff.Add_Click({ if (Confirm-Ui 'Windows-11-Freigabe und Hinweis-Unterdrückung auf Windows-Standard zurücksetzen?') { $null = Clear-Win11Bypass; $ui.StatusText.Text = 'Auf Windows-Standard zurückgesetzt.'; Update-UcPage } }) }
+Add-LateWire { $ui.BtnUcInsider.Add_Click({ Start-Process 'ms-settings:windowsinsider' }) }
+Add-LateWire { $ui.BtnUcInstall.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabUpd }) }
+Add-LateWire { $ui.BtnUcRepair.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabRepair; if (-not $script:RepChecks.Count) { Build-RepGroups; Build-RepTools }; Set-RepSelection $RepPresets.Wu }) }
+Add-LateWire { $ui.BtnUcSearch.Add_Click({
     $ui.UcSearchInfo.Text = 'Suche bei Windows Update (1-3 Minuten) ...'; $ui.BtnUcSearch.IsEnabled = $false
     Invoke-Bg -Script { Get-WuUpdatesList } -Functions @('Get-WuUpdatesList') -Done {
         param($r, $err)
@@ -35059,7 +35070,7 @@ $ui.BtnUcSearch.Add_Click({
         $rows = @($r | ForEach-Object { $_ } | Where-Object { $_ -and $_.Title }); Set-GridItems $ui.UcGrid $rows
         $ui.UcSearchInfo.Text = '{0} Updates verfügbar, {1} ausgeblendet. Mehrere mit Strg/Umschalt markieren.' -f @($rows | Where-Object { -not $_.Hidden }).Count, @($rows | Where-Object Hidden).Count
     }
-})
+}) }
 foreach ($pair in @(@('BtnUcHide', $true), @('BtnUcShow', $false))) {
     $ui[$pair[0]].Tag = $pair[1]
     $ui[$pair[0]].Add_Click({ param($s, $e)
@@ -35068,12 +35079,12 @@ foreach ($pair in @(@('BtnUcHide', $true), @('BtnUcShow', $false))) {
         Invoke-Bg -Script { param($i, $h) Set-WuUpdateHidden $i $h } -Arguments (@(, $ids) + @([bool]$s.Tag)) -Functions @('Set-WuUpdateHidden') -Done { param($r, $err) if ($err) { Show-UiError $err.Message }; $ui.BtnUcSearch.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Button]::ClickEvent))) }
     })
 }
-$ui.BtnUcHist.Add_Click({ $ui.BtnUcHist.IsEnabled = $false; Invoke-Bg -Script { Get-WuHistory } -Functions @('Get-WuHistory') -Done { param($r, $err) $ui.BtnUcHist.IsEnabled = $true; if ($err) { Show-UiError $err.Message; return }; Set-GridItems $ui.UcHistGrid @($r | ForEach-Object { $_ } | Where-Object { $_ -and $_.Title }) } })
-$ui.BtnUcUninst.Add_Click({
+Add-LateWire { $ui.BtnUcHist.Add_Click({ $ui.BtnUcHist.IsEnabled = $false; Invoke-Bg -Script { Get-WuHistory } -Functions @('Get-WuHistory') -Done { param($r, $err) $ui.BtnUcHist.IsEnabled = $true; if ($err) { Show-UiError $err.Message; return }; Set-GridItems $ui.UcHistGrid @($r | ForEach-Object { $_ } | Where-Object { $_ -and $_.Title }) } }) }
+Add-LateWire { $ui.BtnUcUninst.Add_Click({
     $r = $ui.UcHistGrid.SelectedItem; if (-not $r -or -not $r.KB) { Show-UiError 'Bitte im Verlauf ein Update mit KB-Nummer wählen.'; return }
     if (-not (Confirm-Ui ("{0} deinstallieren?`n{1}`n`nDanach ist meist ein Neustart nötig. Tipp: das Update anschließend oben ausblenden, damit es nicht sofort wiederkommt." -f $r.KB, $r.Title) 'Warning')) { return }
     Start-Process wusa.exe -ArgumentList ('/uninstall /kb:{0} /norestart' -f ($r.KB -replace '\D', ''))
-})
+}) }
 $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s -and $s.SelectedItem -eq $ui.TabUpdCtl) { Update-UcPage } })
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 34656; T = 'Sicherheitslücken (Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
@@ -35097,22 +35108,22 @@ function Start-VulnScan {
         try { [pscustomobject]@{ Time = (Get-Date).ToString('o'); Critical = $c[0]; Security = $c[1]; Updates = $c[2] } | ConvertTo-Json | Set-Content (Join-Path $DataDir 'sicherheitsluecken.json') -Encoding UTF8 } catch { }
     }
 }
-$ui.BtnVulnScan.Add_Click({ Start-VulnScan })
+Add-LateWire { $ui.BtnVulnScan.Add_Click({ Start-VulnScan }) }
 $ui.VulnFilter.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; Update-VulnFilter })
 $ui.VulnSearch.Add_TextChanged({ Update-VulnFilter })
-$ui.BtnVulnFixAll.Add_Click({
+Add-LateWire { $ui.BtnVulnFixAll.Add_Click({
     $ids = @($script:VulnRows | Where-Object { $_.Level -le 1 -and $_.WingetId } | ForEach-Object { $_.WingetId } | Select-Object -Unique)
     $eol = @($script:VulnRows | Where-Object { $_.Level -le 1 -and -not $_.WingetId })
     if (-not $ids.Count) { Show-UiError $(if ($eol.Count) { 'Die markierten Programme lassen sich nicht automatisch aktualisieren (veraltet, keine Updates mehr) - bitte deinstallieren oder beim Hersteller eine neue Version holen.' } else { 'Nichts zu tun - zuerst "Jetzt prüfen".' }); return }
     if (Confirm-Ui ("{0} Programme aktualisieren?`n`n{1}{2}" -f $ids.Count, (($ids | ForEach-Object { '  - ' + $_ }) -join "`n"), $(if ($eol.Count) { "`n`nNicht automatisch möglich (bitte deinstallieren): " + (($eol | ForEach-Object { $_.Name }) -join ', ') } else { '' }))) { Start-Run -Parts @('WingetInstall') -WingetApps $ids; $script:VulnRows = $null }
-})
-$ui.BtnVulnUpdate.Add_Click({ $ids = @($ui.VulnGrid.SelectedItems | Where-Object WingetId | ForEach-Object { $_.WingetId } | Select-Object -Unique); if (-not $ids.Count) { Show-UiError 'Für die Auswahl gibt es kein automatisches Update (winget kennt das Programm nicht).'; return }; if (Confirm-Ui ('{0} aktualisieren?' -f ($ids -join ', '))) { Start-Run -Parts @('WingetInstall') -WingetApps $ids } })
-$ui.BtnVulnRemove.Add_Click({
+}) }
+Add-LateWire { $ui.BtnVulnUpdate.Add_Click({ $ids = @($ui.VulnGrid.SelectedItems | Where-Object WingetId | ForEach-Object { $_.WingetId } | Select-Object -Unique); if (-not $ids.Count) { Show-UiError 'Für die Auswahl gibt es kein automatisches Update (winget kennt das Programm nicht).'; return }; if (Confirm-Ui ('{0} aktualisieren?' -f ($ids -join ', '))) { Start-Run -Parts @('WingetInstall') -WingetApps $ids } }) }
+Add-LateWire { $ui.BtnVulnRemove.Add_Click({
     $sel = @($ui.VulnGrid.SelectedItems); if (-not $sel.Count) { return }
     if (-not (Confirm-Ui ("Diese Programme deinstallieren?`n`n{0}`n`nVorher wird ein Wiederherstellungspunkt gesetzt." -f (($sel | ForEach-Object { '  - ' + $_.Name }) -join "`n")) 'Warning')) { return }
     Start-Run -Parts @('Debloat') -Job @{ Apps = @(); Win32 = @($sel | ForEach-Object { $_.Key }); Provisioned = $false }
-})
-$ui.BtnVulnWeb.Add_Click({ $r = $ui.VulnGrid.SelectedItem; if ($r) { Start-Process ('https://www.bing.com/search?q=' + [uri]::EscapeDataString(('{0} {1} Sicherheitslücke CVE' -f $r.Name, $r.Version))) } })
+}) }
+Add-LateWire { $ui.BtnVulnWeb.Add_Click({ $r = $ui.VulnGrid.SelectedItem; if ($r) { Start-Process ('https://www.bing.com/search?q=' + [uri]::EscapeDataString(('{0} {1} Sicherheitslücke CVE' -f $r.Name, $r.Version))) } }) }
 $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s -and $s.SelectedItem -eq $ui.TabVuln -and -not $script:VulnRows) { Start-VulnScan } })
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 34694; T = 'Meine PCs: Fernaufträge und Anbindung (Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
@@ -35133,15 +35144,15 @@ function Update-RemJobs {
     $ui.RemSeen.Text = if ($x.Seen) { $age = ((Get-Date) - [datetime]$x.Seen).TotalMinutes; '{0} hat zuletzt vor {1} nach Aufträgen geschaut{2}.' -f $pc, $(if ($age -lt 1) { 'weniger als einer Minute' } elseif ($age -lt 120) { '{0:N0} Minuten' -f $age } else { '{0:N0} Stunden' -f ($age / 60) }), $(if ($age -gt 30) { ' - der PC ist wohl aus oder Fernaufträge sind dort nicht eingeschaltet' } else { ' - online' }) } else { $pc + ' hat noch nie nach Aufträgen geschaut - dort in PC-Tools "Aufträge annehmen" einschalten und speichern.' }
 }
 $ui.RemPc.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; Update-RemJobs })
-$ui.BtnRemRefresh.Add_Click({ Update-RemJobs })
-$ui.BtnRemSend.Add_Click({
+Add-LateWire { $ui.BtnRemRefresh.Add_Click({ Update-RemJobs }) }
+Add-LateWire { $ui.BtnRemSend.Add_Click({
     $dir = $ui.Fleet_Dir.Text.Trim(); $pc = [string]$ui.RemPc.SelectedItem; $a = $ui.RemAction.SelectedItem
     if (-not $dir -or -not $pc -or -not $a) { return }
     if ([string]$a.Tag -in 'Neustart', 'Aus' -and -not (Confirm-Ui ('{0} auf {1} wirklich auslösen? Wer dort arbeitet, bekommt 5 Minuten Vorwarnung.' -f $a.Content, $pc) 'Warning')) { return }
     try { Connect-BackupTarget $dir; $id = Send-FdJob $dir $pc ([string]$a.Tag) @{} (Get-FdKeySafe) ''; $ui.StatusText.Text = ('Auftrag an {0} gesendet - wird innerhalb von 10 Minuten ausgeführt.' -f $pc) } catch { Show-UiError $_.Exception.Message }
     Update-RemJobs
-})
-$ui.BtnIntSave.Add_Click({
+}) }
+Add-LateWire { $ui.BtnIntSave.Add_Click({
     try {
         $s = Get-IntegrationSecrets
         if ($ui.IntMqttPwd.Password) { $s.MqttPass = $ui.IntMqttPwd.Password }; if ($ui.IntHaToken.Password) { $s.HaToken = $ui.IntHaToken.Password }; if ($ui.IntRmmToken.Password) { $s.RmmToken = $ui.IntRmmToken.Password }
@@ -35149,13 +35160,13 @@ $ui.BtnIntSave.Add_Click({
         $null = Save-All -Quiet; $ui.IntInfo.Text = 'Gespeichert. Gesendet wird nach jeder Pflege und alle 10 Minuten (mit Fernaufträgen).'
         try { $cx = Read-PflegeConfig; $need = [bool](($cx.Integrate.HaEnabled -and $cx.Integrate.HaJobs) -or ($cx.Fleet.Enabled -and $cx.Fleet.Dir -and ($cx.Fleet.Remote -or $cx.Fleet.Heartbeat -or $cx.Fleet.Watch))); $ui.IntInfo.Text += ' ' + (Register-FleetPollTask $need) } catch { $ui.IntInfo.Text += ' Aufgabe: ' + $_.Exception.Message }
     } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnIntTest.Add_Click({
+}) }
+Add-LateWire { $ui.BtnIntTest.Add_Click({
     $ui.BtnIntSave.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Button]::ClickEvent)))
     $window.Cursor = 'Wait'; $ui.IntInfo.Text = 'Sende ...'
     try { $r = Send-Integrations -Test; $ui.IntInfo.Text = (@($r) -join "`n") } catch { $ui.IntInfo.Text = $_.Exception.Message } finally { $window.Cursor = $null }
-})
-$ui.BtnIntExample.Add_Click({
+}) }
+Add-LateWire { $ui.BtnIntExample.Add_Click({
     $pc = ($env:COMPUTERNAME.ToLower() -replace '[^a-z0-9_]', '_')
     $y = @"
 # Home Assistant: Benachrichtigung, wenn ein PC rot wird (MQTT-Sensoren von PC-Tools)
@@ -35173,7 +35184,7 @@ mode: single
 "@
     Set-Clipboard -Value $y
     [Windows.MessageBox]::Show((T (("In die Zwischenablage kopiert - in Home Assistant unter Einstellungen > Automatisierungen > neu > YAML einfügen:`n`n" + $y))), (T ('PC-Tools - Beispiel')), 'OK', 'Information') | Out-Null
-})
+}) }
 $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s -and $s.SelectedItem -eq $ui.TabFleet) { try { Update-RemPage } catch { } } })
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 34754; T = 'Garantie (Seite BIOS)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
@@ -35186,18 +35197,18 @@ function Show-Warranty($w) {
     $ui.WarDetails.Text = $(if (@($w.Items).Count) { (@($w.Items) | ForEach-Object { '{0}: {1} bis {2}' -f $_.Name, ($_.Start -split 'T')[0], ($_.End -split 'T')[0] }) -join '  ·  ' } else { 'Quelle: ' + $w.Source }) + $(if ($w.Note) { '  ·  ' + $w.Note } else { '' })
     if ($end) { $ui.WarDate.SelectedDate = $end }
 }
-$ui.BtnWarCheck.Add_Click({ $window.Cursor = 'Wait'; try { Show-Warranty (Get-WarrantyInfo -Online) } catch { Show-UiError $_.Exception.Message } finally { $window.Cursor = $null } })
-$ui.BtnWarOpen.Add_Click({ $b = Get-CimInstance Win32_BIOS; $cs = Get-CimInstance Win32_ComputerSystem; Set-Clipboard -Value ([string]$b.SerialNumber).Trim(); $ui.StatusText.Text = 'Seriennummer kopiert: ' + $b.SerialNumber; Start-Process (Get-WarrantyUrl ([string]$cs.Manufacturer) ([string]$b.SerialNumber).Trim()) })
-$ui.BtnWarSave.Add_Click({
+Add-LateWire { $ui.BtnWarCheck.Add_Click({ $window.Cursor = 'Wait'; try { Show-Warranty (Get-WarrantyInfo -Online) } catch { Show-UiError $_.Exception.Message } finally { $window.Cursor = $null } }) }
+Add-LateWire { $ui.BtnWarOpen.Add_Click({ $b = Get-CimInstance Win32_BIOS; $cs = Get-CimInstance Win32_ComputerSystem; Set-Clipboard -Value ([string]$b.SerialNumber).Trim(); $ui.StatusText.Text = 'Seriennummer kopiert: ' + $b.SerialNumber; Start-Process (Get-WarrantyUrl ([string]$cs.Manufacturer) ([string]$b.SerialNumber).Trim()) }) }
+Add-LateWire { $ui.BtnWarSave.Add_Click({
     if (-not $ui.WarDate.SelectedDate) { Show-UiError 'Bitte ein Datum wählen.'; return }
     $w = Get-WarrantyInfo; $w | Add-Member -NotePropertyName End -NotePropertyValue $ui.WarDate.SelectedDate.ToString('yyyy-MM-dd') -Force; $w | Add-Member -NotePropertyName Source -NotePropertyValue 'selbst eingetragen' -Force
     $w | ConvertTo-Json -Depth 4 | Set-Content $WarrantyFile -Encoding UTF8; Show-Warranty $w; $ui.StatusText.Text = 'Garantie gespeichert.'
-})
+}) }
 $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s -and $s.SelectedItem -eq $ui.TabBios) { try { Show-Warranty (Get-WarrantyInfo) } catch { } } })
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 34772; T = 'Hersteller-Treiberpaket (Seite Treiber)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Hersteller-Treiberpaket (Seite Treiber)
-$ui.BtnOemPackFind.Add_Click({
+Add-LateWire { $ui.BtnOemPackFind.Add_Click({
     $ui.OemPackInfo.Text = 'Suche im Katalog des Herstellers (ca. 10-30 Sekunden) ...'
     Invoke-Bg -Script { Get-OemDriverPackInfo } -Functions @('Get-OemDriverPackInfo', 'Get-WebXml', 'Get-WebHtml', 'Get-CabXml') -Done {
         param($r, $err)
@@ -35205,8 +35216,8 @@ $ui.BtnOemPackFind.Add_Click({
         $i = @($r | Where-Object { $_ -and $_.Url })[0]
         $ui.OemPackInfo.Text = '{0}: {1}, Version {2} vom {3} ({4}){5}' -f $i.Model, $i.Name, $i.Version, (($i.Date -split 'T')[0]), $i.Os, $(if ($i.Hash) { ' - mit Prüfsumme' } else { '' })
     }
-})
-$ui.BtnOemPackInstall.Add_Click({ if (Confirm-Ui "Komplettes Treiberpaket des Herstellers laden und installieren?`n`nDas Paket ist 0,5-3 GB groß. Vorher wird ein Wiederherstellungspunkt gesetzt und der Treiberstand festgehalten; installiert werden nur passende und neuere Treiber.") { Start-Run -Parts @('OemPack') } })
+}) }
+Add-LateWire { $ui.BtnOemPackInstall.Add_Click({ if (Confirm-Ui "Komplettes Treiberpaket des Herstellers laden und installieren?`n`nDas Paket ist 0,5-3 GB groß. Vorher wird ein Wiederherstellungspunkt gesetzt und der Treiberstand festgehalten; installiert werden nur passende und neuere Treiber.") { Start-Run -Parts @('OemPack') } }) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 34784; T = 'Oberfläche: sanftes Einblenden beim Seitenwechsel'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Oberfläche: sanftes Einblenden beim Seitenwechsel
@@ -35242,7 +35253,7 @@ Add-SearchEntry 'Home Assistant / MQTT anbinden' 'Meine PCs' 'home assistant mqt
 Add-SearchEntry 'Updates pausieren' 'Update-Steuerung' 'pause updates anhalten' '&#xE777;' { $ui.Tabs.SelectedItem = $ui.TabUpdCtl }
 Add-SearchEntry 'Eigenes Programm-Profil' 'Neues Gerät' 'profil speichern exportieren eigene auswahl' '&#xE7F8;' { $ui.Tabs.SelectedItem = $ui.TabSetup }
 Add-SearchEntry 'Drucker im Netz suchen' 'Konten und Netzwerk' 'drucker finden ip' '&#xE749;' { $ui.Tabs.SelectedItem = $ui.TabAccounts }
-$ui.BtnProfWizard.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabWizard })
+Add-LateWire { $ui.BtnProfWizard.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabWizard }) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 34818; T = 'Drucker und Scanner (Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Drucker und Scanner (Oberfläche)
@@ -35387,20 +35398,20 @@ function Start-PrnDiag {
         $ui.StatusText.Text = 'Druckerprüfung: {0} Problem(e), {1} Hinweis(e).' -f @($rows | Where-Object Level -eq 'bad').Count, @($rows | Where-Object Level -eq 'warn').Count
     }
 }
-$ui.BtnPrnRefresh.Add_Click({ Update-Printers })
+Add-LateWire { $ui.BtnPrnRefresh.Add_Click({ Update-Printers }) }
 $ui.PrnGrid.Add_SelectionChanged({ param($s, $e) $r = $ui.PrnGrid.SelectedItem; if ($r) { $ui.PrnSelInfo.Text = '{0}: Treiber {1}, {2}{3}' -f $r.Name, $r.Driver, $(if ($r.Shared) { 'im Netz freigegeben' } else { 'nicht freigegeben' }), $(if ($r.Type -eq 'Connection') { ', verbunden über einen anderen PC' } else { '' }) } })
-$ui.BtnPrnDefault.Add_Click({ $r = Get-PrnSel; if ($r) { try { $p = Get-CimInstance Win32_Printer -Filter ("Name='{0}'" -f ($r.Name -replace '\\', '\\' -replace "'", "\'")); $null = Invoke-CimMethod -InputObject $p -MethodName SetDefaultPrinter; Set-PReg 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Windows' 'LegacyDefaultPrinterMode' 1; Update-Printers; $ui.StatusText.Text = $r.Name + ' ist jetzt Standard (Windows wechselt den Standard nicht mehr selbst).' } catch { Show-UiError $_.Exception.Message } } })
-$ui.BtnPrnTest.Add_Click({ $r = Get-PrnSel; if ($r) { try { $p = Get-CimInstance Win32_Printer -Filter ("Name='{0}'" -f ($r.Name -replace '\\', '\\' -replace "'", "\'")); $x = Invoke-CimMethod -InputObject $p -MethodName PrintTestPage; $ui.StatusText.Text = 'Testseite an ' + $r.Name + ' gesendet (Code ' + $x.ReturnValue + ').' } catch { Show-UiError $_.Exception.Message } } })
-$ui.BtnPrnPrefs.Add_Click({ $r = Get-PrnSel; if ($r) { Start-Process rundll32.exe -ArgumentList ('printui.dll,PrintUIEntry /e /n "{0}"' -f $r.Name) } })
-$ui.BtnPrnQueueOpen.Add_Click({ $r = Get-PrnSel; if ($r) { Start-Process rundll32.exe -ArgumentList ('printui.dll,PrintUIEntry /o /n "{0}"' -f $r.Name) } })
-$ui.BtnPrnQueue.Add_Click({ $r = Get-PrnSel; if ($r) { $n = @(Get-PrintJob -PrinterName $r.Name -ErrorAction SilentlyContinue).Count; Get-PrintJob -PrinterName $r.Name -ErrorAction SilentlyContinue | Remove-PrintJob -ErrorAction SilentlyContinue; $ui.StatusText.Text = '{0} Druckaufträge gelöscht.' -f $n; Update-Printers } })
-$ui.BtnPrnWeb.Add_Click({ $r = Get-PrnSel; if ($r) { if ($r.Ip) { Start-Process ('http://{0}/' -f $r.Ip) } else { Show-UiError 'Dieser Drucker hat keine Netzwerkadresse (USB oder Freigabe).' } } })
-$ui.BtnPrnRename.Add_Click({ $r = Get-PrnSel; if (-not $r) { return }; $d = Show-InputDialog 'Drucker umbenennen' ('Neuer Name für "{0}":' -f $r.Name) @(@{ Key = 'N'; Label = 'Name'; Type = 'Text'; Value = $r.Name }); if ($d -and $d.N -and $d.N -ne $r.Name) { try { Rename-Printer -Name $r.Name -NewName $d.N -ErrorAction Stop; Update-Printers } catch { Show-UiError $_.Exception.Message } } })
-$ui.BtnPrnShare.Add_Click({ $r = Get-PrnSel; if (-not $r) { return }; try { if ($r.Shared) { Set-Printer -Name $r.Name -Shared $false -ErrorAction Stop } else { Set-Printer -Name $r.Name -Shared $true -ShareName (($r.Name -replace '[^\w\-]', '_').Substring(0, [math]::Min(40, $r.Name.Length))) -ErrorAction Stop; Enable-NetFirewallRule -Group '@FirewallAPI.dll,-28502' -ErrorAction SilentlyContinue }; Update-Printers } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnPrnDel.Add_Click({ $r = Get-PrnSel; if ($r -and (Confirm-Ui ('Drucker "{0}" entfernen?' -f $r.Name))) { try { Remove-Printer -Name $r.Name -ErrorAction Stop } catch { Show-UiError $_.Exception.Message }; Update-Printers } })
-$ui.BtnPrnSettings.Add_Click({ Start-Process 'ms-settings:printers' })
-$ui.BtnPrnWinAdd.Add_Click({ Start-Process rundll32.exe -ArgumentList 'printui.dll,PrintUIEntry /il' })
-$ui.BtnPrnScan.Add_Click({
+Add-LateWire { $ui.BtnPrnDefault.Add_Click({ $r = Get-PrnSel; if ($r) { try { $p = Get-CimInstance Win32_Printer -Filter ("Name='{0}'" -f ($r.Name -replace '\\', '\\' -replace "'", "\'")); $null = Invoke-CimMethod -InputObject $p -MethodName SetDefaultPrinter; Set-PReg 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Windows' 'LegacyDefaultPrinterMode' 1; Update-Printers; $ui.StatusText.Text = $r.Name + ' ist jetzt Standard (Windows wechselt den Standard nicht mehr selbst).' } catch { Show-UiError $_.Exception.Message } } }) }
+Add-LateWire { $ui.BtnPrnTest.Add_Click({ $r = Get-PrnSel; if ($r) { try { $p = Get-CimInstance Win32_Printer -Filter ("Name='{0}'" -f ($r.Name -replace '\\', '\\' -replace "'", "\'")); $x = Invoke-CimMethod -InputObject $p -MethodName PrintTestPage; $ui.StatusText.Text = 'Testseite an ' + $r.Name + ' gesendet (Code ' + $x.ReturnValue + ').' } catch { Show-UiError $_.Exception.Message } } }) }
+Add-LateWire { $ui.BtnPrnPrefs.Add_Click({ $r = Get-PrnSel; if ($r) { Start-Process rundll32.exe -ArgumentList ('printui.dll,PrintUIEntry /e /n "{0}"' -f $r.Name) } }) }
+Add-LateWire { $ui.BtnPrnQueueOpen.Add_Click({ $r = Get-PrnSel; if ($r) { Start-Process rundll32.exe -ArgumentList ('printui.dll,PrintUIEntry /o /n "{0}"' -f $r.Name) } }) }
+Add-LateWire { $ui.BtnPrnQueue.Add_Click({ $r = Get-PrnSel; if ($r) { $n = @(Get-PrintJob -PrinterName $r.Name -ErrorAction SilentlyContinue).Count; Get-PrintJob -PrinterName $r.Name -ErrorAction SilentlyContinue | Remove-PrintJob -ErrorAction SilentlyContinue; $ui.StatusText.Text = '{0} Druckaufträge gelöscht.' -f $n; Update-Printers } }) }
+Add-LateWire { $ui.BtnPrnWeb.Add_Click({ $r = Get-PrnSel; if ($r) { if ($r.Ip) { Start-Process ('http://{0}/' -f $r.Ip) } else { Show-UiError 'Dieser Drucker hat keine Netzwerkadresse (USB oder Freigabe).' } } }) }
+Add-LateWire { $ui.BtnPrnRename.Add_Click({ $r = Get-PrnSel; if (-not $r) { return }; $d = Show-InputDialog 'Drucker umbenennen' ('Neuer Name für "{0}":' -f $r.Name) @(@{ Key = 'N'; Label = 'Name'; Type = 'Text'; Value = $r.Name }); if ($d -and $d.N -and $d.N -ne $r.Name) { try { Rename-Printer -Name $r.Name -NewName $d.N -ErrorAction Stop; Update-Printers } catch { Show-UiError $_.Exception.Message } } }) }
+Add-LateWire { $ui.BtnPrnShare.Add_Click({ $r = Get-PrnSel; if (-not $r) { return }; try { if ($r.Shared) { Set-Printer -Name $r.Name -Shared $false -ErrorAction Stop } else { Set-Printer -Name $r.Name -Shared $true -ShareName (($r.Name -replace '[^\w\-]', '_').Substring(0, [math]::Min(40, $r.Name.Length))) -ErrorAction Stop; Enable-NetFirewallRule -Group '@FirewallAPI.dll,-28502' -ErrorAction SilentlyContinue }; Update-Printers } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnPrnDel.Add_Click({ $r = Get-PrnSel; if ($r -and (Confirm-Ui ('Drucker "{0}" entfernen?' -f $r.Name))) { try { Remove-Printer -Name $r.Name -ErrorAction Stop } catch { Show-UiError $_.Exception.Message }; Update-Printers } }) }
+Add-LateWire { $ui.BtnPrnSettings.Add_Click({ Start-Process 'ms-settings:printers' }) }
+Add-LateWire { $ui.BtnPrnWinAdd.Add_Click({ Start-Process rundll32.exe -ArgumentList 'printui.dll,PrintUIEntry /il' }) }
+Add-LateWire { $ui.BtnPrnScan.Add_Click({
     $ui.PrnFound.ItemsSource = $null; $ui.StatusText.Text = 'Suche Drucker im Netz (ca. 10 Sekunden) ...'; $ui.BtnPrnScan.IsEnabled = $false
     Invoke-Bg -Script { Find-NetPrinters } -Functions @('Find-NetPrinters', 'Get-SnmpString') -Done {
         param($r, $err)
@@ -35409,7 +35420,7 @@ $ui.BtnPrnScan.Add_Click({
         Set-GridItems $ui.PrnFound $list
         $ui.StatusText.Text = $(if ($list.Count) { '{0} Drucker gefunden - anklicken übernimmt Adresse und Modell.' -f $list.Count } else { 'Keine Netzwerkdrucker gefunden (Drucker an und im selben Netz? Per USB angeschlossen?).' })
     }
-})
+}) }
 $ui.PrnFound.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; $x = $ui.PrnFound.SelectedItem; if ($x) { $ui.PrnName.Text = ''; Set-PrnTarget $x.Ip $(if ($x.Model) { ($x.Model -replace '\s*(series|Series|Printer).*$', '').Trim() } elseif ($x.Host) { ($x.Host -split '\.')[0] } else { 'Drucker ' + $x.Ip }) $x.Model } })
 $ui.PrnFound.Add_MouseDoubleClick({
     $x = $ui.PrnFound.SelectedItem; if (-not $x -or -not $script:PrnFixTarget) { return }
@@ -35418,21 +35429,21 @@ $ui.PrnFound.Add_MouseDoubleClick({
         try { $port = 'IP_' + $x.Ip; if (-not (Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port -PrinterHostAddress $x.Ip -ErrorAction Stop }; Set-Printer -Name $p.Name -PortName $port -ErrorAction Stop; $script:PrnFixTarget = $null; Update-Printers; Start-PrnDiag } catch { Show-UiError $_.Exception.Message }
     }
 })
-$ui.BtnPrnUsb.Add_Click({
+Add-LateWire { $ui.BtnPrnUsb.Add_Click({
     $d = @(Get-PnpDevice -Class Printer, Image -ErrorAction SilentlyContinue | Where-Object { $_.Present -and $_.InstanceId -match '^USB|^SWD\\PRINTENUM' -or ($_.Present -and $_.InstanceId -match 'USBPRINT') })
     if (-not $d.Count) { Show-UiError 'Kein Drucker per USB erkannt. Kabel und Gerät prüfen - manche Geräte brauchen erst das Herstellerpaket.'; return }
     [Windows.MessageBox]::Show((T (('Per USB erkannt:' + "`n`n" + (($d | ForEach-Object { '{0}  -  {1}' -f $_.FriendlyName, $(if ($_.Status -eq 'OK') { 'Treiber in Ordnung' } else { 'ohne Treiber (' + $_.Status + ')' }) }) -join "`n")))), (T ('PC-Tools')), 'OK', 'Information') | Out-Null
     $m = ($d | Select-Object -First 1).FriendlyName; Set-PrnTarget '' $m $m
-})
-$ui.BtnPrnVendorPage.Add_Click({
+}) }
+Add-LateWire { $ui.BtnPrnVendorPage.Add_Click({
     $m = $script:PrnModel; if (-not $m) { $m = $ui.PrnName.Text }
     $v = Get-PrnVendor $m
     if (-not $m) { Show-UiError 'Erst unten einen Drucker aus der Suche wählen oder den Modellnamen als Namen eintragen.'; return }
     $q = [uri]::EscapeDataString(('{0} Treiber Download komplettes Paket' -f $m))
     if ($v) { Set-Clipboard -Value $m; Start-Process ('https://www.bing.com/search?q={0}+site%3A{1}' -f $q, $PrnVendors[$v].Site); $ui.StatusText.Text = 'Modellname kopiert. Auf der Herstellerseite das "vollständige Treiber- und Softwarepaket" laden, dann "Heruntergeladenes Paket installieren".' }
     else { Start-Process ('https://www.bing.com/search?q=' + $q) }
-})
-$ui.BtnPrnVendorApp.Add_Click({
+}) }
+Add-LateWire { $ui.BtnPrnVendorApp.Add_Click({
     $m = $script:PrnModel; $v = Get-PrnVendor $m; if (-not $v) { $v = Get-PrnVendor $ui.PrnName.Text }
     if (-not $v) { Show-UiError 'Hersteller unbekannt - bitte erst einen Drucker aus der Suche wählen.'; return }
     $ui.PrnVendorApps.Items.Clear(); [void]$ui.PrnVendorApps.Items.Add('Suche bei winget ...')
@@ -35444,9 +35455,9 @@ $ui.BtnPrnVendorApp.Add_Click({
         foreach ($l in ($lines | Select-Object -First 15)) { $i = New-Object Windows.Controls.ListBoxItem; $i.Content = $l.Trim(); $i.Tag = (($l -split '\s{2,}') | Where-Object { $_ -match '^[\w\.\-]+\.[\w\.\-]+$' } | Select-Object -First 1); [void]$ui.PrnVendorApps.Items.Add($i) }
         [void]$ui.PrnVendorApps.Items.Add('Doppelklick installiert den Eintrag.')
     }
-})
+}) }
 $ui.PrnVendorApps.Add_MouseDoubleClick({ $i = $ui.PrnVendorApps.SelectedItem; if ($i -and $i.Tag -and (Confirm-Ui ('{0} installieren?' -f $i.Tag))) { Start-Run -Parts @('WingetInstall') -WingetApps @([string]$i.Tag) } })
-$ui.BtnPrnPackage.Add_Click({
+Add-LateWire { $ui.BtnPrnPackage.Add_Click({
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Treiberpaket (*.exe;*.msi;*.zip;*.inf)|*.exe;*.msi;*.zip;*.inf|Alle Dateien (*.*)|*.*'; $d.InitialDirectory = Join-Path $env:USERPROFILE 'Downloads'
     if ($d.ShowDialog() -ne 'OK') { return }
@@ -35468,9 +35479,9 @@ $ui.BtnPrnPackage.Add_Click({
     Update-Printers
     $new = @(Get-PrinterDriver -ErrorAction SilentlyContinue | ForEach-Object { $_.Name } | Where-Object { $before -notcontains $_ })
     if ($new.Count) { $ui.PrnDriver.Text = $new[0]; [Windows.MessageBox]::Show((T (('Neue Druckertreiber: ' + ($new -join ', ') + "`n`nDer erste ist unten ausgewählt - jetzt ""Drucker einrichten"", falls der Hersteller-Installer das Gerät nicht schon selbst eingerichtet hat."))), (T ('PC-Tools')), 'OK', 'Information') | Out-Null }
-})
-$ui.BtnPrnWuDrv.Add_Click({ if (Confirm-Ui 'Windows Update nach Drucker- und Scannertreibern durchsuchen und installieren? Das nutzt den normalen Treiberlauf (alle Geräte).') { Start-Run -Parts @('WUDrivers') -Job @{ DriverIds = @() } } })
-$ui.BtnPrnAdd.Add_Click({
+}) }
+Add-LateWire { $ui.BtnPrnWuDrv.Add_Click({ if (Confirm-Ui 'Windows Update nach Drucker- und Scannertreibern durchsuchen und installieren? Das nutzt den normalen Treiberlauf (alle Geräte).') { Start-Run -Parts @('WUDrivers') -Job @{ DriverIds = @() } } }) }
+Add-LateWire { $ui.BtnPrnAdd.Add_Click({
     $ip = $ui.PrnIp.Text.Trim(); $n = $ui.PrnName.Text.Trim(); if (-not $n) { $n = 'Drucker ' + $ip }
     if ($ip -notmatch '^[\w\.\-]+$') { Show-UiError 'Bitte die IP-Adresse oder den Netzwerknamen des Druckers eintragen (oder oben suchen und anklicken).'; return }
     if (Get-Printer -Name $n -ErrorAction SilentlyContinue) { Show-UiError 'Einen Drucker mit diesem Namen gibt es schon.'; return }
@@ -35484,27 +35495,27 @@ $ui.BtnPrnAdd.Add_Click({
         $ui.StatusText.Text = 'Drucker ' + $n + ' eingerichtet.'; $ui.PrnName.Text = ''; $ui.PrnIp.Text = ''; $ui.PrnModelInfo.Text = ''
     } catch { Show-UiError ('Drucker konnte nicht eingerichtet werden: ' + $_.Exception.Message + "`n`nTipp: Weg 1 - das Herstellerpaket installieren, dann den Treiber hier wählen.") } finally { $window.Cursor = $null }
     Update-Printers
-})
-$ui.BtnPrnDiag.Add_Click({ Start-PrnDiag })
-$ui.BtnPrnFix.Add_Click({ $r = $ui.PrnDiagGrid.SelectedItem; if (-not $r -or -not $r.Fix) { Show-UiError 'Bitte ein Problem mit Lösung auswählen.'; return }; try { Invoke-PrnFix $r; Start-Sleep 1; Update-Printers; if ($r.Fix -notin 'NewIp', 'Recreate', 'Driver', 'WuDriver') { Start-PrnDiag } } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnPrnFixAll.Add_Click({ $rows = @($ui.PrnDiagGrid.ItemsSource | Where-Object { $_.Fix -in 'Spooler', 'Clear', 'Online', 'Snmp', 'Wia', 'Discovery' }); if (-not $rows.Count) { Show-UiError 'Keine automatisch lösbaren Probleme (zuerst "Jetzt prüfen").'; return }; foreach ($r in $rows) { try { Invoke-PrnFix $r } catch { } }; Update-Printers; Start-PrnDiag })
-$ui.BtnPrnReset.Add_Click({
+}) }
+Add-LateWire { $ui.BtnPrnDiag.Add_Click({ Start-PrnDiag }) }
+Add-LateWire { $ui.BtnPrnFix.Add_Click({ $r = $ui.PrnDiagGrid.SelectedItem; if (-not $r -or -not $r.Fix) { Show-UiError 'Bitte ein Problem mit Lösung auswählen.'; return }; try { Invoke-PrnFix $r; Start-Sleep 1; Update-Printers; if ($r.Fix -notin 'NewIp', 'Recreate', 'Driver', 'WuDriver') { Start-PrnDiag } } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnPrnFixAll.Add_Click({ $rows = @($ui.PrnDiagGrid.ItemsSource | Where-Object { $_.Fix -in 'Spooler', 'Clear', 'Online', 'Snmp', 'Wia', 'Discovery' }); if (-not $rows.Count) { Show-UiError 'Keine automatisch lösbaren Probleme (zuerst "Jetzt prüfen").'; return }; foreach ($r in $rows) { try { Invoke-PrnFix $r } catch { } }; Update-Printers; Start-PrnDiag }) }
+Add-LateWire { $ui.BtnPrnReset.Add_Click({
     if (-not (Confirm-Ui "Drucksystem komplett zurücksetzen?`n`n- Druckwarteschlange anhalten, alle Aufträge löschen`n- Druck-, Scanner- und Erkennungsdienste neu starten`n- Druckereinstellungen der Benutzer bleiben erhalten" 'Warning')) { return }
     try { Stop-Service Spooler -Force; Start-Sleep 2; Remove-Item (Join-Path $env:SystemRoot 'System32\spool\PRINTERS\*') -Force -ErrorAction SilentlyContinue; Set-Service Spooler -StartupType Automatic; Start-Service Spooler; foreach ($n in 'stisvc', 'FDResPub', 'fdPHost', 'SSDPSRV') { Restart-Service $n -Force -ErrorAction SilentlyContinue }; $ui.StatusText.Text = 'Drucksystem zurückgesetzt.' } catch { Show-UiError $_.Exception.Message }
     Update-Printers; Start-PrnDiag
-})
-$ui.BtnPrnCleanDrv.Add_Click({
+}) }
+Add-LateWire { $ui.BtnPrnCleanDrv.Add_Click({
     $used = @(Get-Printer -ErrorAction SilentlyContinue | ForEach-Object { $_.DriverName })
     $un = @(Get-PrinterDriver -ErrorAction SilentlyContinue | Where-Object { $used -notcontains $_.Name -and $_.Name -notmatch '^Microsoft|Remote Desktop|OneNote' })
     if (-not $un.Count) { $ui.StatusText.Text = 'Keine unbenutzten Druckertreiber.'; return }
     if (-not (Confirm-Ui ("{0} unbenutzte Druckertreiber entfernen?`n`n{1}" -f $un.Count, (($un | ForEach-Object { '  - ' + $_.Name }) -join "`n")))) { return }
     $n = 0; foreach ($d in $un) { try { Remove-PrinterDriver -Name $d.Name -RemoveFromDriverStore -ErrorAction Stop; $n++ } catch { try { Remove-PrinterDriver -Name $d.Name -ErrorAction Stop; $n++ } catch { } } }
     $ui.StatusText.Text = '{0} Druckertreiber entfernt.' -f $n; Update-Printers
-})
-$ui.BtnPrnTrouble.Add_Click({ Start-Process 'ms-settings:troubleshoot' })
-$ui.BtnPrnScanApp.Add_Click({ try { Start-Process 'ms-windows-store://pdp/?productid=9WZDNCRFJ3PV' } catch { } })
-$ui.BtnPrnWfs.Add_Click({ $f = Join-Path $env:SystemRoot 'System32\WFS.exe'; if (Test-Path $f) { Start-Process $f } else { Show-UiError 'Windows-Fax und -Scan ist nicht installiert (Optionale Features > "Windows-Fax und -Scan").' } })
-$ui.BtnPrnWia.Add_Click({ try { Set-Service stisvc -StartupType Automatic; Restart-Service stisvc -Force; $ui.StatusText.Text = 'Scanner-Dienst neu gestartet.'; Update-Printers } catch { Show-UiError $_.Exception.Message } })
+}) }
+Add-LateWire { $ui.BtnPrnTrouble.Add_Click({ Start-Process 'ms-settings:troubleshoot' }) }
+Add-LateWire { $ui.BtnPrnScanApp.Add_Click({ try { Start-Process 'ms-windows-store://pdp/?productid=9WZDNCRFJ3PV' } catch { } }) }
+Add-LateWire { $ui.BtnPrnWfs.Add_Click({ $f = Join-Path $env:SystemRoot 'System32\WFS.exe'; if (Test-Path $f) { Start-Process $f } else { Show-UiError 'Windows-Fax und -Scan ist nicht installiert (Optionale Features > "Windows-Fax und -Scan").' } }) }
+Add-LateWire { $ui.BtnPrnWia.Add_Click({ try { Set-Service stisvc -StartupType Automatic; Restart-Service stisvc -Force; $ui.StatusText.Text = 'Scanner-Dienst neu gestartet.'; Update-Printers } catch { Show-UiError $_.Exception.Message } }) }
 $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s -and $s.SelectedItem -eq $ui.TabPrinter) { try { Update-Printers } catch { }; if (-not $ui.PrnDiagGrid.ItemsSource) { Start-PrnDiag } } })
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 35080; T = 'Netzwerk-Sicherheit (Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
@@ -35699,26 +35710,26 @@ function Start-NsScan {
     }
     if ($script:NsPending -le 0) { $ui.NsProgress.Visibility = 'Collapsed'; $ui.BtnNsScan.IsEnabled = $true; $ui.NsInfo.Text = 'Fertig.' }
 }
-$ui.BtnNsScan.Add_Click({ Start-NsScan })
+Add-LateWire { $ui.BtnNsScan.Add_Click({ Start-NsScan }) }
 $ui.NsFilter.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; Update-NsFilter })
 $ui.NsSearch.Add_TextChanged({ Update-NsFilter })
-$ui.BtnNsFix.Add_Click({
+Add-LateWire { $ui.BtnNsFix.Add_Click({
     $sel = @($ui.NsGrid.SelectedItems | Where-Object { $_.Fix }); if (-not $sel.Count) { Show-UiError 'Bitte Befunde mit Lösung markieren.'; return }
     if (-not (Confirm-Ui ("Beheben:`n`n{0}" -f (($sel | ForEach-Object { '  - {0}: {1}' -f $_.Title, $_.FixText }) -join "`n")))) { return }
     $err = @(); foreach ($r in $sel) { try { Invoke-NsFix $r } catch { $err += $r.Title + ': ' + $_.Exception.Message } }
     if ($err) { Show-UiError ($err -join "`n") } else { $ui.StatusText.Text = 'Erledigt - manches wirkt erst nach einem Neustart. Danach erneut prüfen.' }
-})
-$ui.BtnNsFixAll.Add_Click({
+}) }
+Add-LateWire { $ui.BtnNsFixAll.Add_Click({
     $auto = @($script:NsRows | Where-Object { $_.Rank -le 2 -and $_.Fix -in 'Firewall', 'Smb1', 'Llmnr', 'Netbios', 'Nla', 'RemoteReg', 'Guest', 'ForgetWifi', 'NetProt', 'SmbSign' })
     if (-not $auto.Count) { Show-UiError 'Nichts automatisch zu beheben (Router- und Gerätebefunde muss man am Gerät selbst ändern).'; return }
     if (-not (Confirm-Ui ("{0} Befunde automatisch beheben?`n`n{1}`n`nHinweis: Ohne NetBIOS/LLMNR finden sehr alte Geräte (z.B. NAS vor 2015) diesen PC evtl. nicht mehr per Name - dann per IP-Adresse verbinden." -f $auto.Count, (($auto | ForEach-Object { '  - ' + $_.Title }) -join "`n")))) { return }
     foreach ($r in $auto) { try { Invoke-NsFix $r } catch { } }
     $ui.StatusText.Text = 'Behoben - einige Änderungen wirken nach dem Neustart.'; Start-NsScan
-})
-$ui.BtnNsRouterWeb.Add_Click({ $gw = if ($script:NsGateway) { $script:NsGateway } else { @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | ForEach-Object { $_.NextHop })[0] }; if ($gw) { Start-Process ('http://{0}/' -f $gw) } })
-$ui.BtnNsDevWeb.Add_Click({ $d = $ui.NsDevGrid.SelectedItem; if ($d) { Start-Process $(if ($d.PortList -contains 443) { "https://$($d.Ip)/" } elseif ($d.PortList -contains 8080) { "http://$($d.Ip):8080/" } else { "http://$($d.Ip)/" }) } })
-$ui.BtnNsDevCopy.Add_Click({ if ($script:NsDevices) { Set-Clipboard -Value (($script:NsDevices | ForEach-Object { "{0}`t{1}`t{2}`t{3}`t{4}" -f $_.Ip, $_.Host, $_.Mac, $_.Kind, $_.Ports }) -join "`r`n"); $ui.StatusText.Text = 'Geräteliste kopiert.' } })
-$ui.BtnNsReport.Add_Click({
+}) }
+Add-LateWire { $ui.BtnNsRouterWeb.Add_Click({ $gw = if ($script:NsGateway) { $script:NsGateway } else { @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | ForEach-Object { $_.NextHop })[0] }; if ($gw) { Start-Process ('http://{0}/' -f $gw) } }) }
+Add-LateWire { $ui.BtnNsDevWeb.Add_Click({ $d = $ui.NsDevGrid.SelectedItem; if ($d) { Start-Process $(if ($d.PortList -contains 443) { "https://$($d.Ip)/" } elseif ($d.PortList -contains 8080) { "http://$($d.Ip):8080/" } else { "http://$($d.Ip)/" }) } }) }
+Add-LateWire { $ui.BtnNsDevCopy.Add_Click({ if ($script:NsDevices) { Set-Clipboard -Value (($script:NsDevices | ForEach-Object { "{0}`t{1}`t{2}`t{3}`t{4}" -f $_.Ip, $_.Host, $_.Mac, $_.Kind, $_.Ports }) -join "`r`n"); $ui.StatusText.Text = 'Geräteliste kopiert.' } }) }
+Add-LateWire { $ui.BtnNsReport.Add_Click({
     if (-not $script:NsRows) { Show-UiError 'Zuerst "Netzwerk jetzt prüfen".'; return }
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object System.Windows.Forms.SaveFileDialog; $d.Filter = 'PDF (*.pdf)|*.pdf'; $d.FileName = ('Netzwerk-Sicherheit_{0:yyyy-MM-dd}.pdf' -f (Get-Date))
@@ -35733,7 +35744,7 @@ $ui.BtnNsReport.Add_Click({
     foreach ($x in @($script:NsDevices)) { $H.Add(('<tr><td>{0}</td><td>{1}</td><td>{2}</td><td>{3}</td><td>{4}</td></tr>' -f (& $E $x.Ip), (& $E $x.Host), (& $E $x.Mac), (& $E $x.Kind), (& $E $x.Ports))) }
     $H.Add('</table></body></html>')
     $window.Cursor = 'Wait'; try { $f = Convert-HtmlToPdf ($H -join "`n") $d.FileName; Start-Process $f } catch { Show-UiError $_.Exception.Message } finally { $window.Cursor = $null }
-})
+}) }
 foreach ($x in @(@('TabPrinter', 'drucker scanner multifunktionsgerät treiber hp brother canon epson kyocera offline druckwarteschlange hängt spooler testseite scannen'), @('TabNetSec', 'netzwerk sicherheit schwachstellen scan offene ports router upnp portfreigabe telnet smb llmnr netbios wlan verschlüsselung geräte im netz'))) {
     foreach ($e in $SearchIndex) { if ($ui[$x[0]] -and $e.Title -eq @($ui[$x[0]].Header.Children)[-1].Text) { $e.Keys += ' ' + $x[1] } }
 }
@@ -35792,9 +35803,9 @@ function Install-UcDrv($Rows) {
     if (-not (Confirm-Ui ("{0} Treiber installieren?`n`n{1}`n`nVorher wird ein Wiederherstellungspunkt gesetzt{2}. Der Bildschirm kann kurz flackern." -f $rows.Count, (($rows | ForEach-Object { '  - {0}: {1}' -f $_.Source, $_.Name }) -join "`n"), $(if ($ui.UcDrvBackup.IsChecked) { ' und alle Treiber gesichert' } else { '' })))) { return }
     Start-Run -Parts $parts -Job @{ DriverIds = $ids }
 }
-$ui.BtnUcDrvScan.Add_Click({ Start-UcDrvScan })
-$ui.BtnUcDrvInstall.Add_Click({ Install-UcDrv @($ui.UcDrvGrid.SelectedItems) })
-$ui.BtnUcDrvAll.Add_Click({ Install-UcDrv @($script:UcDrv) })
+Add-LateWire { $ui.BtnUcDrvScan.Add_Click({ Start-UcDrvScan }) }
+Add-LateWire { $ui.BtnUcDrvInstall.Add_Click({ Install-UcDrv @($ui.UcDrvGrid.SelectedItems) }) }
+Add-LateWire { $ui.BtnUcDrvAll.Add_Click({ Install-UcDrv @($script:UcDrv) }) }
 $ui.DrvGrid.Add_SelectionChanged({
     param($s, $e)
     $r = $ui.DrvGrid.SelectedItem; if (-not $r) { return }
@@ -35811,7 +35822,7 @@ function Invoke-PnpDev([string]$Verb, [string]$Msg) {
     $o = (& (Join-Path $env:windir 'System32\pnputil.exe') $Verb $r.DevId 2>&1) -join ' '
     $ui.StatusText.Text = '{0}: {1}' -f $Msg, (($o -split '\s{2,}') | Select-Object -Last 1)
 }
-$ui.BtnDrvFixDev.Add_Click({
+Add-LateWire { $ui.BtnDrvFixDev.Add_Click({
     $r = $ui.DrvGrid.SelectedItem
     if (-not $r) { $r = @($script:DrvAll | Where-Object { $_.Level -eq 'Error' }) | Select-Object -First 1; if ($r) { $ui.DrvGrid.SelectedItem = $r } }
     if (-not $r) { Show-UiError 'Kein Gerät mit Problem ausgewählt.'; return }
@@ -35826,27 +35837,27 @@ $ui.BtnDrvFixDev.Add_Click({
         $ui.StatusText.Text = $(if ($ok) { $script:DrvFixName + ': erledigt.' } else { $script:DrvFixName + ': nicht automatisch behebbar - siehe Hinweis.' })
         Update-DrvInventory
     }
-})
-$ui.BtnDrvHarm.Add_Click({
+}) }
+Add-LateWire { $ui.BtnDrvHarm.Add_Click({
     $r = $ui.DrvGrid.SelectedItem; if (-not $r) { Show-UiError 'Bitte zuerst ein Gerät anklicken.'; return }
     $on = -not ((Get-DevHarmIds) -contains $r.DevId)
     if ($on -and -not (Confirm-Ui ('"{0}" als harmlos ausblenden?{1}{1}Es zählt dann nicht mehr als Problem (Übersicht, Gerätezustand, Meine PCs). Sinnvoll für Anschlüsse ohne Gerät oder bekannte Meldungen, die nicht stören.' -f $r.Name, "`n"))) { return }
     Set-DevHarm $r.DevId $on; $ui.StatusText.Text = $(if ($on) { $r.Name + ' wird als harmlos ausgeblendet.' } else { $r.Name + ' wird wieder als Problem gezeigt.' }); Update-DrvInventory
-})
-$ui.BtnDrvRestartDev.Add_Click({ Invoke-PnpDev '/restart-device' 'Gerät neu gestartet'; Update-DrvInventory })
-$ui.BtnDrvToggleDev.Add_Click({ $r = $ui.DrvGrid.SelectedItem; if (-not $r) { return }; if ($r.Code -eq 22) { Invoke-PnpDev '/enable-device' 'Aktiviert' } elseif (Confirm-Ui ('"{0}" deaktivieren?' -f $r.Name) 'Warning') { Invoke-PnpDev '/disable-device' 'Deaktiviert' }; Update-DrvInventory })
-$ui.BtnDrvUninstDev.Add_Click({ $r = $ui.DrvGrid.SelectedItem; if (-not $r) { return }; if (Confirm-Ui ("Gerät ""{0}"" entfernen und sofort neu erkennen lassen? Windows installiert dabei den passenden Treiber neu (Tastatur/Maus/Netzwerk kurz weg)." -f $r.Name) 'Warning') { Invoke-PnpDev '/remove-device' 'Entfernt'; $null = & (Join-Path $env:windir 'System32\pnputil.exe') /scan-devices 2>&1; Start-Sleep 2; Update-DrvInventory } })
-$ui.BtnDrvDelPkg.Add_Click({
+}) }
+Add-LateWire { $ui.BtnDrvRestartDev.Add_Click({ Invoke-PnpDev '/restart-device' 'Gerät neu gestartet'; Update-DrvInventory }) }
+Add-LateWire { $ui.BtnDrvToggleDev.Add_Click({ $r = $ui.DrvGrid.SelectedItem; if (-not $r) { return }; if ($r.Code -eq 22) { Invoke-PnpDev '/enable-device' 'Aktiviert' } elseif (Confirm-Ui ('"{0}" deaktivieren?' -f $r.Name) 'Warning') { Invoke-PnpDev '/disable-device' 'Deaktiviert' }; Update-DrvInventory }) }
+Add-LateWire { $ui.BtnDrvUninstDev.Add_Click({ $r = $ui.DrvGrid.SelectedItem; if (-not $r) { return }; if (Confirm-Ui ("Gerät ""{0}"" entfernen und sofort neu erkennen lassen? Windows installiert dabei den passenden Treiber neu (Tastatur/Maus/Netzwerk kurz weg)." -f $r.Name) 'Warning') { Invoke-PnpDev '/remove-device' 'Entfernt'; $null = & (Join-Path $env:windir 'System32\pnputil.exe') /scan-devices 2>&1; Start-Sleep 2; Update-DrvInventory } }) }
+Add-LateWire { $ui.BtnDrvDelPkg.Add_Click({
     $r = $ui.DrvGrid.SelectedItem; if (-not $r) { return }
     if ($r.Inf -notmatch '^oem\d+\.inf$') { Show-UiError 'Das ist ein Windows-eigener Treiber - er lässt sich nicht löschen.'; return }
     if (-not (Confirm-Ui ("Treiberpaket {0} ({1}, {2}) aus Windows löschen?`n`nDas Gerät bekommt danach einen anderen passenden Treiber (älter oder Windows-Standard). Nur bei fehlerhaften Treibern sinnvoll." -f $r.Inf, $r.Provider, $r.Version) 'Warning')) { return }
     $o = (& (Join-Path $env:windir 'System32\pnputil.exe') /delete-driver $r.Inf /uninstall /force 2>&1) -join ' '; $null = & (Join-Path $env:windir 'System32\pnputil.exe') /scan-devices 2>&1
     $ui.StatusText.Text = 'pnputil: ' + $o; Update-DrvInventory
-})
-$ui.BtnDrvWuDev.Add_Click({ $r = $ui.DrvGrid.SelectedItem; if ($r) { $id = ($r.HwId -split '&REV_|\\\\')[0]; Set-Clipboard -Value $r.HwId; Start-Process ('https://www.catalog.update.microsoft.com/Search.aspx?q=' + [uri]::EscapeDataString($r.Name)) ; $ui.StatusText.Text = 'Microsoft-Update-Katalog geöffnet, Hardware-ID kopiert.' } })
-$ui.BtnDrvDevMgr2.Add_Click({ Start-Process devmgmt.msc })
+}) }
+Add-LateWire { $ui.BtnDrvWuDev.Add_Click({ $r = $ui.DrvGrid.SelectedItem; if ($r) { $id = ($r.HwId -split '&REV_|\\\\')[0]; Set-Clipboard -Value $r.HwId; Start-Process ('https://www.catalog.update.microsoft.com/Search.aspx?q=' + [uri]::EscapeDataString($r.Name)) ; $ui.StatusText.Text = 'Microsoft-Update-Katalog geöffnet, Hardware-ID kopiert.' } }) }
+Add-LateWire { $ui.BtnDrvDevMgr2.Add_Click({ Start-Process devmgmt.msc }) }
 # Treiberspeicher
-$ui.BtnDsLoad.Add_Click({
+Add-LateWire { $ui.BtnDsLoad.Add_Click({
     $ui.DsInfo.Text = 'Lese Treiberspeicher ...'
     Invoke-Bg -Script {
         $use = @{}; foreach ($d in @(Get-CimInstance Win32_PnPSignedDriver -ErrorAction SilentlyContinue)) { if ($d.InfName) { $use[[string]$d.InfName] = $true } }
@@ -35867,7 +35878,7 @@ $ui.BtnDsLoad.Add_Click({
         $old = @($script:DsRows | Where-Object Old)
         $ui.DsInfo.Text = '{0} Treiberpakete, zusammen {1:N0} MB. {2} ältere Versionen ({3:N0} MB) können entfernt werden.' -f $script:DsRows.Count, (($script:DsRows | Measure-Object Size -Sum).Sum / 1MB), $old.Count, (($old | Measure-Object Size -Sum).Sum / 1MB)
     }
-})
+}) }
 function Remove-DsPackages($Rows) {
     $rows = @($Rows); if (-not $rows.Count) { return }
     if (-not (Confirm-Ui ("{0} Treiberpaket(e) entfernen?`n`n{1}" -f $rows.Count, (($rows | Select-Object -First 25 | ForEach-Object { '  - {0} {1} {2} ({3})' -f $_.Oem, $_.Provider, $_.Version, $_.State }) -join "`n")) 'Warning')) { return }
@@ -35876,11 +35887,11 @@ function Remove-DsPackages($Rows) {
     $ui.StatusText.Text = '{0} Treiberpakete entfernt{1}.' -f $ok, $(if ($fail.Count) { ', {0} in Benutzung und übersprungen' -f $fail.Count } else { '' })
     $ui.BtnDsLoad.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Button]::ClickEvent)))
 }
-$ui.BtnDsOld.Add_Click({ Remove-DsPackages @($script:DsRows | Where-Object { $_.Old -and -not $_.InUse }) })
-$ui.BtnDsDel.Add_Click({ $sel = @($ui.DsGrid.SelectedItems); if (@($sel | Where-Object InUse).Count -and -not (Confirm-Ui 'Darunter sind Treiber, die gerade benutzt werden - die werden übersprungen. Weiter?')) { return }; Remove-DsPackages @($sel | Where-Object { -not $_.InUse }) })
-$ui.BtnDsOpen.Add_Click({ $r = $ui.DsGrid.SelectedItem; Start-Process explorer.exe $(if ($r) { '"{0}"' -f $r.Dir } else { (Join-Path $env:windir 'System32\DriverStore\FileRepository') }) })
+Add-LateWire { $ui.BtnDsOld.Add_Click({ Remove-DsPackages @($script:DsRows | Where-Object { $_.Old -and -not $_.InUse }) }) }
+Add-LateWire { $ui.BtnDsDel.Add_Click({ $sel = @($ui.DsGrid.SelectedItems); if (@($sel | Where-Object InUse).Count -and -not (Confirm-Ui 'Darunter sind Treiber, die gerade benutzt werden - die werden übersprungen. Weiter?')) { return }; Remove-DsPackages @($sel | Where-Object { -not $_.InUse }) }) }
+Add-LateWire { $ui.BtnDsOpen.Add_Click({ $r = $ui.DsGrid.SelectedItem; Start-Process explorer.exe $(if ($r) { '"{0}"' -f $r.Dir } else { (Join-Path $env:windir 'System32\DriverStore\FileRepository') }) }) }
 # Verlauf
-$ui.BtnDhLoad.Add_Click({
+Add-LateWire { $ui.BtnDhLoad.Add_Click({
     Invoke-Bg -Script {
         foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-UserPnp'; Id = 20001, 20003; StartTime = (Get-Date).AddDays(-90) } -MaxEvents 300 -ErrorAction SilentlyContinue)) {
             $m = [string]$e.Message; $inf = if ($m -match '(oem\d+\.inf|\w+\.inf)') { $Matches[1] } else { '' }
@@ -35889,22 +35900,22 @@ $ui.BtnDhLoad.Add_Click({
             [pscustomobject]@{ Time = $e.TimeCreated.ToString('dd.MM.yyyy HH:mm'); Device = $(if ($dev) { $dev } else { ($m -split "`n")[0] }); Inf = $inf; Result = $(if ($e.Id -eq 20003) { 'Dienst hinzugefügt' } elseif ($st -eq '0') { 'installiert' } elseif ($st) { 'Fehler 0x' + $st } else { 'installiert' }) }
         }
     } -Done { param($r, $err) Set-GridItems $ui.DhGrid @($r | Where-Object { $_ -and $_.Time }) }
-})
+}) }
 # Sicherungen
 function Update-DrvBackups {
     $rows = foreach ($d in @(Get-ChildItem $DrvBackupDir -Directory -ErrorAction SilentlyContinue | Sort-Object CreationTime -Descending)) { $f = @(Get-ChildItem $d.FullName -Recurse -File -ErrorAction SilentlyContinue); [pscustomobject]@{ Name = $d.Name; Date = $d.CreationTime.ToString('dd.MM.yyyy HH:mm'); Count = @($f | Where-Object Extension -eq '.inf').Count; SizeText = ('{0:N0} MB' -f (($f | Measure-Object Length -Sum).Sum / 1MB)); Path = $d.FullName } }
     Set-GridItems $ui.DbGrid @($rows); Update-DrvStats
 }
-$ui.BtnDbNew.Add_Click({ Start-Run -Parts @('DriverBackup') })
-$ui.BtnDbOpen.Add_Click({ $r = $ui.DbGrid.SelectedItem; New-Item $DrvBackupDir -ItemType Directory -Force | Out-Null; Start-Process explorer.exe ('"{0}"' -f $(if ($r) { $r.Path } else { $DrvBackupDir })) })
-$ui.BtnDbRestore.Add_Click({
+Add-LateWire { $ui.BtnDbNew.Add_Click({ Start-Run -Parts @('DriverBackup') }) }
+Add-LateWire { $ui.BtnDbOpen.Add_Click({ $r = $ui.DbGrid.SelectedItem; New-Item $DrvBackupDir -ItemType Directory -Force | Out-Null; Start-Process explorer.exe ('"{0}"' -f $(if ($r) { $r.Path } else { $DrvBackupDir })) }) }
+Add-LateWire { $ui.BtnDbRestore.Add_Click({
     $r = $ui.DbGrid.SelectedItem; if (-not $r) { Show-UiError 'Bitte eine Sicherung wählen.'; return }
     if (-not (Confirm-Ui ("Alle {0} Treiber aus ""{1}"" zurückspielen?`nWindows übernimmt nur Treiber, die zu vorhandenen Geräten passen." -f $r.Count, $r.Name))) { return }
     $ui.StatusText.Text = 'Treiber werden zurückgespielt ...'; $window.Cursor = 'AppStarting'
     Invoke-Bg -Script { param($p) (& (Join-Path $env:windir 'System32\pnputil.exe') /add-driver (Join-Path $p '*.inf') /subdirs /install 2>&1) -join "`n" } -Arguments @($r.Path) -Done { param($x, $err) $window.Cursor = $null; $ui.StatusText.Text = 'Zurückgespielt: ' + ((@($x) -join ' ' -split "`n" | Where-Object { $_ -match '\d' } | Select-Object -Last 2) -join ' '); Update-DrvInventory }
-})
-$ui.BtnDbCopy.Add_Click({ $r = $ui.DbGrid.SelectedItem; if (-not $r) { return }; Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -ne 'OK') { return }; $ui.StatusText.Text = 'Kopiere ...'; Invoke-Bg -Script { param($a, $b) Copy-Item -LiteralPath $a -Destination $b -Recurse -Force } -Arguments @($r.Path, $d.SelectedPath) -Done { param($x, $err) $ui.StatusText.Text = $(if ($err) { 'Kopieren fehlgeschlagen: ' + $err.Message } else { 'Treibersicherung kopiert.' }) } })
-$ui.BtnDbDel.Add_Click({ $r = $ui.DbGrid.SelectedItem; if ($r -and (Confirm-Ui ('Sicherung "{0}" löschen?' -f $r.Name))) { Remove-Item -LiteralPath $r.Path -Recurse -Force -ErrorAction SilentlyContinue; Update-DrvBackups } })
+}) }
+Add-LateWire { $ui.BtnDbCopy.Add_Click({ $r = $ui.DbGrid.SelectedItem; if (-not $r) { return }; Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -ne 'OK') { return }; $ui.StatusText.Text = 'Kopiere ...'; Invoke-Bg -Script { param($a, $b) Copy-Item -LiteralPath $a -Destination $b -Recurse -Force } -Arguments @($r.Path, $d.SelectedPath) -Done { param($x, $err) $ui.StatusText.Text = $(if ($err) { 'Kopieren fehlgeschlagen: ' + $err.Message } else { 'Treibersicherung kopiert.' }) } }) }
+Add-LateWire { $ui.BtnDbDel.Add_Click({ $r = $ui.DbGrid.SelectedItem; if ($r -and (Confirm-Ui ('Sicherung "{0}" löschen?' -f $r.Name))) { Remove-Item -LiteralPath $r.Path -Recurse -Force -ErrorAction SilentlyContinue; Update-DrvBackups } }) }
 $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s -and $s.SelectedItem -eq $ui.TabDrv) { try { Update-DrvBackups } catch { }; if (-not $script:UcDrvStarted) { $script:UcDrvStarted = $true } } })
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 35478; T = 'Update-Seite: Stand, Programm-Updates, Windows-Updates, Verl'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
@@ -35959,14 +35970,14 @@ function Set-UpExclude([string[]]$Ids, [bool]$Add) {
     foreach ($a in @($script:UpApps)) { if ($Ids -contains $a.Id) { $a.Excluded = $Add; $a.Note = $(if ($Add) { 'ausgenommen' } else { '' }); $a.Hot = $false } }
     $ui.UpAppGrid.Items.Refresh()
 }
-$ui.BtnUpAppScan.Add_Click({ Start-UpAppScan })
+Add-LateWire { $ui.BtnUpAppScan.Add_Click({ Start-UpAppScan }) }
 $ui.UpAppSearch.Add_TextChanged({ Update-UpAppFilter })
-$ui.BtnUpAppSel.Add_Click({ $ids = @($ui.UpAppGrid.SelectedItems | ForEach-Object { $_.Id }); if (-not $ids.Count) { Show-UiError 'Bitte Programme markieren.'; return }; Start-Run -Parts @('WingetInstall') -WingetApps $ids })
-$ui.BtnUpAppAll.Add_Click({ $ids = @($script:UpApps | Where-Object { -not $_.Excluded } | ForEach-Object { $_.Id }); if (-not $ids.Count) { Show-UiError 'Nichts zu aktualisieren - zuerst suchen.'; return }; if (Confirm-Ui ('{0} Programme aktualisieren? Laufende Programme werden ggf. kurz geschlossen.' -f $ids.Count)) { Start-Run -Parts @('WingetInstall') -WingetApps $ids } })
-$ui.BtnUpAppExcl.Add_Click({ $ids = @($ui.UpAppGrid.SelectedItems | ForEach-Object { $_.Id }); if ($ids.Count) { Set-UpExclude $ids $true; $ui.StatusText.Text = ($ids -join ', ') + ' wird nicht mehr automatisch aktualisiert.' } })
-$ui.BtnUpAppIncl.Add_Click({ $ids = @($ui.UpAppGrid.SelectedItems | ForEach-Object { $_.Id }); if ($ids.Count) { Set-UpExclude $ids $false; $ui.StatusText.Text = ($ids -join ', ') + ' wird wieder aktualisiert.' } })
-$ui.BtnUpAppShow.Add_Click({ $r = $ui.UpAppGrid.SelectedItem; if (-not $r) { return }; $wg = Get-WingetPathX; if (-not $wg) { return }; $window.Cursor = 'Wait'; $o = (& $wg show --id $r.Id --exact --accept-source-agreements --disable-interactivity 2>$null | ForEach-Object { ([string]$_ -split "`r")[-1] } | Where-Object { $_.Trim() -and $_ -notmatch '^[\s\-\\|/]+$' } | Select-Object -First 40) -join "`n"; $window.Cursor = $null; [Windows.MessageBox]::Show((T ($o)), (T (('PC-Tools - ' + $r.Name))), 'OK', 'Information') | Out-Null })
-$ui.BtnUpWuScan.Add_Click({
+Add-LateWire { $ui.BtnUpAppSel.Add_Click({ $ids = @($ui.UpAppGrid.SelectedItems | ForEach-Object { $_.Id }); if (-not $ids.Count) { Show-UiError 'Bitte Programme markieren.'; return }; Start-Run -Parts @('WingetInstall') -WingetApps $ids }) }
+Add-LateWire { $ui.BtnUpAppAll.Add_Click({ $ids = @($script:UpApps | Where-Object { -not $_.Excluded } | ForEach-Object { $_.Id }); if (-not $ids.Count) { Show-UiError 'Nichts zu aktualisieren - zuerst suchen.'; return }; if (Confirm-Ui ('{0} Programme aktualisieren? Laufende Programme werden ggf. kurz geschlossen.' -f $ids.Count)) { Start-Run -Parts @('WingetInstall') -WingetApps $ids } }) }
+Add-LateWire { $ui.BtnUpAppExcl.Add_Click({ $ids = @($ui.UpAppGrid.SelectedItems | ForEach-Object { $_.Id }); if ($ids.Count) { Set-UpExclude $ids $true; $ui.StatusText.Text = ($ids -join ', ') + ' wird nicht mehr automatisch aktualisiert.' } }) }
+Add-LateWire { $ui.BtnUpAppIncl.Add_Click({ $ids = @($ui.UpAppGrid.SelectedItems | ForEach-Object { $_.Id }); if ($ids.Count) { Set-UpExclude $ids $false; $ui.StatusText.Text = ($ids -join ', ') + ' wird wieder aktualisiert.' } }) }
+Add-LateWire { $ui.BtnUpAppShow.Add_Click({ $r = $ui.UpAppGrid.SelectedItem; if (-not $r) { return }; $wg = Get-WingetPathX; if (-not $wg) { return }; $window.Cursor = 'Wait'; $o = (& $wg show --id $r.Id --exact --accept-source-agreements --disable-interactivity 2>$null | ForEach-Object { ([string]$_ -split "`r")[-1] } | Where-Object { $_.Trim() -and $_ -notmatch '^[\s\-\\|/]+$' } | Select-Object -First 40) -join "`n"; $window.Cursor = $null; [Windows.MessageBox]::Show((T ($o)), (T (('PC-Tools - ' + $r.Name))), 'OK', 'Information') | Out-Null }) }
+Add-LateWire { $ui.BtnUpWuScan.Add_Click({
     $ui.UpWuInfo.Text = 'Suche bei Windows Update (1-3 Minuten) ...'; $ui.BtnUpWuScan.IsEnabled = $false
     Invoke-Bg -Script {
         $s = New-Object -ComObject Microsoft.Update.Session; $r = $s.CreateUpdateSearcher().Search("IsInstalled=0 and IsHidden=0")
@@ -35979,11 +35990,11 @@ $ui.BtnUpWuScan.Add_Click({
         Set-GridItems $ui.UpWuGrid $script:UpWu; $ui.UpS0.Text = [string]$script:UpWu.Count
         $ui.UpWuInfo.Text = $(if ($script:UpWu.Count) { '{0} Updates verfügbar ({1} Sicherheitsupdates, orange).' -f $script:UpWu.Count, @($script:UpWu | Where-Object Hot).Count } else { 'Windows ist auf dem neuesten Stand.' })
     }
-})
-$ui.BtnUpWuSel.Add_Click({ $ids = @($ui.UpWuGrid.SelectedItems | ForEach-Object { $_.Id }); if (-not $ids.Count) { Show-UiError 'Bitte Updates markieren.'; return }; Start-Run -Parts @('WuSelected') -Job @{ UpdateIds = $ids } })
-$ui.BtnUpWuAll.Add_Click({ $ids = @($script:UpWu | Where-Object { $_.Kind -ne 'Funktionsupdate' } | ForEach-Object { $_.Id }); if (-not $ids.Count) { Show-UiError 'Nichts zu installieren (Funktionsupdates bitte gezielt markieren).'; return }; Start-Run -Parts @('WuSelected') -Job @{ UpdateIds = $ids } })
-$ui.BtnUpWuHide.Add_Click({ $ids = @($ui.UpWuGrid.SelectedItems | ForEach-Object { $_.Id }); if (-not $ids.Count) { return }; try { $n = @(Invoke-UiWait { param($i) Set-WuUpdateHidden $i $true } @(, $ids) @('Set-WuUpdateHidden') 600 'Windows Update wird abgefragt ...')[-1]; $ui.StatusText.Text = '{0} Update(s) ausgeblendet (wieder einblenden: Seite Update-Steuerung).' -f $n; $ui.BtnUpWuScan.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Button]::ClickEvent))) } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnUpHist.Add_Click({
+}) }
+Add-LateWire { $ui.BtnUpWuSel.Add_Click({ $ids = @($ui.UpWuGrid.SelectedItems | ForEach-Object { $_.Id }); if (-not $ids.Count) { Show-UiError 'Bitte Updates markieren.'; return }; Start-Run -Parts @('WuSelected') -Job @{ UpdateIds = $ids } }) }
+Add-LateWire { $ui.BtnUpWuAll.Add_Click({ $ids = @($script:UpWu | Where-Object { $_.Kind -ne 'Funktionsupdate' } | ForEach-Object { $_.Id }); if (-not $ids.Count) { Show-UiError 'Nichts zu installieren (Funktionsupdates bitte gezielt markieren).'; return }; Start-Run -Parts @('WuSelected') -Job @{ UpdateIds = $ids } }) }
+Add-LateWire { $ui.BtnUpWuHide.Add_Click({ $ids = @($ui.UpWuGrid.SelectedItems | ForEach-Object { $_.Id }); if (-not $ids.Count) { return }; try { $n = @(Invoke-UiWait { param($i) Set-WuUpdateHidden $i $true } @(, $ids) @('Set-WuUpdateHidden') 600 'Windows Update wird abgefragt ...')[-1]; $ui.StatusText.Text = '{0} Update(s) ausgeblendet (wieder einblenden: Seite Update-Steuerung).' -f $n; $ui.BtnUpWuScan.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Button]::ClickEvent))) } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnUpHist.Add_Click({
     Invoke-Bg -Script {
         param($dir)
         foreach ($f in @(Get-ChildItem $dir -Filter '*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 30)) {
@@ -35995,20 +36006,20 @@ $ui.BtnUpHist.Add_Click({
             }
         }
     } -Arguments @((Join-Path $DataDir 'Logs')) -Done { param($r, $err) Set-GridItems $ui.UpHistGrid @($r | Where-Object { $_ -and $_.Name -and $_.Result -notmatch 'bereits aktuell|kein passendes' } | Select-Object -First 300) }
-})
-$ui.BtnUpAll.Add_Click({ Start-Run -Parts @('Update') })
-$ui.BtnUpRefresh.Add_Click({ Update-UpStatus })
-$ui.BtnUpOffice.Add_Click({ $c = Join-Path $env:CommonProgramFiles 'Microsoft Shared\ClickToRun\OfficeC2RClient.exe'; if (Test-Path $c) { Start-Process $c -ArgumentList '/update user displaylevel=true forceappshutdown=false'; $ui.StatusText.Text = 'Office sucht nach Updates (Fenster von Office).' } else { Show-UiError 'Office (Klick-und-Los) ist nicht installiert.' } })
-$ui.BtnUpDef.Add_Click({ $ui.StatusText.Text = 'Virendefinitionen werden aktualisiert ...'; Invoke-Bg -Script { Update-MpSignature -ErrorAction Stop } -Done { param($r, $err) $ui.StatusText.Text = if ($err) { 'Definitionen: ' + $err.Message } else { 'Virendefinitionen aktualisiert.' }; Update-UpStatus } })
-$ui.BtnUpStore.Add_Click({ try { $null = Get-CimInstance -Namespace 'root\cimv2\mdm\dmmap' -ClassName 'MDM_EnterpriseModernAppManagement_AppManagement01' -ErrorAction Stop | Invoke-CimMethod -MethodName UpdateScanMethod -ErrorAction Stop; $ui.StatusText.Text = 'Store-Updates angestoßen - sie laufen im Hintergrund.' } catch { }; Start-Process 'ms-windows-store://downloadsandupdates' })
-$ui.BtnUpSelf.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabSettings })
-$ui.BtnUpCtl.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabUpdCtl })
+}) }
+Add-LateWire { $ui.BtnUpAll.Add_Click({ Start-Run -Parts @('Update') }) }
+Add-LateWire { $ui.BtnUpRefresh.Add_Click({ Update-UpStatus }) }
+Add-LateWire { $ui.BtnUpOffice.Add_Click({ $c = Join-Path $env:CommonProgramFiles 'Microsoft Shared\ClickToRun\OfficeC2RClient.exe'; if (Test-Path $c) { Start-Process $c -ArgumentList '/update user displaylevel=true forceappshutdown=false'; $ui.StatusText.Text = 'Office sucht nach Updates (Fenster von Office).' } else { Show-UiError 'Office (Klick-und-Los) ist nicht installiert.' } }) }
+Add-LateWire { $ui.BtnUpDef.Add_Click({ $ui.StatusText.Text = 'Virendefinitionen werden aktualisiert ...'; Invoke-Bg -Script { Update-MpSignature -ErrorAction Stop } -Done { param($r, $err) $ui.StatusText.Text = if ($err) { 'Definitionen: ' + $err.Message } else { 'Virendefinitionen aktualisiert.' }; Update-UpStatus } }) }
+Add-LateWire { $ui.BtnUpStore.Add_Click({ try { $null = Get-CimInstance -Namespace 'root\cimv2\mdm\dmmap' -ClassName 'MDM_EnterpriseModernAppManagement_AppManagement01' -ErrorAction Stop | Invoke-CimMethod -MethodName UpdateScanMethod -ErrorAction Stop; $ui.StatusText.Text = 'Store-Updates angestoßen - sie laufen im Hintergrund.' } catch { }; Start-Process 'ms-windows-store://downloadsandupdates' }) }
+Add-LateWire { $ui.BtnUpSelf.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabSettings }) }
+Add-LateWire { $ui.BtnUpCtl.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabUpdCtl }) }
 $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s -and $s.SelectedItem -eq $ui.TabUpd) { try { Update-UpStatus } catch { }; if (-not $script:UpApps -and -not $script:UpAppStarted) { $script:UpAppStarted = $true; Start-UpAppScan } } })
 Add-SearchEntry 'Treiber-Update-Center' 'Treiber' 'alle treiber updates suchen nvidia intel windows update' '&#xE964;' { $ui.Tabs.SelectedItem = $ui.TabDrv; Start-UcDrvScan }
 Add-SearchEntry 'Programm-Updates anzeigen' 'Updates' 'programme aktualisieren winget neue version' '&#xE895;' { $ui.Tabs.SelectedItem = $ui.TabUpd }
 Add-SearchEntry 'Treiberspeicher aufräumen' 'Treiber' 'alte treiber pakete entfernen driverstore' '&#xE964;' { $ui.Tabs.SelectedItem = $ui.TabDrv }
 
-$ui.BtnPrnSpoolReset.Add_Click({
+Add-LateWire { $ui.BtnPrnSpoolReset.Add_Click({
     $ui.StatusText.Text = 'Druckwarteschlange wird bereinigt und neu gestartet ...'; $window.Cursor = 'Wait'
     try {
         $jobs = @(Get-Printer -ErrorAction SilentlyContinue | ForEach-Object { @(Get-PrintJob -PrinterName $_.Name -ErrorAction SilentlyContinue) }).Count
@@ -36020,7 +36031,7 @@ $ui.BtnPrnSpoolReset.Add_Click({
         $ui.StatusText.Text = 'Druckwarteschlange bereinigt ({0} Aufträge, {1} Dateien gelöscht) und neu gestartet - Dienst: {2}.' -f $jobs, $files.Count, $(if ($st -eq 'Running') { 'läuft' } else { $st })
     } catch { Show-UiError ('Druckwarteschlange: ' + $_.Exception.Message) } finally { $window.Cursor = $null }
     Update-Printers
-})
+}) }
 $Script:StartDetail.Add([pscustomobject]@{ Z = 35591; T = 'PC-Tools 9.0 (Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ================================================================ PC-Tools 9.0 (Oberfläche)
 $Script:StartDetail.Add([pscustomobject]@{ Z = 35592; T = 'Toolbox und Software-Kiosk (Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
@@ -37028,40 +37039,40 @@ $ui.Tabs.Add_SelectionChanged({
 })
 $ui.TbCat.Add_SelectionChanged({ Update-TbFilter })
 $ui.TbSearch.Add_TextChanged({ Update-TbFilter })
-$ui.BtnTbLoadAll.Add_Click({ try { Start-TbLoadAll } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnTbCheck.Add_Click({ try { Start-TbUpdateCheck } catch { $script:TbChecking = $false; $ui.BtnTbCheck.IsEnabled = $true; Show-UiError $_.Exception.Message } })
-$ui.BtnTbUsb.Add_Click({ try { Start-TbUsbCopy } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnTbOpen.Add_Click({ try { $d = Get-TbDir; New-Item -Path $d -ItemType Directory -Force | Out-Null; Start-Process explorer.exe ('"{0}"' -f $d) } catch { Show-UiError $_.Exception.Message } })
+Add-LateWire { $ui.BtnTbLoadAll.Add_Click({ try { Start-TbLoadAll } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnTbCheck.Add_Click({ try { Start-TbUpdateCheck } catch { $script:TbChecking = $false; $ui.BtnTbCheck.IsEnabled = $true; Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnTbUsb.Add_Click({ try { Start-TbUsbCopy } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnTbOpen.Add_Click({ try { $d = Get-TbDir; New-Item -Path $d -ItemType Directory -Force | Out-Null; Start-Process explorer.exe ('"{0}"' -f $d) } catch { Show-UiError $_.Exception.Message } }) }
 
 $ui.KsCat.Add_SelectionChanged({ Update-KsCatalogFilter })
 $ui.KsSearch.Add_TextChanged({ Update-KsCatalogFilter })
-$ui.BtnKsRefresh.Add_Click({ Start-KsStateScan })
-$ui.BtnKsSelMissing.Add_Click({ foreach ($it in $script:KsItems) { $it.Check.IsChecked = ($it.Installed -ne $true) }; Update-KsRoleInfo })
-$ui.BtnKsInstallSel.Add_Click({
+Add-LateWire { $ui.BtnKsRefresh.Add_Click({ Start-KsStateScan }) }
+Add-LateWire { $ui.BtnKsSelMissing.Add_Click({ foreach ($it in $script:KsItems) { $it.Check.IsChecked = ($it.Installed -ne $true) }; Update-KsRoleInfo }) }
+Add-LateWire { $ui.BtnKsInstallSel.Add_Click({
     $r = Get-KsRole $script:KsRoleSel; if (-not $r) { return }
     Install-KsIds @($script:KsItems | Where-Object { $_.Check.IsChecked } | ForEach-Object { $_.Id }) ('Rolle "{0}"' -f $r.Name)
-})
-$ui.BtnKsInstallAll.Add_Click({
+}) }
+Add-LateWire { $ui.BtnKsInstallAll.Add_Click({
     $r = Get-KsRole $script:KsRoleSel; if (-not $r) { return }
     Install-KsIds @($script:KsItems | ForEach-Object { $_.Id }) ('Rolle "{0}" komplett' -f $r.Name)
-})
-$ui.BtnKsSaveAs.Add_Click({ try { Save-KsRoleAs } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnKsDelete.Add_Click({ try { Remove-KsRole } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnKsExport.Add_Click({ Export-KsRole })
-$ui.BtnKsImport.Add_Click({ Import-KsRole })
-$ui.BtnKsNewRole.Add_Click({
+}) }
+Add-LateWire { $ui.BtnKsSaveAs.Add_Click({ try { Save-KsRoleAs } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnKsDelete.Add_Click({ try { Remove-KsRole } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnKsExport.Add_Click({ Export-KsRole }) }
+Add-LateWire { $ui.BtnKsImport.Add_Click({ Import-KsRole }) }
+Add-LateWire { $ui.BtnKsNewRole.Add_Click({
     try {
         $new = New-KsUserRole 'Neue eigene Rolle' 'Eine leere Rolle anlegen. Programme kommen danach über "Programm hinzufügen ..." oder "+ Rolle" im Katalog dazu.' '' '' $null @()
         if ($new) { Build-KsRoles; Select-KsRole $new.Key; Update-KsHero }
     } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnKsAddApp.Add_Click({
+}) }
+Add-LateWire { $ui.BtnKsAddApp.Add_Click({
     $r = Get-KsRole $script:KsRoleSel
     if (-not (Test-KsUserRole $r)) { Show-UiError 'Programme lassen sich nur in eigene Rollen aufnehmen - bitte zuerst "Als eigene Rolle speichern".'; return }
     $sel = Show-KsWingetSearch ('Programm für die Rolle "{0}" suchen - im Katalog von PC-Tools und in allen winget-Paketen.' -f $r.Name)
     if ($sel) { Add-KsRoleApp $sel.Id $sel.Name }
-})
-$ui.BtnKsWgSearch.Add_Click({
+}) }
+Add-LateWire { $ui.BtnKsWgSearch.Add_Click({
     $sel = Show-KsWingetSearch 'Beliebiges Programm suchen - im Katalog von PC-Tools und in allen winget-Paketen. Die Installation läuft wie bei den Rollen still im Hintergrund.'
     if (-not $sel) { return }
     $r = Get-KsRole $script:KsRoleSel
@@ -37069,7 +37080,7 @@ $ui.BtnKsWgSearch.Add_Click({
         $ans = [Windows.MessageBox]::Show((T (("{0} ({1})`n`nJa = jetzt installieren`nNein = in die Rolle ""{2}"" aufnehmen" -f $sel.Name, $sel.Id, $r.Name))), (T ('PC-Tools - Software-Kiosk')), 'YesNoCancel', 'Question')
         if ($ans -eq 'Yes') { Install-KsIds @($sel.Id) $sel.Name $false } elseif ($ans -eq 'No') { Add-KsRoleApp $sel.Id $sel.Name }
     } else { Install-KsIds @($sel.Id) $sel.Name }
-})
+}) }
 # Nach einem Toolbox- oder Kiosk-Lauf Status neu einlesen
 $script:TbKsTimer = New-Object System.Windows.Threading.DispatcherTimer
 $script:TbKsTimer.Interval = [TimeSpan]::FromSeconds(2)
@@ -38408,30 +38419,30 @@ function Export-HwReport {
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 37950; T = 'Hardware-Test: Knöpfe'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Hardware-Test: Knöpfe
-$ui.BtnHwRamStart.Add_Click({ Start-HwRam })
-$ui.BtnHwRamStop.Add_Click({ if ($script:HwRamObj) { $script:HwRamMeta.Cancelled = $true; $script:HwRamObj.Cancel = $true; $ui.HwRamStatus.Text = 'Wird abgebrochen ...' } })
-$ui.BtnHwRamDiag.Add_Click({ Start-HwMemDiag })
-$ui.BtnHwRamDiagResult.Add_Click({ Read-HwMemDiagResult })
-$ui.BtnHwDiskStart.Add_Click({ Start-HwDisk })
-$ui.BtnHwDiskStop.Add_Click({ if ($script:HwDiskObj) { $script:HwDiskMeta.Cancelled = $true; $script:HwDiskObj.Cancel = $true; $ui.HwDiskStatus.Text = 'Wird abgebrochen ...' } })
-$ui.BtnHwCpuStart.Add_Click({ Start-HwCpu })
-$ui.BtnHwCpuStop.Add_Click({ if ($script:HwCpuObj) { $script:HwCpuMeta.Cancelled = $true; $script:HwCpuObj.Cancel = $true; $ui.HwCpuStatus.Text = 'Wird abgebrochen ...' } })
-$ui.BtnHwBatStart.Add_Click({ Start-HwBat })
-$ui.BtnHwBatStop.Add_Click({ if ($script:HwBat) { Stop-HwBat 'Messung abgebrochen.' } })
-$ui.BtnHwBatReport.Add_Click({ Start-HwBatReport })
-$ui.BtnHwBatPower.Add_Click({ Start-Tool 'control.exe powercfg.cpl' })
-$ui.BtnHwDispStart.Add_Click({ try { Show-HwDisplayTest } catch { Show-UiError ('Pixeltest: ' + $_.Exception.Message) } })
-$ui.BtnHwDispRevive.Add_Click({ try { Show-HwPixelReviver } catch { Show-UiError ('Pixel-Wiederbeleber: ' + $_.Exception.Message) } })
-$ui.BtnHwKbdStart.Add_Click({ try { Show-HwKeyboardTest } catch { Show-UiError ('Tastatur-Test: ' + $_.Exception.Message) } })
-$ui.BtnHwTouchStart.Add_Click({ try { Show-HwTouchTest } catch { Show-UiError ('Touch/Stift-Test: ' + $_.Exception.Message) } })
-$ui.BtnHwReport.Add_Click({ Export-HwReport })
-$ui.BtnHwRefresh.Add_Click({ Update-HwDevice })
-$ui.BtnHwReset.Add_Click({
+Add-LateWire { $ui.BtnHwRamStart.Add_Click({ Start-HwRam }) }
+Add-LateWire { $ui.BtnHwRamStop.Add_Click({ if ($script:HwRamObj) { $script:HwRamMeta.Cancelled = $true; $script:HwRamObj.Cancel = $true; $ui.HwRamStatus.Text = 'Wird abgebrochen ...' } }) }
+Add-LateWire { $ui.BtnHwRamDiag.Add_Click({ Start-HwMemDiag }) }
+Add-LateWire { $ui.BtnHwRamDiagResult.Add_Click({ Read-HwMemDiagResult }) }
+Add-LateWire { $ui.BtnHwDiskStart.Add_Click({ Start-HwDisk }) }
+Add-LateWire { $ui.BtnHwDiskStop.Add_Click({ if ($script:HwDiskObj) { $script:HwDiskMeta.Cancelled = $true; $script:HwDiskObj.Cancel = $true; $ui.HwDiskStatus.Text = 'Wird abgebrochen ...' } }) }
+Add-LateWire { $ui.BtnHwCpuStart.Add_Click({ Start-HwCpu }) }
+Add-LateWire { $ui.BtnHwCpuStop.Add_Click({ if ($script:HwCpuObj) { $script:HwCpuMeta.Cancelled = $true; $script:HwCpuObj.Cancel = $true; $ui.HwCpuStatus.Text = 'Wird abgebrochen ...' } }) }
+Add-LateWire { $ui.BtnHwBatStart.Add_Click({ Start-HwBat }) }
+Add-LateWire { $ui.BtnHwBatStop.Add_Click({ if ($script:HwBat) { Stop-HwBat 'Messung abgebrochen.' } }) }
+Add-LateWire { $ui.BtnHwBatReport.Add_Click({ Start-HwBatReport }) }
+Add-LateWire { $ui.BtnHwBatPower.Add_Click({ Start-Tool 'control.exe powercfg.cpl' }) }
+Add-LateWire { $ui.BtnHwDispStart.Add_Click({ try { Show-HwDisplayTest } catch { Show-UiError ('Pixeltest: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnHwDispRevive.Add_Click({ try { Show-HwPixelReviver } catch { Show-UiError ('Pixel-Wiederbeleber: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnHwKbdStart.Add_Click({ try { Show-HwKeyboardTest } catch { Show-UiError ('Tastatur-Test: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnHwTouchStart.Add_Click({ try { Show-HwTouchTest } catch { Show-UiError ('Touch/Stift-Test: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnHwReport.Add_Click({ Export-HwReport }) }
+Add-LateWire { $ui.BtnHwRefresh.Add_Click({ Update-HwDevice }) }
+Add-LateWire { $ui.BtnHwReset.Add_Click({
     if (-not (Confirm-Ui 'Alle gespeicherten Ergebnisse des Hardware-Tests löschen und neu beginnen?' 'Warning')) { return }
     $script:HwRes = @{}; Save-HwResults
     foreach ($t in $HwTestDefs) { Update-HwBadge $t.K; $st = $ui["Hw$($t.K)Status"]; if ($st) { $st.Text = '' } }
     Update-HwStats; $ui.StatusText.Text = 'Ergebnisse des Hardware-Tests gelöscht.'
-})
+}) }
 $ui.Tabs.Add_SelectionChanged({ param($s, $e)
     if ($e.OriginalSource -eq $s -and $s.SelectedItem -eq $ui.TabHwTest -and -not $script:HwLoaded) {
         $script:HwLoaded = $true
@@ -38638,8 +38649,8 @@ function Show-ScHistory {
     $dlg.Add_ContentRendered({ & $draw 90 })
     [void]$dlg.ShowDialog()
 }
-$ui.BtnScRefresh.Add_Click({ Update-ScScoreUi })
-$ui.BtnScHistory.Add_Click({ try { Show-ScHistory } catch { Show-UiError ('Verlauf: ' + $_.Exception.Message) } })
+Add-LateWire { $ui.BtnScRefresh.Add_Click({ Update-ScScoreUi }) }
+Add-LateWire { $ui.BtnScHistory.Add_Click({ try { Show-ScHistory } catch { Show-UiError ('Verlauf: ' + $_.Exception.Message) } }) }
 $Script:StartDetail.Add([pscustomobject]@{ Z = 38182; T = '"Punkte beheben": alles, was sich sicher automatisch beheben'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- "Punkte beheben": alles, was sich sicher automatisch beheben lässt, mit einem Klick
 function Start-ScFixAll {
@@ -38702,7 +38713,7 @@ function Start-ScFixAll {
         if ($run.Count) { $null = Start-Run -Parts $run.ToArray() } else { Update-ScScoreUi }
     }
 }
-$ui.BtnScFix.Add_Click({ try { Start-ScFixAll } catch { $ui.BtnScFix.IsEnabled = $true; Show-UiError ('Punkte beheben: ' + $_.Exception.Message) } })
+Add-LateWire { $ui.BtnScFix.Add_Click({ try { Start-ScFixAll } catch { $ui.BtnScFix.IsEnabled = $true; Show-UiError ('Punkte beheben: ' + $_.Exception.Message) } }) }
 function Save-AutoFixSetting {
     try {
         $c = Read-PflegeConfig
@@ -38714,7 +38725,7 @@ function Save-AutoFixSetting {
         $ui.StatusText.Text = $(if ($ui.AutoFix_Enabled.IsChecked) { ('Automatisches Beheben ist an (unter {0} Punkten, nach geplanten Läufen).' -f $b) } else { 'Automatisches Beheben ist aus.' })
     } catch { }
 }
-$ui.AutoFix_Enabled.Add_Click({ Save-AutoFixSetting })
+Add-LateWire { $ui.AutoFix_Enabled.Add_Click({ Save-AutoFixSetting }) }
 $ui.AutoFix_Below.Add_LostFocus({ Save-AutoFixSetting })
 $Script:StartDetail.Add([pscustomobject]@{ Z = 38257; T = 'Startzeit-Analyse (Seite Autostart)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Startzeit-Analyse (Seite Autostart)
@@ -38752,17 +38763,17 @@ function Invoke-BootFix([object[]]$Rows, [switch]$NoConfirm) {
     if ($err -and -not $NoConfirm) { Show-UiError ("Nicht alles ging:`n" + ($err -join "`n")) }
     return $n
 }
-$ui.BtnBootAnalyze.Add_Click({ Start-BootAnalysis })
-$ui.BtnBootFix.Add_Click({
+Add-LateWire { $ui.BtnBootAnalyze.Add_Click({ Start-BootAnalysis }) }
+Add-LateWire { $ui.BtnBootFix.Add_Click({
     $sel = @($ui.BootTimeGrid.SelectedItems)
     if (-not $sel.Count) { $sel = @($script:BootRes.Items | Where-Object { $_.AvgSec -ge 1 }) }
     try { $null = Invoke-BootFix $sel } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnDevDrivers.Add_Click({
+}) }
+Add-LateWire { $ui.BtnDevDrivers.Add_Click({
     if ($script:Job) { Show-UiError 'Es läuft bereits eine Aufgabe - bitte warten.'; return }
     if (-not (Confirm-Ui "Treiber für alle Geräte mit Problem suchen und installieren?`n`nZuerst gezielt über Windows Update. Hilft das nicht, lädt PC-Tools bei HP, Lenovo und Dell das offizielle Treiberpaket des Herstellers (kann 1-3 GB groß sein) und installiert daraus nur passende, neuere Treiber. Vorher wird der Treiberstand gesichert.")) { return }
     $null = Start-Run -Parts @('ProblemDrivers')
-})
+}) }
 $ui.ScSpark.Add_SizeChanged({ param($s, $e) if ($e.WidthChanged -and $script:ScSparkRows) { try { Update-ScSpark @($script:ScSparkRows) } catch { } } })
 Add-AfterShow 'Zustands-Score (zwischengespeichert)' { try { Show-ScCached } catch { } }
 $window.Add_Loaded({
@@ -38912,33 +38923,33 @@ function Start-RsCheck {
         $ui.StatusText.Text = 'Notfall-Stick geprüft.'
     }
 }
-$ui.BtnRsRefresh.Add_Click({ Update-RsDiskList })
+Add-LateWire { $ui.BtnRsRefresh.Add_Click({ Update-RsDiskList }) }
 $ui.RsDisk.Add_SelectionChanged({ Update-RsDiskInfo })
-$ui.RsRepair.Add_Click({ $ui.RsSrcPanel.IsEnabled = [bool]$ui.RsRepair.IsChecked })
+Add-LateWire { $ui.RsRepair.Add_Click({ $ui.RsSrcPanel.IsEnabled = [bool]$ui.RsRepair.IsChecked }) }
 $ui.RsSrcIso.Add_Checked({ $ui.RsIso.IsEnabled = $true; $ui.BtnRsIsoBrowse.IsEnabled = $true })
 $ui.RsSrcWinRe.Add_Checked({ $ui.RsIso.IsEnabled = $false; $ui.BtnRsIsoBrowse.IsEnabled = $false })
 $ui.RsSrcLatest.Add_Checked({ $ui.RsIso.IsEnabled = $false; $ui.BtnRsIsoBrowse.IsEnabled = $false })
-$ui.RsPflege.Add_Click({ $ui.RsToken.IsEnabled = [bool]$ui.RsPflege.IsChecked })
-$ui.BtnRsIsoBrowse.Add_Click({
+Add-LateWire { $ui.RsPflege.Add_Click({ $ui.RsToken.IsEnabled = [bool]$ui.RsPflege.IsChecked }) }
+Add-LateWire { $ui.BtnRsIsoBrowse.Add_Click({
     $f = Select-IsoFile 'Windows-ISO für das Reparatursystem wählen'
     if ($f) { $ui.RsIso.Text = $f }
     elseif (-not $ui.RsIso.Text) { $last = Join-Path $DataDir 'iso_last.txt'; if (Test-Path $last) { $x = (Get-Content $last -Raw).Trim(); if (Test-Path -LiteralPath $x) { $ui.RsIso.Text = $x } } }
-})
-$ui.BtnRsBuild.Add_Click({ try { Start-RsBuild } catch { Show-UiError ('Stick erstellen: ' + $_.Exception.Message) } })
-$ui.BtnRsCheck.Add_Click({ try { Start-RsCheck } catch { $script:RsChecking = $false; $ui.RsProgress.Visibility = 'Collapsed'; Show-UiError ('Stick prüfen: ' + $_.Exception.Message) } })
-$ui.BtnRsOpen.Add_Click({ $rr = @(Get-RsSelRoots); if ($rr.Count) { foreach ($r in $rr) { Start-Process explorer.exe $r } } else { Show-UiError 'Der gewählte Stick hat kein Laufwerk mit Buchstaben.' } })
-$ui.BtnRsReadme.Add_Click({
+}) }
+Add-LateWire { $ui.BtnRsBuild.Add_Click({ try { Start-RsBuild } catch { Show-UiError ('Stick erstellen: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnRsCheck.Add_Click({ try { Start-RsCheck } catch { $script:RsChecking = $false; $ui.RsProgress.Visibility = 'Collapsed'; Show-UiError ('Stick prüfen: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnRsOpen.Add_Click({ $rr = @(Get-RsSelRoots); if ($rr.Count) { foreach ($r in $rr) { Start-Process explorer.exe $r } } else { Show-UiError 'Der gewählte Stick hat kein Laufwerk mit Buchstaben.' } }) }
+Add-LateWire { $ui.BtnRsReadme.Add_Click({
     try {
         $f = Join-Path $env:TEMP 'PC-Tools Notfall-Stick - Anleitung.txt'
         Set-Content -LiteralPath $f -Encoding UTF8 -Value (Get-RsReadme $null)
         Start-Process notepad.exe ('"{0}"' -f $f)
     } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnRsBootNow.Add_Click({
+}) }
+Add-LateWire { $ui.BtnRsBootNow.Add_Click({
     if (-not (Confirm-Ui "Der PC startet jetzt in den erweiterten Start von Windows.`n`nDort ""Ein Gerät verwenden"" wählen und den USB-Stick (""EFI USB Device"" bzw. den Namen des Sticks) anklicken.`n`nOffene Dateien vorher speichern. Jetzt neu starten?")) { return }
     try { Start-Process shutdown.exe -ArgumentList '/r /o /t 5 /c "PC-Tools: Neustart in den erweiterten Start (vom Notfall-Stick starten)"' -WindowStyle Hidden; $ui.StatusText.Text = 'Neustart in den erweiterten Start in 5 Sekunden ...' } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnRsSurface.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabSurface })
+}) }
+Add-LateWire { $ui.BtnRsSurface.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabSurface }) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 38478; T = 'Fernhilfe (Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Fernhilfe (Oberfläche)
@@ -39126,10 +39137,10 @@ function Show-FhResult($r, $err) {
     $ui.FhSendInfo.Text = 'Fertig um {0:HH:mm}.' -f (Get-Date)
     $ui.StatusText.Text = $ui.FhResultTitle.Text
 }
-$ui.BtnFhSend.Add_Click({ try { Start-FhHelp } catch { Set-FhBusy $false; Show-UiError ('Hilfe anfordern: ' + $_.Exception.Message) } })
-$ui.BtnFhOpenZip.Add_Click({ if ($script:FhLast -and (Test-Path -LiteralPath $script:FhLast.Zip)) { Start-Process explorer.exe ('/select,"{0}"' -f $script:FhLast.Zip) } })
-$ui.BtnFhCopySum.Add_Click({ if ($script:FhLast) { try { [Windows.Clipboard]::SetText([string]$script:FhLast.Summary); $ui.StatusText.Text = 'Zusammenfassung kopiert.' } catch { } } })
-$ui.BtnFhMail.Add_Click({
+Add-LateWire { $ui.BtnFhSend.Add_Click({ try { Start-FhHelp } catch { Set-FhBusy $false; Show-UiError ('Hilfe anfordern: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnFhOpenZip.Add_Click({ if ($script:FhLast -and (Test-Path -LiteralPath $script:FhLast.Zip)) { Start-Process explorer.exe ('/select,"{0}"' -f $script:FhLast.Zip) } }) }
+Add-LateWire { $ui.BtnFhCopySum.Add_Click({ if ($script:FhLast) { try { [Windows.Clipboard]::SetText([string]$script:FhLast.Summary); $ui.StatusText.Text = 'Zusammenfassung kopiert.' } catch { } } }) }
+Add-LateWire { $ui.BtnFhMail.Add_Click({
     if (-not $script:FhLast) { return }
     $s = Get-FhSettings
     $subj = 'Hilfe-Anfrage von {0}: {1}' -f $env:COMPUTERNAME, $script:FhReq.Category
@@ -39138,23 +39149,23 @@ $ui.BtnFhMail.Add_Click({
     try { Start-Process ('mailto:{0}?subject={1}&body={2}' -f [Uri]::EscapeDataString([string]$s.HelperMail), [Uri]::EscapeDataString($subj), [Uri]::EscapeDataString($body)) } catch { Show-UiError ('Kein E-Mail-Programm gefunden: ' + $_.Exception.Message) }
     if (Test-Path -LiteralPath $script:FhLast.Zip) { Start-Process explorer.exe ('/select,"{0}"' -f $script:FhLast.Zip) }
     $ui.StatusText.Text = 'E-Mail geöffnet - die ZIP-Datei aus dem Explorer-Fenster in die E-Mail ziehen.'
-})
-$ui.BtnFhCopyInfo.Add_Click({
+}) }
+Add-LateWire { $ui.BtnFhCopyInfo.Add_Click({
     $t = @(('PC-Name: {0}' -f $ui.FhPc.Text), ('Benutzer: {0}' -f $ui.FhUser.Text), ('IP: {0}' -f ($ui.FhIp.Text -replace "`r?`n", ', ')), ('Windows: {0}' -f $ui.FhWin.Text), ('Gerät: {0}' -f ($ui.FhModel.Text -replace "`r?`n", ', ')), ('Fernwartung: {0}' -f ($ui.FhIds.Text -replace "`r?`n", ', '))) -join "`r`n"
     try { [Windows.Clipboard]::SetText($t); $ui.StatusText.Text = 'Angaben kopiert.' } catch { }
-})
-$ui.BtnFhRefreshInfo.Add_Click({ Update-FhDevice; Update-FhToolState })
-$ui.BtnFhQa.Add_Click({ Start-FhQuickAssist })
-$ui.BtnFhRd.Add_Click({ Start-FhTool 'Rd' })
-$ui.BtnFhTv.Add_Click({ Start-FhTool 'Tv' })
-$ui.BtnFhAd.Add_Click({ Start-FhTool 'Ad' })
-$ui.BtnFhHelpQa.Add_Click({ Start-FhQuickAssist })
-$ui.BtnFhHelpRd.Add_Click({ Start-FhTool 'Rd' })
+}) }
+Add-LateWire { $ui.BtnFhRefreshInfo.Add_Click({ Update-FhDevice; Update-FhToolState }) }
+Add-LateWire { $ui.BtnFhQa.Add_Click({ Start-FhQuickAssist }) }
+Add-LateWire { $ui.BtnFhRd.Add_Click({ Start-FhTool 'Rd' }) }
+Add-LateWire { $ui.BtnFhTv.Add_Click({ Start-FhTool 'Tv' }) }
+Add-LateWire { $ui.BtnFhAd.Add_Click({ Start-FhTool 'Ad' }) }
+Add-LateWire { $ui.BtnFhHelpQa.Add_Click({ Start-FhQuickAssist }) }
+Add-LateWire { $ui.BtnFhHelpRd.Add_Click({ Start-FhTool 'Rd' }) }
 $ui.FhGuideTool.Add_SelectionChanged({ Update-FhGuide })
-$ui.BtnFhCopyGuide.Add_Click({ Update-FhGuide; try { [Windows.Clipboard]::SetText($ui.FhGuideText.Text); $ui.StatusText.Text = 'Anleitung kopiert - jetzt per Messenger oder E-Mail schicken.' } catch { } })
-$ui.BtnFhSave.Add_Click({ try { $null = Save-FhFromUi; Update-FhGuide; $ui.StatusText.Text = 'Fernhilfe-Einstellungen gespeichert.' } catch { Show-UiError ('Speichern: ' + $_.Exception.Message) } })
-$ui.BtnFhNotify.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabFleet })
-$ui.BtnFhDir.Add_Click({ $hd = Join-Path $DataDir 'Hilfe'; New-Item -Path $hd -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null; Start-Process explorer.exe ('"{0}"' -f $hd) })
+Add-LateWire { $ui.BtnFhCopyGuide.Add_Click({ Update-FhGuide; try { [Windows.Clipboard]::SetText($ui.FhGuideText.Text); $ui.StatusText.Text = 'Anleitung kopiert - jetzt per Messenger oder E-Mail schicken.' } catch { } }) }
+Add-LateWire { $ui.BtnFhSave.Add_Click({ try { $null = Save-FhFromUi; Update-FhGuide; $ui.StatusText.Text = 'Fernhilfe-Einstellungen gespeichert.' } catch { Show-UiError ('Speichern: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnFhNotify.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabFleet }) }
+Add-LateWire { $ui.BtnFhDir.Add_Click({ $hd = Join-Path $DataDir 'Hilfe'; New-Item -Path $hd -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null; Start-Process explorer.exe ('"{0}"' -f $hd) }) }
 
 $ui.Tabs.Add_SelectionChanged({
     param($s, $e)
@@ -39320,17 +39331,17 @@ function Open-NtDevWeb($Row) {
     $u = if ($p -contains 443) { "https://$($Row.Ip)/" } elseif ($p -contains 80) { "http://$($Row.Ip)/" } elseif ($p -contains 8080) { "http://$($Row.Ip):8080/" } elseif ($p -contains 8123) { "http://$($Row.Ip):8123/" } elseif ($p -contains 5000) { "http://$($Row.Ip):5000/" } else { "http://$($Row.Ip)/" }
     try { Start-Process $u } catch { Show-UiError ('Konnte {0} nicht öffnen: {1}' -f $u, $_.Exception.Message) }
 }
-$ui.BtnNtDevScan.Add_Click({ Start-NtDevScan })
+Add-LateWire { $ui.BtnNtDevScan.Add_Click({ Start-NtDevScan }) }
 $ui.NtDevFilter.Add_TextChanged({ Update-NtDevFilter })
-$ui.NtDevOnlyNew.Add_Click({ Update-NtDevFilter })
+Add-LateWire { $ui.NtDevOnlyNew.Add_Click({ Update-NtDevFilter }) }
 $ui.NtDevGrid.Add_MouseDoubleClick({ if ($ui.NtDevGrid.SelectedItem) { Open-NtDevWeb $ui.NtDevGrid.SelectedItem } })
-$ui.BtnNtDevWeb.Add_Click({ Open-NtDevWeb $ui.NtDevGrid.SelectedItem })
-$ui.BtnNtDevCopy.Add_Click({
+Add-LateWire { $ui.BtnNtDevWeb.Add_Click({ Open-NtDevWeb $ui.NtDevGrid.SelectedItem }) }
+Add-LateWire { $ui.BtnNtDevCopy.Add_Click({
     if (-not $script:NtDevRows) { Show-UiError 'Bitte zuerst das Netz durchsuchen.'; return }
     Set-Clipboard -Value ((@("Name`tIP`tMAC`tHersteller`tAntwort`tAnschlüsse`tStatus") + @($script:NtDevRows | ForEach-Object { "{0}`t{1}`t{2}`t{3}`t{4}`t{5}`t{6}" -f $_.Name, $_.Ip, $_.Mac, $_.Vendor, $_.RttText, $_.Ports, $_.NewText })) -join "`r`n")
     $ui.StatusText.Text = 'Geräteliste in die Zwischenablage kopiert (für Excel geeignet).'
-})
-$ui.BtnNtDevName.Add_Click({
+}) }
+Add-LateWire { $ui.BtnNtDevName.Add_Click({
     $row = $ui.NtDevGrid.SelectedItem; if (-not $row) { Show-UiError 'Bitte ein Gerät auswählen.'; return }
     $st = Read-NtDevStore $script:NtDevFile
     $cur = ''; if ($st.Names.PSObject.Properties[$row.Key]) { $cur = [string]$st.Names.($row.Key) }
@@ -39342,7 +39353,7 @@ $ui.BtnNtDevName.Add_Click({
         $row.Name = $(if ($res.Name) { $res.Name } elseif ($row.Host) { $row.Host } else { '(unbekannt)' }) + $(if ($row.Gateway) { '  [Router]' } elseif ($row.Self) { '  [dieser PC]' } else { '' })
         $ui.NtDevGrid.Items.Refresh()
     } catch { Show-UiError ('Speichern fehlgeschlagen: ' + $_.Exception.Message) }
-})
+}) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 38879; T = 'Wake-on-LAN'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Wake-on-LAN
@@ -39362,13 +39373,13 @@ function Add-NtWolEntry([string]$Name, [string]$Mac, [string]$Bc, [string]$Ip) {
     return $true
 }
 function Get-NtDefaultBroadcast { if ($script:NtDevNet) { return [string]$script:NtDevNet.Broadcast }; try { $n = Get-NtActiveNet; if ($n) { return [string]$n.Broadcast } } catch { }; return '255.255.255.255' }
-$ui.BtnNtWolAdd.Add_Click({
+Add-LateWire { $ui.BtnNtWolAdd.Add_Click({
     $res = Show-InputDialog 'Wake-on-LAN' 'Gerät hinzufügen, das per Netzwerk eingeschaltet werden soll. Die MAC-Adresse steht z.B. in der Router-Oberfläche oder auf dem Ziel-PC unter "ipconfig /all" (Physische Adresse des Kabel-Adapters).' @(
         @{ Key = 'Name'; Label = 'Name'; Type = 'Text'; Value = '' }, @{ Key = 'Mac'; Label = 'MAC-Adresse (z.B. 3C:A6:2F:12:34:56)'; Type = 'Text'; Value = '' },
         @{ Key = 'Bc'; Label = 'Broadcast-Adresse des Netzes'; Type = 'Text'; Value = (Get-NtDefaultBroadcast) }, @{ Key = 'Ip'; Label = 'IP-Adresse (optional, zum Prüfen ob er wach ist)'; Type = 'Text'; Value = '' })
     if ($res) { $null = Add-NtWolEntry $res.Name $res.Mac $res.Bc $res.Ip }
-})
-$ui.BtnNtWolEdit.Add_Click({
+}) }
+Add-LateWire { $ui.BtnNtWolEdit.Add_Click({
     $w = $ui.NtWolGrid.SelectedItem; if (-not $w) { Show-UiError 'Bitte einen Eintrag auswählen.'; return }
     $res = Show-InputDialog 'Wake-on-LAN' 'Eintrag bearbeiten.' @(@{ Key = 'Name'; Label = 'Name'; Type = 'Text'; Value = $w.Name }, @{ Key = 'Mac'; Label = 'MAC-Adresse'; Type = 'Text'; Value = $w.Mac }, @{ Key = 'Bc'; Label = 'Broadcast-Adresse'; Type = 'Text'; Value = $w.Broadcast }, @{ Key = 'Ip'; Label = 'IP-Adresse (optional)'; Type = 'Text'; Value = $w.Ip })
     if (-not $res) { return }
@@ -39376,28 +39387,28 @@ $ui.BtnNtWolEdit.Add_Click({
     $list = @(Read-NtWolList $script:NtWolFile | Where-Object { (Format-NtMac $_.Mac) -ne (Format-NtMac $w.Mac) })
     $list += [pscustomobject]@{ Name = $res.Name; Mac = (Format-NtMac $res.Mac); Broadcast = $res.Bc; Ip = $res.Ip; Last = $w.Last }
     Save-NtWolList $script:NtWolFile $list; Update-NtWolGrid
-})
-$ui.BtnNtWolDel.Add_Click({
+}) }
+Add-LateWire { $ui.BtnNtWolDel.Add_Click({
     $w = $ui.NtWolGrid.SelectedItem; if (-not $w) { Show-UiError 'Bitte einen Eintrag auswählen.'; return }
     if (-not (Confirm-Ui ('"{0}" ({1}) aus der Wake-on-LAN-Liste entfernen?' -f $w.Name, $w.Mac))) { return }
     Save-NtWolList $script:NtWolFile @(Read-NtWolList $script:NtWolFile | Where-Object { (Format-NtMac $_.Mac) -ne (Format-NtMac $w.Mac) }); Update-NtWolGrid
-})
+}) }
 function Add-NtWolFromRow($Row) {
     if (-not $Row -or -not $Row.Mac) { Show-UiError 'Für dieses Gerät ist keine MAC-Adresse bekannt.'; return }
     if ($Row.Vendor -like 'Zufällige*' -and -not (Confirm-Ui ('{0} benutzt eine zufällige MAC-Adresse (typisch für Handys/Tablets). Wake-on-LAN funktioniert damit meist nicht. Trotzdem übernehmen?' -f $Row.Name))) { return }
     $nm = ($Row.Name -replace '\s+\[(Router|dieser PC)\]$', '') -replace '^\((.*)\)$', '$1'
     if (Add-NtWolEntry $nm $Row.Mac (Get-NtDefaultBroadcast) $Row.Ip) { Show-NtSection 'NtSecWol' }
 }
-$ui.BtnNtDevWol.Add_Click({ Add-NtWolFromRow $ui.NtDevGrid.SelectedItem })
-$ui.BtnNtWolScan.Add_Click({
+Add-LateWire { $ui.BtnNtDevWol.Add_Click({ Add-NtWolFromRow $ui.NtDevGrid.SelectedItem }) }
+Add-LateWire { $ui.BtnNtWolScan.Add_Click({
     $cand = @($script:NtDevRows | Where-Object { $_.Mac -and -not $_.Gateway -and -not $_.Self })
     if (-not $cand.Count) { Show-UiError 'Noch keine Geräte gefunden - bitte oben zuerst "Netz durchsuchen" (der Ziel-PC muss dabei eingeschaltet sein).'; return }
     $labels = @($cand | ForEach-Object { '{0} - {1} - {2}{3}' -f $_.Name, $_.Ip, $_.Mac, $(if ($_.Vendor) { ' (' + $_.Vendor + ')' } else { '' }) })
     $res = Show-InputDialog 'Aus Scan übernehmen' 'Welches Gerät soll per Wake-on-LAN geweckt werden können?' @(@{ Key = 'Dev'; Label = 'Gerät'; Type = 'Combo'; Items = $labels })
     if (-not $res) { return }
     $i = [array]::IndexOf($labels, [string]$res.Dev); if ($i -ge 0) { Add-NtWolFromRow $cand[$i] }
-})
-$ui.BtnNtWolSend.Add_Click({
+}) }
+Add-LateWire { $ui.BtnNtWolSend.Add_Click({
     $w = $ui.NtWolGrid.SelectedItem; if (-not $w) { Show-UiError 'Bitte einen Eintrag auswählen.'; return }
     try { $to = Send-NtWol $w.Mac $w.Broadcast } catch { $ui.NtWolInfo.Text = 'Senden fehlgeschlagen: ' + $_.Exception.Message; return }
     $list = @(Read-NtWolList $script:NtWolFile); foreach ($x in $list) { if ((Format-NtMac $x.Mac) -eq (Format-NtMac $w.Mac)) { $x | Add-Member -NotePropertyName Last -NotePropertyValue (Get-Date).ToString('o') -Force } }
@@ -39412,7 +39423,7 @@ $ui.BtnNtWolSend.Add_Click({
             $ui.NtWolInfo.Text = if ($sec -ge 0) { '"{0}" ist wach - antwortet nach {1} Sekunden auf {2}.' -f $script:NtWolWait.Name, $sec, $script:NtWolWait.Ip } else { '"{0}" antwortet nach 2 Minuten noch nicht auf {1}. Prüfen: Wake-on-LAN im BIOS und beim Adapter an, Windows-Schnellstart aus, Kabelverbindung (nicht WLAN), richtige MAC. Manche PCs blocken Ping in der Firewall - dann ist er evtl. trotzdem an.' -f $script:NtWolWait.Name, $script:NtWolWait.Ip }
         }
     }
-})
+}) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 38948; T = 'Speedtest-Verlauf'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Speedtest-Verlauf
@@ -39442,7 +39453,7 @@ function Update-NtSpeed {
 }
 $ui.NtSpKind.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; if ($script:NtLoaded) { Update-NtSpeed } })
 $ui.NtSpRange.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; if ($script:NtLoaded) { Update-NtSpeed } })
-$ui.BtnNtSpRun.Add_Click({
+Add-LateWire { $ui.BtnNtSpRun.Add_Click({
     $ui.BtnNtSpRun.IsEnabled = $false
     $null = Start-NtProgress $ui.NtSpProg $ui.NtSpState 'Messe Ping, Download (50 MB) und Upload (10 MB) - ca. 20-40 Sekunden ...' -Indeterminate
     Invoke-Bg -Script { $n = $null; try { $n = Get-NtActiveNet } catch { }; [pscustomobject]@{ Speed = (Invoke-SpeedTest); Net = $n } } -Functions (@('Invoke-SpeedTest') + $script:NtNetFns) -Done {
@@ -39455,12 +39466,12 @@ $ui.BtnNtSpRun.Add_Click({
         Stop-NtProgress $ui.NtSpProg $ui.NtSpState $(if ([double]$s.Down -gt 0) { 'Gemessen ({0}): Download {1:N1} Mbit/s, Upload {2:N1} Mbit/s, Ping {3} ms, Schwankung {4} ms.' -f $(if ($x.Net) { $x.Net.Kind } else { '?' }), [double]$s.Down, [double]$s.Up, $s.Ping, $s.Jitter } else { 'Keine Verbindung zum Messserver - Internet erreichbar? (Die fehlgeschlagene Messung ist im Verlauf rot vermerkt.)' })
         Update-NtSpeed
     }
-})
-$ui.BtnNtSpDel.Add_Click({
+}) }
+Add-LateWire { $ui.BtnNtSpDel.Add_Click({
     $row = $ui.NtSpGrid.SelectedItem; if (-not $row) { Show-UiError 'Bitte eine Messung auswählen.'; return }
     if (Confirm-Ui ('Messung vom {0} ({1}) löschen?' -f $row.DateText, $row.DownText)) { try { Remove-NtSpeedEntry $script:NtSpFile $row.Raw; Update-NtSpeed } catch { Show-UiError $_.Exception.Message } }
-})
-$ui.BtnNtSpOpen.Add_Click({ if (Test-Path -LiteralPath $script:NtSpFile) { try { Start-Process -FilePath $script:NtSpFile } catch { Start-Process explorer.exe -ArgumentList ('/select,"{0}"' -f $script:NtSpFile) } } else { Show-UiError 'Noch keine Messungen gespeichert.' } })
+}) }
+Add-LateWire { $ui.BtnNtSpOpen.Add_Click({ if (Test-Path -LiteralPath $script:NtSpFile) { try { Start-Process -FilePath $script:NtSpFile } catch { Start-Process explorer.exe -ArgumentList ('/select,"{0}"' -f $script:NtSpFile) } } else { Show-UiError 'Noch keine Messungen gespeichert.' } }) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 38995; T = 'DNS-Vergleich'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- DNS-Vergleich
@@ -39489,7 +39500,7 @@ function Show-NtDnsChart($Rows, [string]$Best) {
         } else { $null = Add-NtText $cv 'keine Antwort (blockiert oder offline)' ($lw + 8) ($y + 8) '#C81E1E' 12 }
     }
 }
-$ui.BtnNtDnsRun.Add_Click({
+Add-LateWire { $ui.BtnNtDnsRun.Add_Click({
     $ui.BtnNtDnsRun.IsEnabled = $false; $ui.NtDnsAdvice.Text = ''
     $sync = Start-NtProgress $ui.NtDnsProg $ui.NtDnsState 'Ermittle den aktuellen DNS-Server ...'
     Invoke-Bg -Script {
@@ -39524,9 +39535,9 @@ $ui.BtnNtDnsRun.Add_Click({
         if ($rank.Best) { $ui.NtT3.Text = '{0:N0}' -f $rank.Best.Median }
         Stop-NtProgress $ui.NtDnsProg $ui.NtDnsState ('Gemessen am {0:dd.MM.yyyy HH:mm}: {1} Server, je {2} Abfragen über den aktiven Adapter{3}.' -f (Get-Date), @($x.Rows).Count, $NtDnsDomains.Count * 2, $(if ($x.Net) { ' ' + $x.Net.Name } else { '' }))
     }
-})
+}) }
 $ui.NtDnsCanvas.Add_SizeChanged({ param($s, $e) if ($script:NtDnsRows -and [math]::Abs($e.NewSize.Width - $e.PreviousSize.Width) -gt 2) { try { Show-NtDnsChart $script:NtDnsRows $(if ($script:NtDnsBest) { $script:NtDnsBest.Server } else { '' }) } catch { } } })
-$ui.BtnNtDnsApply.Add_Click({
+Add-LateWire { $ui.BtnNtDnsApply.Add_Click({
     $row = $ui.NtDnsGrid.SelectedItem; if (-not $row) { $row = $script:NtDnsBest }
     if (-not $row) { Show-UiError 'Bitte zuerst den Vergleich starten.'; return }
     $net = $script:NtDnsNet; if (-not $net) { try { $net = Get-NtActiveNet } catch { } }
@@ -39543,7 +39554,7 @@ $ui.BtnNtDnsApply.Add_Click({
         $ui.NtDnsAdvice.Text = 'Übernommen: {0}. Der DNS-Cache wurde geleert.' -f $(if ($auto) { 'automatisch vom Router' } else { '{0} ({1})' -f $row.Name, ($servers -join ', ') })
         if ($script:NetLoaded) { try { Update-NetPage } catch { } }
     } catch { Show-UiError ('DNS konnte nicht gesetzt werden (Administratorrechte?): ' + $_.Exception.Message) }
-})
+}) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 39077; T = 'WLAN-Kanal-Planer'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- WLAN-Kanal-Planer
@@ -39650,7 +39661,7 @@ function Show-NtWlanResult {
     $lines += 'Bei FRITZ!Box, Mesh-Systemen und den meisten Routern ist "Automatisch" meist die beste Einstellung - die Empfehlung hilft, wenn der Router trotzdem einen vollen Kanal wählt.'
     $ui.NtWlanAdvice.Text = $lines -join "`n"; $ui.NtWlanAdviceBox.Visibility = 'Visible'
 }
-$ui.BtnNtWlanScan.Add_Click({
+Add-LateWire { $ui.BtnNtWlanScan.Add_Click({
     $ui.BtnNtWlanScan.IsEnabled = $false; $ui.BtnNtWlanLoc.Visibility = 'Collapsed'
     $null = Start-NtProgress $ui.NtWlanProg $ui.NtWlanState 'Lese WLAN-Sender (netsh wlan) ...' -Indeterminate
     Invoke-Bg -Script { Get-NtWlanScan } -Functions @('Get-NtWlanScan', 'ConvertFrom-NtWlanText', 'Get-NtWlanCurrent', 'Format-NtMac') -Done {
@@ -39664,8 +39675,8 @@ $ui.BtnNtWlanScan.Add_Click({
         try { Show-NtWlanResult } catch { $ui.NtWlanState.Text = 'Darstellung fehlgeschlagen: ' + $_.Exception.Message }
         Stop-NtProgress $ui.NtWlanProg $ui.NtWlanState ('Gescannt am {0:dd.MM.yyyy HH:mm}. Maus über eine Kurve zeigt Details.' -f (Get-Date))
     }
-})
-$ui.BtnNtWlanLoc.Add_Click({ Start-Process 'ms-settings:privacy-location' })
+}) }
+Add-LateWire { $ui.BtnNtWlanLoc.Add_Click({ Start-Process 'ms-settings:privacy-location' }) }
 foreach ($ntCv in @($ui.NtWlan24, $ui.NtWlan5)) { $ntCv.Add_SizeChanged({ param($s, $e) if ($script:NtWlanData -and [math]::Abs($e.NewSize.Width - $e.PreviousSize.Width) -gt 2) { try { Show-NtWlanResult } catch { } } }) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 39199; T = 'Router-Check'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
@@ -39691,7 +39702,7 @@ function Show-NtRouterList($Rows) {
         [void]$ui.NtRtList.Children.Add($b)
     }
 }
-$ui.BtnNtRtRun.Add_Click({
+Add-LateWire { $ui.BtnNtRtRun.Add_Click({
     $ui.BtnNtRtRun.IsEnabled = $false; $ui.NtRtList.Children.Clear(); $ui.NtRtTitle.Text = ''
     $sync = Start-NtProgress $ui.NtRtProg $ui.NtRtState 'Starte ...'
     Invoke-Bg -Script { param($code, $sy) Get-NtRouterData $code $sy } -Arguments @($NtTlsCode, $sync) -Functions (@('Get-NtRouterData', 'Get-NtHttpInfo', 'ConvertFrom-NtBoxInfo', 'Get-UpnpInfo') + $script:NtNetFns) -Done {
@@ -39710,13 +39721,13 @@ $ui.BtnNtRtRun.Add_Click({
             Stop-NtProgress $ui.NtRtProg $ui.NtRtState ('Geprüft am {0:dd.MM.yyyy HH:mm}: {1} in Ordnung, {2} prüfen, {3} Problem(e).' -f (Get-Date), $cG, $cW, $cB)
         } catch { Stop-NtProgress $ui.NtRtProg $ui.NtRtState ('Auswertung fehlgeschlagen: ' + $_.Exception.Message) }
     }
-})
-$ui.BtnNtRtWeb.Add_Click({
+}) }
+Add-LateWire { $ui.BtnNtRtWeb.Add_Click({
     $x = $script:NtRtData; $gw = if ($x -and $x.Net) { [string]$x.Net.Gateway } else { $n = $null; try { $n = Get-NtActiveNet } catch { }; if ($n) { [string]$n.Gateway } else { '' } }
     if (-not $gw) { Show-UiError 'Kein Router gefunden.'; return }
     $https = $x -and (($x.Https -and $x.Https.Code -ge 200 -and $x.Https.Code -lt 500) -or ($x.Tls -and $x.Tls.State -eq 'ok'))
     Start-Process $(if ($x -and $x.Box) { 'http://fritz.box/' } elseif ($https) { "https://$gw/" } else { "http://$gw/" })
-})
+}) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 39248; T = 'Sprungleiste und Laden der Seite (Sprung erst nach dem Seite'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Sprungleiste und Laden der Seite (Sprung erst nach dem Seitenaufbau, deshalb kurz verzögert)
@@ -39855,9 +39866,9 @@ function Update-AkPage {
         try { Update-AkHist } catch { }
     }
 }
-$ui.BtnAkRefresh.Add_Click({ Update-AkPage })
+Add-LateWire { $ui.BtnAkRefresh.Add_Click({ Update-AkPage }) }
 $ui.AkHistSel.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; if ($script:AkLoaded) { try { Update-AkHist } catch { } } })
-$ui.BtnAkSave.Add_Click({
+Add-LateWire { $ui.BtnAkSave.Add_Click({
     if (-not $script:AkAuto) { Show-UiError 'Die Akte wird noch eingelesen - bitte einen Moment warten.'; return }
     $pr = ConvertTo-AkMoney $ui.AkPrice.Text
     if ($ui.AkPrice.Text.Trim() -and $null -eq $pr) { Show-UiError 'Der Preis ist keine Zahl (Beispiel: 1.299,00).'; return }
@@ -39870,7 +39881,7 @@ $ui.BtnAkSave.Add_Click({
         Show-AkRecord
         $ui.StatusText.Text = 'Geräte-Akte gespeichert.'
     } catch { Show-UiError ('Speichern fehlgeschlagen: ' + $_.Exception.Message) }
-})
+}) }
 function Edit-AkLogEntry($Src) {
     $types = @($AkLogTypes); if ($Src -and $Src.Art) { $types = @([string]$Src.Art) + @($types | Where-Object { $_ -ne [string]$Src.Art }) }
     $dt0 = if ($Src) { $d = ConvertTo-AkDate $Src.Datum; if ($d) { $d.ToString('dd.MM.yyyy') } else { [string]$Src.Datum } } else { (Get-Date).ToString('dd.MM.yyyy') }
@@ -39888,16 +39899,16 @@ function Edit-AkLogEntry($Src) {
         Show-AkLog; Show-AkBadges
     } catch { Show-UiError ('Speichern fehlgeschlagen: ' + $_.Exception.Message) }
 }
-$ui.BtnAkLogAdd.Add_Click({ if (-not $script:AkAuto) { Show-UiError 'Die Akte wird noch eingelesen.'; return }; Edit-AkLogEntry $null })
-$ui.BtnAkLogEdit.Add_Click({ $r = $ui.AkLogGrid.SelectedItem; if (-not $r) { Show-UiError 'Bitte einen Eintrag auswählen.'; return }; Edit-AkLogEntry $r.Src })
+Add-LateWire { $ui.BtnAkLogAdd.Add_Click({ if (-not $script:AkAuto) { Show-UiError 'Die Akte wird noch eingelesen.'; return }; Edit-AkLogEntry $null }) }
+Add-LateWire { $ui.BtnAkLogEdit.Add_Click({ $r = $ui.AkLogGrid.SelectedItem; if (-not $r) { Show-UiError 'Bitte einen Eintrag auswählen.'; return }; Edit-AkLogEntry $r.Src }) }
 $ui.AkLogGrid.Add_MouseDoubleClick({ $r = $ui.AkLogGrid.SelectedItem; if ($r) { Edit-AkLogEntry $r.Src } })
-$ui.BtnAkLogDel.Add_Click({
+Add-LateWire { $ui.BtnAkLogDel.Add_Click({
     $r = $ui.AkLogGrid.SelectedItem; if (-not $r) { Show-UiError 'Bitte einen Eintrag auswählen.'; return }
     if (-not (Confirm-Ui ('Eintrag vom {0} ({1}: {2}) löschen?' -f $r.DateText, $r.Art, $r.Text))) { return }
     $script:AkDelId = [string]$r.Id
     try { $null = Edit-AkRecord { param($R) $R.Log = @($R.Log | Where-Object { [string]$_.Id -ne $script:AkDelId }) }; Show-AkLog } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnAkFileAdd.Add_Click({
+}) }
+Add-LateWire { $ui.BtnAkFileAdd.Add_Click({
     if (-not $script:AkAuto) { Show-UiError 'Die Akte wird noch eingelesen.'; return }
     $dlg = New-Object Microsoft.Win32.OpenFileDialog; $dlg.Multiselect = $true; $dlg.Title = 'Rechnungen, Fotos oder Belege zur Geräte-Akte hinzufügen'
     $dlg.Filter = 'Belege und Fotos|*.pdf;*.jpg;*.jpeg;*.png;*.heic;*.webp;*.tif;*.tiff;*.bmp;*.gif;*.doc;*.docx;*.odt;*.xlsx;*.txt;*.eml;*.msg;*.zip|Alle Dateien|*.*'
@@ -39920,11 +39931,11 @@ $ui.BtnAkFileAdd.Add_Click({
     try { $null = Edit-AkRecord { param($R) $R.Files = @(@($R.Files) + $script:AkAdded) }; Show-AkFiles } catch { $errs += $_.Exception.Message }
     $ui.StatusText.Text = '{0} Datei(en) zur Geräte-Akte hinzugefügt.' -f $added.Count
     if ($errs.Count) { Show-UiError ("Nicht alles hat geklappt:`n" + ($errs -join "`n")) }
-})
+}) }
 function Open-AkFile { $r = $ui.AkFileGrid.SelectedItem; if (-not $r) { Show-UiError 'Bitte eine Datei auswählen.'; return }; if (-not (Test-Path -LiteralPath $r.Full)) { Show-UiError ('Die Datei fehlt: ' + $r.Full); return }; try { Start-Process -FilePath $r.Full } catch { Show-UiError $_.Exception.Message } }
-$ui.BtnAkFileOpen.Add_Click({ Open-AkFile })
+Add-LateWire { $ui.BtnAkFileOpen.Add_Click({ Open-AkFile }) }
 $ui.AkFileGrid.Add_MouseDoubleClick({ if ($ui.AkFileGrid.SelectedItem) { Open-AkFile } })
-$ui.BtnAkFileDel.Add_Click({
+Add-LateWire { $ui.BtnAkFileDel.Add_Click({
     $r = $ui.AkFileGrid.SelectedItem; if (-not $r) { Show-UiError 'Bitte eine Datei auswählen.'; return }
     if (-not (Confirm-Ui ("""{0}"" aus der Geräte-Akte entfernen?`n`nDie Kopie im PC-Tools-Datenordner wird gelöscht (das Original, aus dem sie hinzugefügt wurde, bleibt unberührt)." -f $r.Name) 'Warning')) { return }
     $script:AkDelId = [string]$r.Id
@@ -39932,20 +39943,20 @@ $ui.BtnAkFileDel.Add_Click({
         if (Test-Path -LiteralPath $r.Full) { Remove-Item -LiteralPath $r.Full -Force -ErrorAction Stop }
         $null = Edit-AkRecord { param($R) $R.Files = @($R.Files | Where-Object { [string]$_.Id -ne $script:AkDelId }) }; Show-AkFiles
     } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnAkFileDir.Add_Click({ Start-Process explorer.exe -ArgumentList ('"{0}"' -f (Get-AkFileDir)) })
-$ui.BtnAkLic.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabLic })
-$ui.BtnAkWarranty.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabBios })
-$ui.BtnAkHealth.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabHealth })
-$ui.BtnAkCopy.Add_Click({
+}) }
+Add-LateWire { $ui.BtnAkFileDir.Add_Click({ Start-Process explorer.exe -ArgumentList ('"{0}"' -f (Get-AkFileDir)) }) }
+Add-LateWire { $ui.BtnAkLic.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabLic }) }
+Add-LateWire { $ui.BtnAkWarranty.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabBios }) }
+Add-LateWire { $ui.BtnAkHealth.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabHealth }) }
+Add-LateWire { $ui.BtnAkCopy.Add_Click({
     $a = $script:AkAuto; if (-not $a) { return }; $m = $script:AkRec.Manual
     $t = @(('Geräte-Akte {0} ({1:dd.MM.yyyy})' -f $a.Computer, (Get-Date)), '', ('Hersteller: {0}' -f $a.Hersteller), ('Modell: {0} {1}' -f $a.Modell, $a.Typnummer), ('Seriennummer: {0}' -f $a.Seriennummer), ('BIOS: {0}' -f $a.Bios), ('Firmware: {0}' -f $a.Firmware), ('Prozessor: {0}' -f $a.Prozessor), ('Arbeitsspeicher: {0}' -f $a.Arbeitsspeicher))
     $t += @($a.Datentraeger | ForEach-Object { 'Datenträger: ' + $_ }); $t += @($a.Grafik | ForEach-Object { 'Grafik: ' + $_ })
     $t += @(('Windows: {0}' -f $a.Windows), ('Installiert: {0}' -f $a.Installiert), ('Aktivierung: {0}' -f $a.Aktivierung)); $t += @($a.Netzwerk | ForEach-Object { 'Netzwerk: ' + $_ })
     $t += @(('Akku: {0}' -f $a.Akku), ('Garantie: {0}' -f $ui.AkHwWar.Text), '', ('Kaufdatum: {0}' -f $m.Kaufdatum), ('Preis: {0}' -f $m.Preis), ('Händler: {0}' -f $m.Haendler), ('Rechnungsnummer: {0}' -f $m.Rechnungsnummer), ('Inventarnummer: {0}' -f $m.Inventarnummer), ('Standort: {0}' -f $m.Standort), ('Besitzer: {0}' -f $m.Besitzer))
     Set-Clipboard -Value ($t -join "`r`n"); $ui.StatusText.Text = 'Geräte-Akte als Text kopiert.'
-})
-$ui.BtnAkPdf.Add_Click({
+}) }
+Add-LateWire { $ui.BtnAkPdf.Add_Click({
     if (-not $script:AkAuto -or -not $script:AkRec) { Show-UiError 'Die Akte wird noch eingelesen - bitte einen Moment warten.'; return }
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object System.Windows.Forms.SaveFileDialog; $d.Filter = 'PDF (*.pdf)|*.pdf|Webseite (*.html)|*.html'; $d.FileName = ('Geraeteakte_{0}_{1:yyyy-MM-dd}.pdf' -f $env:COMPUTERNAME, (Get-Date))
@@ -39961,8 +39972,8 @@ $ui.BtnAkPdf.Add_Click({
         if ($f -match '\.html$' -and $script:AkPdfTarget -match '\.pdf$') { [Windows.MessageBox]::Show((T ('Microsoft Edge wurde nicht gefunden - die Akte wurde als Webseite gespeichert. Zum PDF: öffnen und mit "Drucken > Microsoft Print to PDF" speichern.')), (T ('PC-Tools')), 'OK', 'Information') | Out-Null }
         try { Start-Process -FilePath $f } catch { }
     }
-})
-$ui.BtnAkExport.Add_Click({
+}) }
+Add-LateWire { $ui.BtnAkExport.Add_Click({
     if (-not $script:AkRec) { Show-UiError 'Die Akte wird noch eingelesen.'; return }
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object System.Windows.Forms.SaveFileDialog; $d.Filter = 'Akte mit allen Dateien (*.zip)|*.zip|Nur Daten (*.json)|*.json'; $d.FileName = ('Geraeteakte_{0}_{1:yyyy-MM-dd}.zip' -f $env:COMPUTERNAME, (Get-Date))
@@ -39979,8 +39990,8 @@ $ui.BtnAkExport.Add_Click({
         } else { [IO.File]::WriteAllText($d.FileName, $json, (New-Object Text.UTF8Encoding $false)) }
         $ui.StatusText.Text = 'Geräte-Akte exportiert: ' + $d.FileName
     } catch { Show-UiError ('Export fehlgeschlagen: ' + $_.Exception.Message) }
-})
-$ui.BtnAkImport.Add_Click({
+}) }
+Add-LateWire { $ui.BtnAkImport.Add_Click({
     if (-not $script:AkAuto) { Show-UiError 'Die Akte wird noch eingelesen.'; return }
     $dlg = New-Object Microsoft.Win32.OpenFileDialog; $dlg.Filter = 'Geräte-Akte (*.zip;*.json)|*.zip;*.json'; $dlg.Title = 'Geräte-Akte importieren'
     if (-not $dlg.ShowDialog()) { return }
@@ -40015,7 +40026,7 @@ $ui.BtnAkImport.Add_Click({
         $ui.StatusText.Text = 'Geräte-Akte importiert ({0} Datei(en) übernommen).' -f $newFiles.Count
     } catch { Show-UiError ('Import fehlgeschlagen: ' + $_.Exception.Message) }
     finally { if ($tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue } }
-})
+}) }
 $ui.Tabs.Add_SelectionChanged({
     param($s, $e)
     if ($e.OriginalSource -ne $s -or $s.SelectedItem -ne $ui.TabDevFile) { return }
@@ -40488,42 +40499,42 @@ foreach ($wrP in $WrProfiles) {
         })
     }
 }
-$ui.BtnWrRunSel.Add_Click({
+Add-LateWire { $ui.BtnWrRunSel.Add_Click({
     $sel = @(Get-WrSelected); if (-not $sel.Count) { return }
     $p = $script:WrProfile
     $same = $p -and ((@($p.Keys | Sort-Object) -join ',') -eq (@($sel | Sort-Object) -join ','))
     Request-WrRun $sel $(if ($same) { $p.Title } else { 'Auswahl' }) $(if ($same) { [bool]$p.Reboot } else { $false })
-})
-$ui.BtnWrSelNone.Add_Click({ Set-WrSelection @(); $script:WrProfile = $null; $ui.WrProfInfo.Text = 'Noch kein Profil gewählt.' })
-$ui.BtnWrFullRepair.Add_Click({
+}) }
+Add-LateWire { $ui.BtnWrSelNone.Add_Click({ Set-WrSelection @(); $script:WrProfile = $null; $ui.WrProfInfo.Text = 'Noch kein Profil gewählt.' }) }
+Add-LateWire { $ui.BtnWrFullRepair.Add_Click({
     if (-not (Confirm-Ui "Komplett-Reparatur jetzt starten?`n`nLäuft OHNE weitere Rückfragen: Dienste auf Windows-Standard, DISM/SFC, Windows Update, Netzwerk, WMI, Store/Apps, Update-Blocker und alte angreifbare Treiber - mit Super-Log und Fehlerdaten-Paket. Am Ende startet der PC neu.`n`nEs öffnet sich ein eigenes Fenster." 'Warning')) { return }
     try { Start-Process powershell.exe -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -FullRepair' -f $PSCommandPath); $ui.StatusText.Text = 'Komplett-Reparatur gestartet - bitte das neue Fenster beachten.' } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnWrStatus.Add_Click({ Update-WrStatus })
-$ui.BtnWrSource.Add_Click({ Select-WrSource })
-$ui.BtnWrSourceClear.Add_Click({ $script:WrSource = ''; $script:WrIndex = 0; $ui.WrSource.Text = ''; $ui.WrIndex.Items.Clear(); $ui.WrSourceInfo.Text = 'Keine Reparaturquelle - DISM holt Ersatzteile aus Windows Update (braucht Internet).' })
+}) }
+Add-LateWire { $ui.BtnWrStatus.Add_Click({ Update-WrStatus }) }
+Add-LateWire { $ui.BtnWrSource.Add_Click({ Select-WrSource }) }
+Add-LateWire { $ui.BtnWrSourceClear.Add_Click({ $script:WrSource = ''; $script:WrIndex = 0; $ui.WrSource.Text = ''; $ui.WrIndex.Items.Clear(); $ui.WrSourceInfo.Text = 'Keine Reparaturquelle - DISM holt Ersatzteile aus Windows Update (braucht Internet).' }) }
 $ui.WrIndex.Add_SelectionChanged({ $wi = $ui.WrIndex.SelectedIndex; if ($wi -ge 0 -and $wi -lt @($script:WrSrcIdx).Count) { $script:WrIndex = [int]@($script:WrSrcIdx)[$wi] } })
-$ui.BtnWrCancel.Add_Click({ if ($script:Job) { New-Item -Path $script:Job.Cancel -ItemType File -Force | Out-Null; $ui.WrRunStep.Text = 'Wird nach dem aktuellen Schritt abgebrochen ...'; $ui.StatusText.Text = 'Wird abgebrochen ...' } })
-$ui.BtnWrOpenData.Add_Click({ Start-Process explorer.exe (Get-WrDataPath) })
-$ui.BtnWrToLog.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabLog })
-$ui.BtnWrNetScan.Add_Click({ Update-WrNetScan })
-$ui.BtnWrSvcScan.Add_Click({ Update-WrSvcScan })
-$ui.BtnWrToNetDiag.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabNetDiag })
-$ui.BtnWrFilterOff.Add_Click({ Invoke-WrFilterAction 'Off' })
-$ui.BtnWrFilterOn.Add_Click({ Invoke-WrFilterAction 'On' })
-$ui.BtnWrFilterAllOff.Add_Click({ Request-WrRun @('NetFilterOff') 'Fremde Netzwerkfilter lösen' $false })
-$ui.BtnWrFilterRemove.Add_Click({ Remove-WrFilterPackage })
-$ui.BtnWrAvUninst.Add_Click({
+Add-LateWire { $ui.BtnWrCancel.Add_Click({ if ($script:Job) { New-Item -Path $script:Job.Cancel -ItemType File -Force | Out-Null; $ui.WrRunStep.Text = 'Wird nach dem aktuellen Schritt abgebrochen ...'; $ui.StatusText.Text = 'Wird abgebrochen ...' } }) }
+Add-LateWire { $ui.BtnWrOpenData.Add_Click({ Start-Process explorer.exe (Get-WrDataPath) }) }
+Add-LateWire { $ui.BtnWrToLog.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabLog }) }
+Add-LateWire { $ui.BtnWrNetScan.Add_Click({ Update-WrNetScan }) }
+Add-LateWire { $ui.BtnWrSvcScan.Add_Click({ Update-WrSvcScan }) }
+Add-LateWire { $ui.BtnWrToNetDiag.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabNetDiag }) }
+Add-LateWire { $ui.BtnWrFilterOff.Add_Click({ Invoke-WrFilterAction 'Off' }) }
+Add-LateWire { $ui.BtnWrFilterOn.Add_Click({ Invoke-WrFilterAction 'On' }) }
+Add-LateWire { $ui.BtnWrFilterAllOff.Add_Click({ Request-WrRun @('NetFilterOff') 'Fremde Netzwerkfilter lösen' $false }) }
+Add-LateWire { $ui.BtnWrFilterRemove.Add_Click({ Remove-WrFilterPackage }) }
+Add-LateWire { $ui.BtnWrAvUninst.Add_Click({
     $wi = $ui.WrAvCombo.SelectedIndex
     if ($wi -lt 0 -or $wi -ge @($script:WrAvList).Count) { Show-UiError 'Kein Programm ausgewählt - zuerst "Netzwerk tief prüfen".'; return }
     $u = @($script:WrAvList)[$wi]
     $q = ('"{0}" mit dem Deinstallationsprogramm des Herstellers entfernen?{1}{1}Danach neu starten - Microsoft Defender übernimmt den Schutz automatisch.{2}' -f $u.Name, [Environment]::NewLine, $(if ($u.Name -match '(?i)panda') { [Environment]::NewLine + [Environment]::NewLine + 'Panda: Bleiben Reste (Filter NNSNAHSL in der Liste), hilft der "Panda Generic Uninstaller" von der Panda-/WatchGuard-Supportseite, danach hier "Treiberpaket entfernen".' } else { '' }))
     if (-not (Confirm-Ui $q)) { return }
     try { Start-WrUninstall $u.Uninstall; $ui.StatusText.Text = ('Deinstallation von {0} gestartet.' -f $u.Name) } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnWrAppsFeatures.Add_Click({ Start-Process 'ms-settings:appsfeatures' })
-$ui.BtnWrSvcFix.Add_Click({ $ui.WrChkSvcAll.IsChecked = $false; Request-WrRun (Get-WrSvcKeys) 'Dienste: Probleme beheben' $false })
-$ui.BtnWrSvcFixAll.Add_Click({ $ui.WrChkSvcAll.IsChecked = $true; Request-WrRun (Get-WrSvcKeys) 'Dienste: alle Abweichungen angleichen' $false })
+}) }
+Add-LateWire { $ui.BtnWrAppsFeatures.Add_Click({ Start-Process 'ms-settings:appsfeatures' }) }
+Add-LateWire { $ui.BtnWrSvcFix.Add_Click({ $ui.WrChkSvcAll.IsChecked = $false; Request-WrRun (Get-WrSvcKeys) 'Dienste: Probleme beheben' $false }) }
+Add-LateWire { $ui.BtnWrSvcFixAll.Add_Click({ $ui.WrChkSvcAll.IsChecked = $true; Request-WrRun (Get-WrSvcKeys) 'Dienste: alle Abweichungen angleichen' $false }) }
 function Get-WrSvcKeys {
     $k = @()
     if (@($script:WrSvcRows | Where-Object { $_.Gruppe -eq 'Netzwerk' }).Count) { $k += 'NetSvcDefaults' }
@@ -40531,30 +40542,30 @@ function Get-WrSvcKeys {
     if (-not $k.Count) { $k = @('NetSvcDefaults', 'SvcCore') }
     return $k
 }
-$ui.BtnWrDc0.Add_Click({ Set-WrDisabledComponents 0 })
-$ui.BtnWrDc20.Add_Click({ Set-WrDisabledComponents 0x20 })
-$ui.BtnWrBcastOn.Add_Click({
+Add-LateWire { $ui.BtnWrDc0.Add_Click({ Set-WrDisabledComponents 0 }) }
+Add-LateWire { $ui.BtnWrDc20.Add_Click({ Set-WrDisabledComponents 0x20 }) }
+Add-LateWire { $ui.BtnWrBcastOn.Add_Click({
     if (-not (Confirm-Ui ('DHCP-Broadcast-Wechsel einschalten?' + [Environment]::NewLine + [Environment]::NewLine + 'Bekommt Windows auf seine Adress-Anfrage keine Antwort, fragt es dann automatisch noch einmal mit umgeschaltetem Broadcast-Bit. Harmlos, wirkt ab dem nächsten Adapter-Neustart.'))) { return }
     try { Set-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters' -Name DhcpConnEnableBcastFlagToggle -Value 1 -Type DWord -ErrorAction Stop; $ui.StatusText.Text = 'DHCP-Broadcast-Wechsel eingeschaltet.'; Update-WrNetScan } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnWrCbs.Add_Click({ Update-WrCbs })
-$ui.BtnWrCbsOpen.Add_Click({
+}) }
+Add-LateWire { $ui.BtnWrCbs.Add_Click({ Update-WrCbs }) }
+Add-LateWire { $ui.BtnWrCbsOpen.Add_Click({
     try {
         $src = Join-Path $env:windir 'Logs\CBS\CBS.log'; $dst = Join-Path $env:TEMP ('CBS_{0:yyyyMMdd_HHmmss}.log' -f (Get-Date))
         $fs = New-Object IO.FileStream($src, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite, Delete')
         try { $out = [IO.File]::Create($dst); try { $fs.CopyTo($out) } finally { $out.Dispose() } } finally { $fs.Dispose() }
         Start-Process notepad.exe $dst
     } catch { Show-UiError ('CBS.log lässt sich nicht öffnen: ' + $_.Exception.Message) }
-})
-$ui.BtnWrEvents.Add_Click({ Update-WrEvents })
-$ui.BtnWrEventvwr.Add_Click({ Start-Process eventvwr.msc })
-$ui.BtnWrIpuPick.Add_Click({ $f = Select-IsoFile 'Windows-ISO für die Reparaturinstallation'; if ($f) { $script:WrIpuIso = $f; $ui.WrIpuIso.Text = $f; Test-WrIpuIso } })
-$ui.BtnWrIpuMedia.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabMedia })
-$ui.BtnWrIpuCheck.Add_Click({ Test-WrIpuIso })
-$ui.BtnWrIpuStart.Add_Click({ Start-WrIpu })
-$ui.BtnWrHistRefresh.Add_Click({ Update-WrHistory })
+}) }
+Add-LateWire { $ui.BtnWrEvents.Add_Click({ Update-WrEvents }) }
+Add-LateWire { $ui.BtnWrEventvwr.Add_Click({ Start-Process eventvwr.msc }) }
+Add-LateWire { $ui.BtnWrIpuPick.Add_Click({ $f = Select-IsoFile 'Windows-ISO für die Reparaturinstallation'; if ($f) { $script:WrIpuIso = $f; $ui.WrIpuIso.Text = $f; Test-WrIpuIso } }) }
+Add-LateWire { $ui.BtnWrIpuMedia.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabMedia }) }
+Add-LateWire { $ui.BtnWrIpuCheck.Add_Click({ Test-WrIpuIso }) }
+Add-LateWire { $ui.BtnWrIpuStart.Add_Click({ Start-WrIpu }) }
+Add-LateWire { $ui.BtnWrHistRefresh.Add_Click({ Update-WrHistory }) }
 $ui.WrHistGrid.Add_MouseDoubleClick({ $h = $ui.WrHistGrid.SelectedItem; if ($h -and $h.Log -and (Test-Path -LiteralPath $h.Log)) { Start-Process notepad.exe ('"{0}"' -f $h.Log) } elseif ($h) { $ui.StatusText.Text = 'Zu diesem Lauf gibt es kein Protokoll mehr.' } })
-$ui.BtnWrConsole.Add_Click({ try { Start-Process powershell.exe -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -WinRepair' -f $PSCommandPath) } catch { Show-UiError $_.Exception.Message } })
+Add-LateWire { $ui.BtnWrConsole.Add_Click({ try { Start-Process powershell.exe -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -WinRepair' -f $PSCommandPath) } catch { Show-UiError $_.Exception.Message } }) }
 $ui.Tabs.Add_SelectionChanged({
     param($s, $ev)
     if ($ev.OriginalSource -eq $s -and $s.SelectedItem -eq $ui.TabWinRepair -and -not $script:WrLoaded) {
@@ -40622,13 +40633,13 @@ function Update-TbAutoUi {
     }
     if ($s.Running) { $script:TbAutoWasRunning = $true }
 }
-$ui.BtnTbAutoNow.Add_Click({ Start-TbAutoSync -Force })
-$ui.BtnTbAutoLog.Add_Click({ $lf = Join-Path (Get-TbDir) 'sync.log'; if (Test-Path -LiteralPath $lf) { Start-Process notepad.exe ('"{0}"' -f $lf) } else { $ui.StatusText.Text = 'Noch kein Protokoll vorhanden.' } })
-$ui.TbAutoOn.Add_Click({
+Add-LateWire { $ui.BtnTbAutoNow.Add_Click({ Start-TbAutoSync -Force }) }
+Add-LateWire { $ui.BtnTbAutoLog.Add_Click({ $lf = Join-Path (Get-TbDir) 'sync.log'; if (Test-Path -LiteralPath $lf) { Start-Process notepad.exe ('"{0}"' -f $lf) } else { $ui.StatusText.Text = 'Noch kein Protokoll vorhanden.' } }) }
+Add-LateWire { $ui.TbAutoOn.Add_Click({
     $off = Join-Path (Get-TbDir) 'autosync.off'
     try { New-Item -Path (Get-TbDir) -ItemType Directory -Force | Out-Null; if ($ui.TbAutoOn.IsChecked) { Remove-Item -LiteralPath $off -Force -ErrorAction SilentlyContinue; Start-TbAutoSync } else { Set-Content -LiteralPath $off -Value 'aus' -Encoding ASCII } } catch { }
     Update-TbAutoUi
-})
+}) }
 $script:TbAutoTimer = New-Object System.Windows.Threading.DispatcherTimer
 $script:TbAutoTimer.Interval = [TimeSpan]::FromSeconds(20)
 $script:TbAutoTicks = 0
@@ -40778,7 +40789,7 @@ if ($edMode -notin 'Lite', 'Voll') {
 }
 
 if ($Script:IsLite) { try { Set-LiteView $true } catch { } }
-$ui.BtnLiteToggle.Add_Click({
+Add-LateWire { $ui.BtnLiteToggle.Add_Click({
     $on = -not $Script:IsLite
     $files = @(Join-Path $DataDir 'lite.txt'); if ($PSScriptRoot -and ($PSScriptRoot.TrimEnd('\') -ne $DataDir.TrimEnd('\'))) { $files += (Join-Path $PSScriptRoot 'lite.txt') }
     try {
@@ -40788,11 +40799,11 @@ $ui.BtnLiteToggle.Add_Click({
         try { $ef = Join-Path $DataDir 'edition.txt'; if (Test-Path -LiteralPath $ef) { $em = ([string](Get-Content -LiteralPath $ef -Raw)).Trim(); if ($em -in 'Lite', 'Voll') { Set-Content -LiteralPath $ef -Value $(if ($on) { 'Lite' } else { 'Voll' }) -Encoding ASCII } } } catch { }
         $ui.StatusText.Text = $(if ($on) { 'Lite-Ansicht eingeschaltet.' } else { 'Volle Ansicht eingeschaltet.' })
     } catch { Show-UiError $_.Exception.Message }
-})
+}) }
 $Script:StartDetail.Add([pscustomobject]@{ Z = 40302; T = 'Sprache (Version 14)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Sprache (Version 14)
 try { foreach ($it in $ui.LangBox.Items) { if ([string]$it.Tag -eq $script:UiLang) { $ui.LangBox.SelectedItem = $it } }; $ui.StabLangInfo.Text = Get-LangStatusText } catch { }
-$ui.BtnLangApply.Add_Click({
+Add-LateWire { $ui.BtnLangApply.Add_Click({
     $c = [string]$ui.LangBox.SelectedItem.Tag
     if (-not $c -or $c -eq $script:UiLang) { $ui.StatusText.Text = 'Diese Sprache ist bereits aktiv.'; return }
     if ($c -ne 'de-DE' -and -not (Get-LangFile $c)) {
@@ -40802,10 +40813,10 @@ $ui.BtnLangApply.Add_Click({
     Set-UiLang $c
     if ($script:Job) { $ui.StatusText.Text = 'Die Sprache wird beim nächsten Start von PC-Tools übernommen.'; return }
     if (Confirm-Ui 'Die neue Sprache wird nach einem Neustart von PC-Tools aktiv. Jetzt neu starten?') { try { $script:Restarting = $true; $null = Start-HiddenPS $PSCommandPath; $window.Close() } catch { Show-UiError $_.Exception.Message } }
-})
-$ui.BtnLangReport.Add_Click({ Open-LangReport })
+}) }
+Add-LateWire { $ui.BtnLangReport.Add_Click({ Open-LangReport }) }
 try { Update-LangFileBg } catch { }
-$ui.BtnEdAsk.Add_Click({ try { Set-Content -LiteralPath (Join-Path $DataDir 'edition.txt') -Value 'Fragen' -Encoding ASCII; $ui.StatusText.Text = 'Beim nächsten Start erscheint wieder die Auswahl Lite / Vollversion.' } catch { Show-UiError $_.Exception.Message } })
+Add-LateWire { $ui.BtnEdAsk.Add_Click({ try { Set-Content -LiteralPath (Join-Path $DataDir 'edition.txt') -Value 'Fragen' -Encoding ASCII; $ui.StatusText.Text = 'Beim nächsten Start erscheint wieder die Auswahl Lite / Vollversion.' } catch { Show-UiError $_.Exception.Message } }) }
 $Script:StartDetail.Add([pscustomobject]@{ Z = 40318; T = 'Hilfe holen und Einfach-Modus (14.2)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Hilfe holen und Einfach-Modus (14.2)
 function Start-HelpRequest {
@@ -40864,8 +40875,8 @@ function Start-HelpRequest {
         if ($ui.SimpleState) { $ui.SimpleState.Text = $ui.StatusText.Text }
     }
 }
-$ui.BtnScHelp.Add_Click({ try { Start-HelpRequest } catch { Show-UiError ('Hilfe holen: ' + $_.Exception.Message) } })
-$ui.BtnHelpTry.Add_Click({ try { try { Save-PflegeConfig (Get-ConfigFromUi) } catch { }; Start-HelpRequest } catch { Show-UiError ('Hilfe holen: ' + $_.Exception.Message) } })
+Add-LateWire { $ui.BtnScHelp.Add_Click({ try { Start-HelpRequest } catch { Show-UiError ('Hilfe holen: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnHelpTry.Add_Click({ try { try { Save-PflegeConfig (Get-ConfigFromUi) } catch { }; Start-HelpRequest } catch { Show-UiError ('Hilfe holen: ' + $_.Exception.Message) } }) }
 $ui.Help_Mail.Add_LostFocus({ try { $c = Read-PflegeConfig; $c.Help | Add-Member -NotePropertyName Mail -NotePropertyValue ([string]$ui.Help_Mail.Text).Trim() -Force; Save-PflegeConfig $c } catch { } })
 $script:SimpleFile = Join-Path $DataDir 'einfach.txt'
 $script:SimpleWasBusy = $false; $script:SimpleScAsk = [datetime]::MinValue
@@ -40905,17 +40916,17 @@ function Set-SimpleMode([bool]$On) {
     if ($On) { $simpleTimer.Start(); Update-SimpleView } else { $simpleTimer.Stop(); $ui.StatusText.Text = 'Normale Ansicht. Den Einfach-Modus gibt es unter Einstellungen > Stabilität.' }
 }
 $simpleTimer.Add_Tick({ try { Update-SimpleView } catch { } })
-$ui.BtnSimpleFix.Add_Click({
+Add-LateWire { $ui.BtnSimpleFix.Add_Click({
     try {
         if (-not $script:ScLast) { Show-UiError 'Der Zustand wird noch geprüft - bitte gleich noch einmal klicken.'; return }
         $ui.SimpleState.Text = ''
         Start-ScFixAll
         Update-SimpleView
     } catch { Show-UiError ('Alles reparieren: ' + $_.Exception.Message) }
-})
-$ui.BtnSimpleHelp.Add_Click({ try { Start-HelpRequest } catch { Show-UiError ('Hilfe holen: ' + $_.Exception.Message) } })
-$ui.BtnSimpleExit.Add_Click({ Set-SimpleMode $false })
-$ui.BtnSimpleOn.Add_Click({ Set-SimpleMode $true })
+}) }
+Add-LateWire { $ui.BtnSimpleHelp.Add_Click({ try { Start-HelpRequest } catch { Show-UiError ('Hilfe holen: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnSimpleExit.Add_Click({ Set-SimpleMode $false }) }
+Add-LateWire { $ui.BtnSimpleOn.Add_Click({ Set-SimpleMode $true }) }
 if (Test-Path -LiteralPath $script:SimpleFile) { try { Set-SimpleMode $true } catch { } }
 function Update-StabInfo {
     $pv = Get-PflegeVorversion
@@ -40923,19 +40934,19 @@ function Update-StabInfo {
     $ui.StabInfo.Text = ('Installiert: {0}{1}  ·  gesicherte Vorversion: {2}{3}' -f $AppVersion, $(if ($Script:IsLite) { ' Lite' } else { '' }), $(if ($pv) { $pv } else { 'keine (entsteht beim nächsten Update)' }), $(if ($sk.Count) { '  ·  zurückgenommene Versionen: ' + ($sk -join ', ') } else { '' }))
     $ui.BtnRollback.IsEnabled = [bool]($pv -and $pv -ne $AppVersion)
 }
-$ui.BtnRollback.Add_Click({
+Add-LateWire { $ui.BtnRollback.Add_Click({
     $pv = Get-PflegeVorversion
     if (-not $pv) { return }
     if ($script:Job) { Show-UiError 'Bitte warten, bis die laufende Aufgabe fertig ist.'; return }
     if (-not (Confirm-Ui ("Zurück auf Version {0}?`n`nVersion {1} wird danach nicht mehr automatisch installiert - erst die nächste neuere Version. PC-Tools startet neu." -f $pv, $AppVersion))) { return }
     try { $null = Restore-PflegeVorversion 'von Hand zurückgesetzt'; $script:Restarting = $true; $null = Start-HiddenPS $PSCommandPath; $window.Close() } catch { Show-UiError ('Zurücksetzen nicht möglich: ' + $_.Exception.Message) }
-})
-$ui.BtnErrLog.Add_Click({
+}) }
+Add-LateWire { $ui.BtnErrLog.Add_Click({
     $l = @($script:GuiErrLog, (Join-Path (Join-Path $DataDir 'Logs') 'Update-Verlauf.log')) | Where-Object { Test-Path -LiteralPath $_ }
     if (-not $l.Count) { $ui.StatusText.Text = 'Keine Fehler protokolliert - bestens.'; return }
     foreach ($x in $l) { Start-Process notepad.exe ('"{0}"' -f $x) }
-})
-$ui.BtnSelfTest.Add_Click({ Start-SelfTest })
+}) }
+Add-LateWire { $ui.BtnSelfTest.Add_Click({ Start-SelfTest }) }
 function Start-SelfTest {
     $ui.BtnSelfTest.IsEnabled = $false; $ui.SelfTestInfo.Text = 'Selbsttest läuft (ca. 10-20 Sekunden) ...'
     $srcVer = if ($script:UpdManifest) { [string]$script:UpdManifest.Version } else { '' }
@@ -41363,20 +41374,20 @@ function Get-InstalledBackupTools {
     } catch { }
     return , $found.ToArray()
 }
-$ui.BtnFbToolsScan.Add_Click({
+Add-LateWire { $ui.BtnFbToolsScan.Add_Click({
     $t = @(Get-InstalledBackupTools)
     $ui.FbToolsState.Text = if ($t.Count) { 'Gefundene Backup-Programme: ' + ($t -join ', ') + '. (Die Komplettsicherung oben läuft unabhängig davon.)' } else { 'Kein zusätzliches Backup-Programm gefunden - die eingebaute Komplettsicherung oben genügt für ein vollständiges Backup.' }
-})
-$ui.BtnFbGetAomei.Add_Click({ Start-Process 'https://www.ubackup.com/free-backup-software.html'; $ui.StatusText.Text = 'AOMEI Backupper Standard (kostenlos) - Seite geöffnet.' })
-$ui.BtnFbGetVeeam.Add_Click({ Start-Process 'https://www.veeam.com/windows-endpoint-server-backup-free.html'; $ui.StatusText.Text = 'Veeam Agent für Windows (Free) - Seite geöffnet.' })
-$ui.BtnFbGetHasleo.Add_Click({ Start-Process 'https://www.easyuefi.com/backup-software/backup-suite-free.html'; $ui.StatusText.Text = 'Hasleo Backup Suite Free - Seite geöffnet.' })
-$ui.BtnFbGetDuplicati.Add_Click({ Start-Process 'https://duplicati.com/'; $ui.StatusText.Text = 'Duplicati (Open Source) - Seite geöffnet.' })
-$ui.BtnFbRun.Add_Click({ try { Start-FbRun } catch { Show-UiError ('Komplettsicherung: ' + $_.Exception.Message) } })
-$ui.BtnFbVerify.Add_Click({ try { Start-Run -Parts @('FullBackupVerify') -Job @{ Deep = $false } } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnFbVerifyDeep.Add_Click({ try { if (Confirm-Ui "Die neueste Sicherung schreibgeschützt einbinden und prüfen, ob Windows darin lesbar ist?`n`nDauert 1-5 Minuten (bei NAS länger). An der Sicherung wird nichts verändert.") { Start-Run -Parts @('FullBackupVerify') -Job @{ Deep = $true } } } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnFbRefresh.Add_Click({ Update-FbStatus })
-$ui.BtnFbTargetTest.Add_Click({ $script:FbIncBuilt = ''; Update-FbStatus })
-$ui.BtnFbTargetBrowse.Add_Click({
+}) }
+Add-LateWire { $ui.BtnFbGetAomei.Add_Click({ Start-Process 'https://www.ubackup.com/free-backup-software.html'; $ui.StatusText.Text = 'AOMEI Backupper Standard (kostenlos) - Seite geöffnet.' }) }
+Add-LateWire { $ui.BtnFbGetVeeam.Add_Click({ Start-Process 'https://www.veeam.com/windows-endpoint-server-backup-free.html'; $ui.StatusText.Text = 'Veeam Agent für Windows (Free) - Seite geöffnet.' }) }
+Add-LateWire { $ui.BtnFbGetHasleo.Add_Click({ Start-Process 'https://www.easyuefi.com/backup-software/backup-suite-free.html'; $ui.StatusText.Text = 'Hasleo Backup Suite Free - Seite geöffnet.' }) }
+Add-LateWire { $ui.BtnFbGetDuplicati.Add_Click({ Start-Process 'https://duplicati.com/'; $ui.StatusText.Text = 'Duplicati (Open Source) - Seite geöffnet.' }) }
+Add-LateWire { $ui.BtnFbRun.Add_Click({ try { Start-FbRun } catch { Show-UiError ('Komplettsicherung: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnFbVerify.Add_Click({ try { Start-Run -Parts @('FullBackupVerify') -Job @{ Deep = $false } } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnFbVerifyDeep.Add_Click({ try { if (Confirm-Ui "Die neueste Sicherung schreibgeschützt einbinden und prüfen, ob Windows darin lesbar ist?`n`nDauert 1-5 Minuten (bei NAS länger). An der Sicherung wird nichts verändert.") { Start-Run -Parts @('FullBackupVerify') -Job @{ Deep = $true } } } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnFbRefresh.Add_Click({ Update-FbStatus }) }
+Add-LateWire { $ui.BtnFbTargetTest.Add_Click({ $script:FbIncBuilt = ''; Update-FbStatus }) }
+Add-LateWire { $ui.BtnFbTargetBrowse.Add_Click({
     try {
         Add-Type -AssemblyName System.Windows.Forms
         $dlg = New-Object System.Windows.Forms.FolderBrowserDialog; $dlg.Description = 'Ziel der Komplettsicherung: Laufwerk der externen Festplatte oder Ordner einer Netzwerkfreigabe'
@@ -41387,9 +41398,9 @@ $ui.BtnFbTargetBrowse.Add_Click({
         $ui.FullBackup_Target.Text = $(if ($tg.IsNas) { $dlg.SelectedPath.TrimEnd('\') } else { $tg.Path })
         $script:FbIncBuilt = ''; Update-FbStatus
     } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnFbDriveUse.Add_Click({ $ci = $ui.FbDriveCombo.SelectedItem; if ($ci -and $ci.Tag) { $ui.FullBackup_Target.Text = [string]$ci.Tag; $script:FbIncBuilt = ''; Update-FbStatus } })
-$ui.BtnFbNasSave.Add_Click({
+}) }
+Add-LateWire { $ui.BtnFbDriveUse.Add_Click({ $ci = $ui.FbDriveCombo.SelectedItem; if ($ci -and $ci.Tag) { $ui.FullBackup_Target.Text = [string]$ci.Tag; $script:FbIncBuilt = ''; Update-FbStatus } }) }
+Add-LateWire { $ui.BtnFbNasSave.Add_Click({
     $u = $ui.FullBackup_NasUser.Text.Trim(); $p = $ui.FbNasPwd.Password
     if (-not $u -or -not $p) { Show-UiError 'Bitte NAS-Benutzer und Kennwort eingeben.'; return }
     try {
@@ -41399,22 +41410,22 @@ $ui.BtnFbNasSave.Add_Click({
         $ui.FbNasInfo.Text = 'Zugang gespeichert (verschlüsselt, nur für SYSTEM und Administratoren dieses PCs lesbar). Die geplante Sicherung meldet sich damit am NAS an.'
         Update-FbStatus -NoVersions
     } catch { Show-UiError $_.Exception.Message }
-})
+}) }
 $ui.FullBackup_Target.Add_LostFocus({ try { $null = Update-FbVerdictUi } catch { } })
-$ui.FullBackup_NasVersions.Add_Click({ try { $null = Update-FbVerdictUi } catch { } })
+Add-LateWire { $ui.FullBackup_NasVersions.Add_Click({ try { $null = Update-FbVerdictUi } catch { } }) }
 $ui.FullBackup_Frequency.Add_SelectionChanged({ $ui.FbMonthPanel.Visibility = $(if ($ui.FullBackup_Frequency.SelectedItem -and [string]$ui.FullBackup_Frequency.SelectedItem.Content -eq 'Monatlich') { 'Visible' } else { 'Collapsed' }) })
-$ui.BtnFbVerRead.Add_Click({ Update-FbStatus })
-$ui.BtnFbVerOpen.Add_Click({
+Add-LateWire { $ui.BtnFbVerRead.Add_Click({ Update-FbStatus }) }
+Add-LateWire { $ui.BtnFbVerOpen.Add_Click({
     $row = $ui.FbVerGrid.SelectedItem
     $p = $(if ($row -and $row.Folder) { [string]$row.Folder } else { $tg = ConvertTo-FbTarget $ui.FullBackup_Target.Text; $(if ($tg.Valid) { $(if ($tg.IsNas) { $tg.Path } else { $tg.Path + '\WindowsImageBackup' }) } else { '' }) })
     if ($p -and (Test-Path -LiteralPath $p)) { Start-Process explorer.exe -ArgumentList ('"{0}"' -f $p) } else { Show-UiError 'Ordner nicht gefunden - Ziel angeschlossen?' }
-})
-$ui.BtnFbPrune.Add_Click({
+}) }
+Add-LateWire { $ui.BtnFbPrune.Add_Click({
     $k = 0; [void][int]::TryParse(([string]$ui.FullBackup_Keep.Text).Trim(), [ref]$k)
     if ($k -lt 1) { Show-UiError 'Bitte bei "Versionen behalten" eine Zahl ab 1 eintragen.'; return }
     if (Confirm-Ui ("Ältere Versionen der Komplettsicherung entfernen und nur die neuesten {0} behalten?`n`nDas kann nicht rückgängig gemacht werden. Die neueste Version wird nie gelöscht." -f $k) 'Warning') { try { Start-Run -Parts @('FullBackupPrune') -Job @{ Keep = $k } } catch { Show-UiError $_.Exception.Message } }
-})
-$ui.BtnFbSchedSave.Add_Click({
+}) }
+Add-LateWire { $ui.BtnFbSchedSave.Add_Click({
     try {
         $cfg = Get-ConfigFromUi
         if ($cfg.FullBackup.Enabled) { $tm = [datetime]::MinValue; if (-not [datetime]::TryParseExact(([string]$cfg.FullBackup.Time).Trim(), 'HH:mm', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$tm)) { Show-UiError 'Uhrzeit bitte im Format HH:mm angeben, z.B. 20:00'; return } }
@@ -41423,33 +41434,33 @@ $ui.BtnFbSchedSave.Add_Click({
         $ui.StatusText.Text = 'Einstellungen der Komplettsicherung gespeichert.' + $msg
         Update-FbStatus -NoVersions
     } catch { Show-UiError ('Zeitplan: ' + $_.Exception.Message) }
-})
-$ui.BtnFbTaskRun.Add_Click({
+}) }
+Add-LateWire { $ui.BtnFbTaskRun.Add_Click({
     try {
         if (-not (Get-ScheduledTask -TaskName $FbTaskName -ErrorAction SilentlyContinue)) { Show-UiError 'Die geplante Aufgabe gibt es noch nicht - Zeitplan einschalten und speichern.'; return }
         if (-not (Confirm-Ui 'Die geplante Aufgabe jetzt starten? Sie läuft unsichtbar als SYSTEM - genau wie zur geplanten Zeit. Fortschritt: Datenordner > Logs > Komplettsicherung_....log')) { return }
         Start-ScheduledTask -TaskName $FbTaskName -ErrorAction Stop
         $ui.StatusText.Text = 'Komplettsicherung läuft als geplante Aufgabe im Hintergrund.'
     } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnFbPkgWrite.Add_Click({ try { Start-Run -Parts @('FullBackupPackage') -Job @{ Force = $true; Source = $(if ([string]$ui.FullBackup_PkgSource.SelectedItem.Content -like '*ISO*') { 'ISO' } else { 'WinRE' }) } } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnFbPkgOpen.Add_Click({ $pr = Get-FbPackageRoot $ui.FullBackup_Target.Text $env:COMPUTERNAME $FbPkgFolder; if ($pr -and (Test-Path -LiteralPath $pr)) { Start-Process explorer.exe -ArgumentList ('"{0}"' -f $pr) } else { Show-UiError 'Es gibt noch kein Wiederherstellungspaket am Ziel - "Paket jetzt schreiben".' } })
-$ui.BtnFbStick.Add_Click({ try { Start-FbStickUpdate } catch { Show-UiError ('Notfall-Stick: ' + $_.Exception.Message) } })
-$ui.BtnFbStickPage.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabRescue })
-$ui.BtnFbReboot.Add_Click({
+}) }
+Add-LateWire { $ui.BtnFbPkgWrite.Add_Click({ try { Start-Run -Parts @('FullBackupPackage') -Job @{ Force = $true; Source = $(if ([string]$ui.FullBackup_PkgSource.SelectedItem.Content -like '*ISO*') { 'ISO' } else { 'WinRE' }) } } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnFbPkgOpen.Add_Click({ $pr = Get-FbPackageRoot $ui.FullBackup_Target.Text $env:COMPUTERNAME $FbPkgFolder; if ($pr -and (Test-Path -LiteralPath $pr)) { Start-Process explorer.exe -ArgumentList ('"{0}"' -f $pr) } else { Show-UiError 'Es gibt noch kein Wiederherstellungspaket am Ziel - "Paket jetzt schreiben".' } }) }
+Add-LateWire { $ui.BtnFbStick.Add_Click({ try { Start-FbStickUpdate } catch { Show-UiError ('Notfall-Stick: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnFbStickPage.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabRescue }) }
+Add-LateWire { $ui.BtnFbReboot.Add_Click({
     $txt = "Der PC startet jetzt neu in die Windows-Wiederherstellungsumgebung (erweiterte Startoptionen).`n`nDort: Problembehandlung > Erweiterte Optionen > Weitere Wiederherstellungsoptionen anzeigen > Systemimage-Wiederherstellung.`n`nVorher: alle Programme schließen und Dateien speichern, die Sicherungsfestplatte anschließen und - falls BitLocker aktiv ist - den Wiederherstellungsschlüssel bereithalten (aka.ms/myrecoverykey).`n`nJetzt neu starten?"
     if (Confirm-Ui $txt 'Warning') { try { & shutdown.exe /r /o /t 0 } catch { Show-UiError $_.Exception.Message } }
-})
-$ui.BtnFbMount.Add_Click({ try { Start-FbMount } catch { $ui.BtnFbMount.IsEnabled = $true; Show-UiError $_.Exception.Message } })
-$ui.BtnFbUnmount.Add_Click({ try { Stop-FbMount } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnFbReadme.Add_Click({ try { Open-FbReadme } catch { Show-UiError $_.Exception.Message } })
+}) }
+Add-LateWire { $ui.BtnFbMount.Add_Click({ try { Start-FbMount } catch { $ui.BtnFbMount.IsEnabled = $true; Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnFbUnmount.Add_Click({ try { Stop-FbMount } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnFbReadme.Add_Click({ try { Open-FbReadme } catch { Show-UiError $_.Exception.Message } }) }
 $ui.FbHistGrid.Add_SelectionChanged({ $row = $ui.FbHistGrid.SelectedItem; if ($row) { try { Show-FbHelp $row.Raw } catch { } } })
-$ui.BtnFbHistLog.Add_Click({
+Add-LateWire { $ui.BtnFbHistLog.Add_Click({
     $row = $ui.FbHistGrid.SelectedItem; if (-not $row -and @($script:FbHistRows).Count) { $row = @($script:FbHistRows)[0] }
     $lf = $(if ($row) { [string]$row.Raw.Log } else { '' })
     if ($lf -and (Test-Path -LiteralPath $lf)) { Start-Process notepad.exe -ArgumentList ('"{0}"' -f $lf) } else { Show-UiError 'Zu diesem Lauf gibt es kein Protokoll (mehr).' }
-})
-$ui.BtnFbHistDir.Add_Click({ $p = Join-Path $DataDir 'Komplettsicherung'; New-Item $p -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null; Start-Process explorer.exe -ArgumentList ('"{0}"' -f $p) })
+}) }
+Add-LateWire { $ui.BtnFbHistDir.Add_Click({ $p = Join-Path $DataDir 'Komplettsicherung'; New-Item $p -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null; Start-Process explorer.exe -ArgumentList ('"{0}"' -f $p) }) }
 $ui.FbTimeline.Add_SizeChanged({ param($s, $e) if ($e.WidthChanged) { try { Update-FbTimeline } catch { } } })
 $ui.Tabs.Add_SelectionChanged({
     param($s, $e)
@@ -41670,18 +41681,18 @@ function Set-CcProfile([string]$Mode) {
         default       { 'Profil: Sicher - nur Caches, Temp-Dateien und Protokolle, die automatisch neu entstehen. Keine Anmeldungen, kein Verlauf.' }
     }
 }
-$ui.BtnCcProfSafe.Add_Click({ Set-CcProfile 'Sicher' })
-$ui.BtnCcProfDeep.Add_Click({ Set-CcProfile 'Gründlich' })
-$ui.BtnCcProfPriv.Add_Click({ Set-CcProfile 'Datenschutz' })
-$ui.BtnCcProfOwn.Add_Click({ Set-CcProfile 'Eigene' })
-$ui.BtnCcNone.Add_Click({ Set-CcSelection @(); $ui.CcProfInfo.Text = 'Keine Auswahl.' })
-$ui.BtnCcSaveOwn.Add_Click({
+Add-LateWire { $ui.BtnCcProfSafe.Add_Click({ Set-CcProfile 'Sicher' }) }
+Add-LateWire { $ui.BtnCcProfDeep.Add_Click({ Set-CcProfile 'Gründlich' }) }
+Add-LateWire { $ui.BtnCcProfPriv.Add_Click({ Set-CcProfile 'Datenschutz' }) }
+Add-LateWire { $ui.BtnCcProfOwn.Add_Click({ Set-CcProfile 'Eigene' }) }
+Add-LateWire { $ui.BtnCcNone.Add_Click({ Set-CcSelection @(); $ui.CcProfInfo.Text = 'Keine Auswahl.' }) }
+Add-LateWire { $ui.BtnCcSaveOwn.Add_Click({
     $ids = @(Get-CcSelectedIds)
     if (-not $ids.Count) { Show-UiError 'Bitte zuerst mindestens einen Bereich ankreuzen.'; return }
     $ui.Cleaner_Items.Text = ($ids -join ',')
     try { Save-PflegeConfig (Get-ConfigFromUi); $ui.CcProfInfo.Text = 'Eigene Auswahl mit {0} Bereichen gespeichert.' -f $ids.Count; $ui.StatusText.Text = $ui.CcProfInfo.Text } catch { Show-UiError ('Speichern nicht möglich: ' + $_.Exception.Message) }
-})
-$ui.Cleaner_InSchedule.Add_Click({ try { Save-PflegeConfig (Get-ConfigFromUi); $ui.StatusText.Text = $(if ($ui.Cleaner_InSchedule.IsChecked) { 'PC-Reiniger läuft ab jetzt bei der automatischen Pflege mit.' } else { 'PC-Reiniger läuft nicht mehr bei der automatischen Pflege mit.' }) } catch { } })
+}) }
+Add-LateWire { $ui.Cleaner_InSchedule.Add_Click({ try { Save-PflegeConfig (Get-ConfigFromUi); $ui.StatusText.Text = $(if ($ui.Cleaner_InSchedule.IsChecked) { 'PC-Reiniger läuft ab jetzt bei der automatischen Pflege mit.' } else { 'PC-Reiniger läuft nicht mehr bei der automatischen Pflege mit.' }) } catch { } }) }
 $ui.Cleaner_KeepCookies.Add_LostFocus({ try { Save-PflegeConfig (Get-ConfigFromUi) } catch { } })
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 41185; T = 'Analyse'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
@@ -41772,7 +41783,7 @@ function Build-CcChart($Top, $Groups) {
         [void]$ui.CcGroupSum.Children.Add($chip)
     }
 }
-$ui.BtnCcAnalyze.Add_Click({ try { Start-CcAnalyze } catch { $script:CcBusy = $false; Show-UiError ('Analyse nicht möglich: ' + $_.Exception.Message) } })
+Add-LateWire { $ui.BtnCcAnalyze.Add_Click({ try { Start-CcAnalyze } catch { $script:CcBusy = $false; Show-UiError ('Analyse nicht möglich: ' + $_.Exception.Message) } }) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 41274; T = 'Reinigen (läuft als Engine-Teil CleanerRun)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Reinigen (läuft als Engine-Teil CleanerRun)
@@ -41822,7 +41833,7 @@ function Start-CcClean {
     }
     Start-CcCleanRun $ids
 }
-$ui.BtnCcClean.Add_Click({ try { Start-CcClean } catch { Show-UiError ('Reinigung nicht möglich: ' + $_.Exception.Message) } })
+Add-LateWire { $ui.BtnCcClean.Add_Click({ try { Start-CcClean } catch { Show-UiError ('Reinigung nicht möglich: ' + $_.Exception.Message) } }) }
 function Complete-CcJob {
     Update-CcTiles
     $st = Get-CcState $CcStateFile
@@ -41849,15 +41860,15 @@ $script:CcTimer.Start()
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 41345; T = 'Kacheln und Querverweise'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Kacheln und Querverweise
-$ui.CcTileSpace.Add_Click({ $ui.CcNavClean.IsChecked = $true })
-$ui.CcTileReg.Add_Click({ $ui.CcNavReg.IsChecked = $true })
-$ui.CcTileAuto.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabTune })
-$ui.CcTilePrg.Add_Click({ $ui.CcNavPrg.IsChecked = $true })
-$ui.CcTileExt.Add_Click({ $ui.CcNavExt.IsChecked = $true })
-$ui.BtnCcGoClean.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabClean })
-$ui.BtnCcGoSpace.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabSpace })
-$ui.BtnCcGoPrivacy.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabPrivacy })
-$ui.BtnCcCtxTune.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabTune })
+Add-LateWire { $ui.CcTileSpace.Add_Click({ $ui.CcNavClean.IsChecked = $true }) }
+Add-LateWire { $ui.CcTileReg.Add_Click({ $ui.CcNavReg.IsChecked = $true }) }
+Add-LateWire { $ui.CcTileAuto.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabTune }) }
+Add-LateWire { $ui.CcTilePrg.Add_Click({ $ui.CcNavPrg.IsChecked = $true }) }
+Add-LateWire { $ui.CcTileExt.Add_Click({ $ui.CcNavExt.IsChecked = $true }) }
+Add-LateWire { $ui.BtnCcGoClean.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabClean }) }
+Add-LateWire { $ui.BtnCcGoSpace.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabSpace }) }
+Add-LateWire { $ui.BtnCcGoPrivacy.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabPrivacy }) }
+Add-LateWire { $ui.BtnCcCtxTune.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabTune }) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 41356; T = 'Registry'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Registry
@@ -41918,13 +41929,13 @@ function Invoke-CcRegFixUi {
 function Update-CcRegBackups {
     try { Set-GridItems $ui.CcRegBakGrid @(Get-CcRegBackups $CcRegBackupRoot | ForEach-Object { $_ }) } catch { }
 }
-$ui.BtnCcRegScan.Add_Click({ try { Start-CcRegScan } catch { $script:CcRegBusy = $false; Show-UiError ('Suche nicht möglich: ' + $_.Exception.Message) } })
-$ui.BtnCcRegFix.Add_Click({ try { Invoke-CcRegFixUi } catch { Show-UiError ('Nicht möglich: ' + $_.Exception.Message) } })
-$ui.BtnCcRegAll.Add_Click({ foreach ($x in @($ui.CcRegGrid.ItemsSource)) { $x.Sel = $true }; $ui.CcRegGrid.Items.Refresh() })
-$ui.BtnCcRegNone.Add_Click({ foreach ($x in @($ui.CcRegGrid.ItemsSource)) { $x.Sel = $false }; $ui.CcRegGrid.Items.Refresh() })
-$ui.BtnCcRegBakRefresh.Add_Click({ Update-CcRegBackups })
-$ui.BtnCcRegBakOpen.Add_Click({ $b = $ui.CcRegBakGrid.SelectedItem; $d = if ($b) { $b.Dir } else { $CcRegBackupRoot }; New-Item -Path $d -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null; Start-Process explorer.exe $d })
-$ui.BtnCcRegRestore.Add_Click({
+Add-LateWire { $ui.BtnCcRegScan.Add_Click({ try { Start-CcRegScan } catch { $script:CcRegBusy = $false; Show-UiError ('Suche nicht möglich: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnCcRegFix.Add_Click({ try { Invoke-CcRegFixUi } catch { Show-UiError ('Nicht möglich: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnCcRegAll.Add_Click({ foreach ($x in @($ui.CcRegGrid.ItemsSource)) { $x.Sel = $true }; $ui.CcRegGrid.Items.Refresh() }) }
+Add-LateWire { $ui.BtnCcRegNone.Add_Click({ foreach ($x in @($ui.CcRegGrid.ItemsSource)) { $x.Sel = $false }; $ui.CcRegGrid.Items.Refresh() }) }
+Add-LateWire { $ui.BtnCcRegBakRefresh.Add_Click({ Update-CcRegBackups }) }
+Add-LateWire { $ui.BtnCcRegBakOpen.Add_Click({ $b = $ui.CcRegBakGrid.SelectedItem; $d = if ($b) { $b.Dir } else { $CcRegBackupRoot }; New-Item -Path $d -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null; Start-Process explorer.exe $d }) }
+Add-LateWire { $ui.BtnCcRegRestore.Add_Click({
     $b = $ui.CcRegBakGrid.SelectedItem
     if (-not $b) { Show-UiError 'Bitte eine Sicherung in der Liste auswählen.'; return }
     if (-not (Confirm-Ui ('Sicherung vom {0} ({1}, {2} Änderungen) zurückspielen?{3}{3}Alle .reg-Dateien dieser Sicherung werden importiert - entfernte Einträge sind danach wieder da.' -f $b.Time, $b.Title, $b.Count, [Environment]::NewLine))) { return }
@@ -41933,7 +41944,7 @@ $ui.BtnCcRegRestore.Add_Click({
         $ui.StatusText.Text = 'Sicherung zurückgespielt: {0} Datei(en) importiert{1}.' -f $r.Ok, $(if ($r.Bad) { (', {0} fehlgeschlagen' -f $r.Bad) } else { '' })
         [Windows.MessageBox]::Show((T ($ui.StatusText.Text)), (T ('PC-Tools'))) | Out-Null
     } catch { Show-UiError ('Zurückspielen nicht möglich: ' + $_.Exception.Message) }
-})
+}) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 41431; T = 'Programme'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Programme
@@ -42070,12 +42081,12 @@ function Remove-CcOrphanUi {
 $ui.CcPrgGrid.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s) { Show-CcPrgInfo } })
 $ui.CcPrgFilter.Add_TextChanged({ Update-CcPrgFilter })
 $ui.CcPrgKind.Add_SelectionChanged({ if ($script:CcPrgRows) { Update-CcPrgFilter } })
-$ui.BtnCcPrgRefresh.Add_Click({ Update-CcPrograms })
-$ui.BtnCcPrgUninst.Add_Click({ try { Start-CcUninstall } catch { $script:CcPrgBusy = $false; Show-UiError ('Nicht möglich: ' + $_.Exception.Message) } })
-$ui.BtnCcPrgLeft.Add_Click({ try { Start-CcLeftovers $ui.CcPrgGrid.SelectedItem } catch { Show-UiError ('Nicht möglich: ' + $_.Exception.Message) } })
-$ui.BtnCcPrgOrphan.Add_Click({ try { Remove-CcOrphanUi } catch { Show-UiError ('Nicht möglich: ' + $_.Exception.Message) } })
-$ui.BtnCcLeftRemove.Add_Click({ try { Remove-CcLeftoversUi } catch { Show-UiError ('Nicht möglich: ' + $_.Exception.Message) } })
-$ui.BtnCcLeftClose.Add_Click({ $ui.CcLeftCard.Visibility = 'Collapsed' })
+Add-LateWire { $ui.BtnCcPrgRefresh.Add_Click({ Update-CcPrograms }) }
+Add-LateWire { $ui.BtnCcPrgUninst.Add_Click({ try { Start-CcUninstall } catch { $script:CcPrgBusy = $false; Show-UiError ('Nicht möglich: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnCcPrgLeft.Add_Click({ try { Start-CcLeftovers $ui.CcPrgGrid.SelectedItem } catch { Show-UiError ('Nicht möglich: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnCcPrgOrphan.Add_Click({ try { Remove-CcOrphanUi } catch { Show-UiError ('Nicht möglich: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnCcLeftRemove.Add_Click({ try { Remove-CcLeftoversUi } catch { Show-UiError ('Nicht möglich: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnCcLeftClose.Add_Click({ $ui.CcLeftCard.Visibility = 'Collapsed' }) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 41572; T = 'Nicht genutzte Programme'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Nicht genutzte Programme
@@ -42094,8 +42105,8 @@ $script:UnRun = {
         $ui.UnState.Text = if ($rows.Count) { ('{0} Programme gefunden, {1} davon vorausgewählt (Nutzung sicher erkannt). Häkchen bei Bedarf anpassen, dann "Angehakte jetzt entfernen".' -f $rows.Count, $sel.Count) + $(if ($script:UnDaysLast -lt 30) { ' Achtung: kurzer Zeitraum - darunter können auch Programme sein, die du nur selten brauchst. Liste bitte kurz prüfen.' } else { '' }) } else { 'Keine nicht genutzten Programme gefunden.' }
     }
 }
-$ui.BtnUnScan.Add_Click({ & $script:UnRun })
-$ui.BtnUnRemove.Add_Click({
+Add-LateWire { $ui.BtnUnScan.Add_Click({ & $script:UnRun }) }
+Add-LateWire { $ui.BtnUnRemove.Add_Click({
     $sel = @($ui.UnGrid.ItemsSource | Where-Object { $_.Sel })
     if (-not $sel.Count) { Show-UiError 'Bitte die zu entfernenden Programme anhaken.'; return }
     $manual = @($sel | Where-Object { -not $_.Silent })
@@ -42114,17 +42125,17 @@ $ui.BtnUnRemove.Add_Click({
         try { $script:CcLoaded['CcNavPrg'] = $false; Update-CcPrograms; Update-CcRegBackups } catch { }
         & $script:UnRun
     }
-})
-$ui.BtnCcPrgModify.Add_Click({
+}) }
+Add-LateWire { $ui.BtnCcPrgModify.Add_Click({
     $p = $ui.CcPrgGrid.SelectedItem; if (-not $p -or -not $p.CanModify) { return }
     try { $sp = Split-CcCommand $p.Modify; if ($sp[1]) { Start-Process -FilePath $sp[0] -ArgumentList $sp[1] } else { Start-Process -FilePath $sp[0] } } catch { Show-UiError ('Ändern nicht möglich: ' + $_.Exception.Message) }
-})
-$ui.BtnCcPrgRepair.Add_Click({
+}) }
+Add-LateWire { $ui.BtnCcPrgRepair.Add_Click({
     $p = $ui.CcPrgGrid.SelectedItem; if (-not $p -or -not $p.CanRepair) { return }
     if (-not (Confirm-Ui ('"{0}" reparieren?{1}{1}Windows Installer prüft alle Dateien und Registry-Einträge des Programms und ersetzt fehlende oder beschädigte (msiexec /fomus). Unter Umständen wird der Installationsdatenträger verlangt.' -f $p.Name, [Environment]::NewLine))) { return }
     try { Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\msiexec.exe') -ArgumentList ('/fomus {0}' -f $p.Guid); $ui.StatusText.Text = 'Reparatur gestartet: ' + $p.Name } catch { Show-UiError ('Reparatur nicht möglich: ' + $_.Exception.Message) }
-})
-$ui.BtnCcPrgAppwiz.Add_Click({ $p = $ui.CcPrgGrid.SelectedItem; if ($p -and $p.Kind -eq 'Store-App') { Start-Process 'ms-settings:appsfeatures' } else { Start-Process (Join-Path $env:SystemRoot 'System32\control.exe') 'appwiz.cpl' } })
+}) }
+Add-LateWire { $ui.BtnCcPrgAppwiz.Add_Click({ $p = $ui.CcPrgGrid.SelectedItem; if ($p -and $p.Kind -eq 'Store-App') { Start-Process 'ms-settings:appsfeatures' } else { Start-Process (Join-Path $env:SystemRoot 'System32\control.exe') 'appwiz.cpl' } }) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 41620; T = 'Browser-Erweiterungen'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Browser-Erweiterungen
@@ -42160,14 +42171,14 @@ $ui.CcExtGrid.Add_SelectionChanged({ param($s, $e)
     $ui.CcExtInfo.Text = $l -join [Environment]::NewLine
 })
 $ui.CcExtFilter.Add_TextChanged({ Update-CcExtFilter })
-$ui.BtnCcExtScan.Add_Click({ Update-CcExtensions })
-$ui.BtnCcExtOpen.Add_Click({
+Add-LateWire { $ui.BtnCcExtScan.Add_Click({ Update-CcExtensions }) }
+Add-LateWire { $ui.BtnCcExtOpen.Add_Click({
     $x = $ui.CcExtGrid.SelectedItem
     $k = if ($x) { $x.BrowserKey } else { 'Edge' }
     $m = @{ Edge = @('msedge.exe', 'edge://extensions'); Chrome = @('chrome.exe', 'chrome://extensions'); Brave = @('brave.exe', 'brave://extensions'); Vivaldi = @('vivaldi.exe', 'vivaldi://extensions'); Opera = @('opera.exe', 'opera://extensions'); OperaGX = @('opera.exe', 'opera://extensions'); Firefox = @('firefox.exe', 'about:addons') }
     try { Start-Process -FilePath $m[$k][0] -ArgumentList $m[$k][1] } catch { Show-UiError ('Browser ließ sich nicht starten: ' + $_.Exception.Message + ' - bitte die Adresse ' + $m[$k][1] + ' im Browser eingeben.') }
-})
-$ui.BtnCcExtRemove.Add_Click({
+}) }
+Add-LateWire { $ui.BtnCcExtRemove.Add_Click({
     $x = $ui.CcExtGrid.SelectedItem
     if (-not $x) { Show-UiError 'Bitte eine Erweiterung auswählen.'; return }
     if ($x.Kind -eq 'Firefox') {
@@ -42198,7 +42209,7 @@ $ui.BtnCcExtRemove.Add_Click({
         $ui.StatusText.Text = 'Erweiterung "{0}" entfernt (Papierkorb).' -f $script:CcPendingExt.Name
         Update-CcExtensions
     }
-})
+}) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 41693; T = 'Kontextmenü'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Kontextmenü
@@ -42231,11 +42242,11 @@ function Set-CcContextUi([bool]$Enable) {
     Update-CcContext
 }
 $ui.CcCtxFilter.Add_TextChanged({ Update-CcCtxFilter })
-$ui.CcCtxMs.Add_Click({ Update-CcContext })
-$ui.BtnCcCtxScan.Add_Click({ Update-CcContext })
-$ui.BtnCcCtxOff.Add_Click({ Set-CcContextUi $false })
-$ui.BtnCcCtxOn.Add_Click({ Set-CcContextUi $true })
-$ui.BtnCcCtxExplorer.Add_Click({ if (Confirm-Ui 'Explorer jetzt neu starten? Taskleiste und offene Explorer-Fenster verschwinden kurz.') { try { Restart-ExplorerShell; $ui.StatusText.Text = 'Explorer neu gestartet.' } catch { Show-UiError $_.Exception.Message } } })
+Add-LateWire { $ui.CcCtxMs.Add_Click({ Update-CcContext }) }
+Add-LateWire { $ui.BtnCcCtxScan.Add_Click({ Update-CcContext }) }
+Add-LateWire { $ui.BtnCcCtxOff.Add_Click({ Set-CcContextUi $false }) }
+Add-LateWire { $ui.BtnCcCtxOn.Add_Click({ Set-CcContextUi $true }) }
+Add-LateWire { $ui.BtnCcCtxExplorer.Add_Click({ if (Confirm-Ui 'Explorer jetzt neu starten? Taskleiste und offene Explorer-Fenster verschwinden kurz.') { try { Restart-ExplorerShell; $ui.StatusText.Text = 'Explorer neu gestartet.' } catch { Show-UiError $_.Exception.Message } } }) }
 $ui.CcCtxGrid.Add_SelectionChanged({ param($s, $e)
     if ($e.OriginalSource -ne $s) { return }
     $x = $ui.CcCtxGrid.SelectedItem; if (-not $x) { return }
@@ -42292,12 +42303,12 @@ $ui.CcTaskGrid.Add_SelectionChanged({ param($s, $e)
     $ui.CcTaskInfo.Text = $l -join [Environment]::NewLine
 })
 $ui.CcTaskFilter.Add_TextChanged({ Update-CcTaskFilter })
-$ui.BtnCcTaskRefresh.Add_Click({ Update-CcTasks })
-$ui.BtnCcTaskRun.Add_Click({ Invoke-CcTaskAction 'Run' })
-$ui.BtnCcTaskOn.Add_Click({ Invoke-CcTaskAction 'On' })
-$ui.BtnCcTaskOff.Add_Click({ Invoke-CcTaskAction 'Off' })
-$ui.BtnCcTaskDel.Add_Click({ Invoke-CcTaskAction 'Del' })
-$ui.BtnCcTaskMmc.Add_Click({ Start-Process (Join-Path $env:SystemRoot 'System32\taskschd.msc') })
+Add-LateWire { $ui.BtnCcTaskRefresh.Add_Click({ Update-CcTasks }) }
+Add-LateWire { $ui.BtnCcTaskRun.Add_Click({ Invoke-CcTaskAction 'Run' }) }
+Add-LateWire { $ui.BtnCcTaskOn.Add_Click({ Invoke-CcTaskAction 'On' }) }
+Add-LateWire { $ui.BtnCcTaskOff.Add_Click({ Invoke-CcTaskAction 'Off' }) }
+Add-LateWire { $ui.BtnCcTaskDel.Add_Click({ Invoke-CcTaskAction 'Del' }) }
+Add-LateWire { $ui.BtnCcTaskMmc.Add_Click({ Start-Process (Join-Path $env:SystemRoot 'System32\taskschd.msc') }) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 41790; T = 'Laufwerk säubern'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Laufwerk säubern
@@ -42316,8 +42327,8 @@ $ui.CcWipeGrid.Add_SelectionChanged({ param($s, $e)
     $ui.CcWipeInfo.Text = '{0}: {1} - {2}, {3}, {4} frei von {5}{6}{7}' -f $d.Letter, $(if ($d.Label) { $d.Label } else { 'ohne Namen' }), $d.Media, $d.FileSystem, $d.FreeText, $d.SizeText, [Environment]::NewLine, $d.Advice
     $ui.BtnCcWipeTrim.IsEnabled = [bool]$d.FsOk; $ui.BtnCcWipeRun.IsEnabled = [bool]$d.FsOk
 })
-$ui.BtnCcWipeRefresh.Add_Click({ Update-CcDrives })
-$ui.BtnCcWipeTrim.Add_Click({
+Add-LateWire { $ui.BtnCcWipeRefresh.Add_Click({ Update-CcDrives }) }
+Add-LateWire { $ui.BtnCcWipeTrim.Add_Click({
     $d = $ui.CcWipeGrid.SelectedItem
     if (-not $d) { Show-UiError 'Bitte ein Laufwerk auswählen.'; return }
     if (-not $d.IsSsd -and -not (Confirm-Ui ('Laufwerk {0}: wurde nicht als SSD erkannt ({1}). TRIM wirkt nur bei SSDs und virtuellen Datenträgern - bei Festplatten meldet Windows einen Fehler. Trotzdem versuchen?' -f $d.Letter, $d.Media))) { return }
@@ -42331,8 +42342,8 @@ $ui.BtnCcWipeTrim.Add_Click({
         $ui.CcWipeInfo.Text = 'TRIM auf {0}: abgeschlossen - die SSD hat alle freien Bereiche als ungenutzt gemeldet bekommen und löscht sie intern.' -f (@($r)[-1])
         $ui.StatusText.Text = $ui.CcWipeInfo.Text
     }
-})
-$ui.BtnCcWipeRun.Add_Click({
+}) }
+Add-LateWire { $ui.BtnCcWipeRun.Add_Click({
     $d = $ui.CcWipeGrid.SelectedItem
     if (-not $d) { Show-UiError 'Bitte ein Laufwerk auswählen.'; return }
     if (-not $d.FsOk) { Show-UiError ('Laufwerk {0}: hat das Dateisystem {1} - cipher /w wird nur für NTFS und ReFS unterstützt.' -f $d.Letter, $d.FileSystem); return }
@@ -42341,7 +42352,7 @@ $ui.BtnCcWipeRun.Add_Click({
     if (-not (Confirm-Ui ('Freien Speicher auf {0}: ({1} frei) jetzt dreimal überschreiben?{2}{2}Vorhandene Dateien bleiben unberührt. Das Laufwerk ist währenddessen zeitweise fast voll. {3}{2}Läuft im Hintergrund weiter, auch wenn PC-Tools geschlossen wird; Abbrechen auf der Protokoll-Seite.' -f $d.Letter, $d.FreeText, [Environment]::NewLine, $d.Advice) 'Warning')) { return }
     Start-Run -Parts @('CleanerWipe') -Job @{ Drive = [string]$d.Letter }
     $script:CcJobWatch = $true
-})
+}) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 41833; T = 'Suche (Strg+K)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Suche (Strg+K)
@@ -42690,8 +42701,8 @@ function Show-OkReport($R) {
     if ($j -eq 'DsSets') { $ui.Tabs.SelectedItem = $ui.TabDrv; try { Update-DsSetList } catch { }; try { $window.Dispatcher.BeginInvoke([Action]{ try { $ui.DsSetGrid.BringIntoView() } catch { } }, [Windows.Threading.DispatcherPriority]::Background) | Out-Null } catch { } }
     elseif ($j) { try { Invoke-AmpAction $j } catch { Show-UiError $_.Exception.Message } }
 }
-$ui.BtnOkStart.Add_Click({ Start-OkRun })
-$ui.BtnOkAuto.Add_Click({
+Add-LateWire { $ui.BtnOkStart.Add_Click({ Start-OkRun }) }
+Add-LateWire { $ui.BtnOkAuto.Add_Click({
     if ($script:Job) { Show-UiError 'Es läuft bereits eine Aufgabe von PC-Tools (siehe Protokoll). Bitte warten, bis sie fertig ist.'; return }
     if (-not (Confirm-Ui ("Alles automatisch erledigen?`n`nPC-Tools misst den Zustand, setzt einen Wiederherstellungspunkt, räumt auf, installiert Windows-, Treiber- und Programm-Updates, optimiert, prüft die Systemdateien, ERKENNT selbst Probleme (Dienste, Windows Update, Netzwerk, WMI ...) und BEHEBT sie - ganz ohne Rückfragen.`n`nDauer meist 20-90 Minuten. Der PC bleibt benutzbar, der Lauf geht im Hintergrund weiter. Neu gestartet wird nur nach Rückfrage."))) { return }
     foreach ($n in 'OneClick_Updates', 'OneClick_Drivers', 'OneClick_Programs', 'OneClick_Repair', 'OneClick_AutoRepair') { try { $ui[$n].IsChecked = $true } catch { } }
@@ -42708,23 +42719,23 @@ $ui.BtnOkAuto.Add_Click({
     Show-OkPhases @(Get-OkPlanPhases)
     $script:OkTimer.Start()
     try { $ui.OkCard.BringIntoView() } catch { }
-})
-$ui.BtnOkMega.Add_Click({ try { Invoke-MegaPerf } catch { Show-UiError ('Mega-Leistung: ' + $_.Exception.Message) } })
+}) }
+Add-LateWire { $ui.BtnOkMega.Add_Click({ try { Invoke-MegaPerf } catch { Show-UiError ('Mega-Leistung: ' + $_.Exception.Message) } }) }
 if ($ui.BtnAboutGitHub) { $ui.BtnAboutGitHub.Add_Click({ try { Start-Process (Get-GitHubWebUrl) } catch { } }) }
 if ($ui.BtnAboutIssue) { $ui.BtnAboutIssue.Add_Click({ try { Start-Process ((Get-GitHubWebUrl) + '/issues/new') } catch { } }) }
 if ($ui.BtnAboutLicense) { $ui.BtnAboutLicense.Add_Click({ try { Start-Process ((Get-GitHubWebUrl) + '/blob/main/LICENSE') } catch { } }) }
 if ($ui.BtnAboutWhatsNew) { $ui.BtnAboutWhatsNew.Add_Click({ Show-WhatsNew }) }
-$ui.BtnOkReport.Add_Click({ try { Show-OkReport (Read-OkLast) } catch { Show-UiError ('Bericht: ' + $_.Exception.Message) } })
-$ui.BtnOkCancel.Add_Click({ if ($script:Job -and $script:OkTrack -and (Confirm-Ui 'Ein-Klick-Optimierung abbrechen? Der laufende Schritt wird beendet, danach wird der Zustand gemessen und ein Bericht über das bisher Erledigte erstellt.')) { New-Item -Path $script:Job.Cancel -ItemType File -Force | Out-Null; $ui.OkStatus.Text = 'Wird abgebrochen ...' } })
+Add-LateWire { $ui.BtnOkReport.Add_Click({ try { Show-OkReport (Read-OkLast) } catch { Show-UiError ('Bericht: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnOkCancel.Add_Click({ if ($script:Job -and $script:OkTrack -and (Confirm-Ui 'Ein-Klick-Optimierung abbrechen? Der laufende Schritt wird beendet, danach wird der Zustand gemessen und ein Bericht über das bisher Erledigte erstellt.')) { New-Item -Path $script:Job.Cancel -ItemType File -Force | Out-Null; $ui.OkStatus.Text = 'Wird abgebrochen ...' } }) }
 foreach ($n in 'OneClick_Updates', 'OneClick_Drivers', 'OneClick_Programs', 'OneClick_Repair', 'OneClick_AutoRepair') {
     $ui[$n].Add_Click({ try { Save-PflegeConfig (Get-ConfigFromUi) } catch { }; if (-not $script:OkTrack) { Show-OkPhases @(Get-OkPlanPhases) } })
 }
-$ui.Schedule_OneClick.Add_Click({
+Add-LateWire { $ui.Schedule_OneClick.Add_Click({
     if ($ui.Schedule_OneClick.IsChecked) { $ui.Schedule_Enabled.IsChecked = $true }
     $null = Save-All -Quiet
     Update-OkSchedInfo
     $ui.StatusText.Text = $(if ($ui.Schedule_OneClick.IsChecked) { 'Die automatische Pflege führt ab jetzt die Ein-Klick-Optimierung aus (Seite Zeitplan: Tag und Uhrzeit).' } else { 'Die automatische Pflege läuft wieder nach den Haken auf der Seite Zeitplan.' })
-})
+}) }
 $window.Add_Loaded({ try { Update-OkLast; Show-OkPhases @(Get-OkPlanPhases); Update-OkSchedInfo } catch { } })
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 42214; T = 'PC-Tools 10 (Team D): Treiber-Sicherungen vor Updates (Treib'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
@@ -42833,13 +42844,13 @@ function Invoke-DsSetRestoreDevice {
 function Get-DsSupportUrl([string]$Vendor) {
     switch -Regex ($Vendor) { 'HP|Hewlett' { 'https://support.hp.com/de-de/drivers' } 'Lenovo' { 'https://pcsupport.lenovo.com/de/de' } 'Dell' { 'https://www.dell.com/support/home/de-de' } 'Microsoft' { 'https://support.microsoft.com/de-de/surface' } 'ASUS' { 'https://www.asus.com/de/support/' } 'Acer' { 'https://www.acer.com/de-de/support' } default { '' } }
 }
-$ui.BtnDsSetRefresh.Add_Click({ Update-DsSetList })
-$ui.BtnDsSetNow.Add_Click({ Start-Run -Parts @('DriverBackup') })
+Add-LateWire { $ui.BtnDsSetRefresh.Add_Click({ Update-DsSetList }) }
+Add-LateWire { $ui.BtnDsSetNow.Add_Click({ Start-Run -Parts @('DriverBackup') }) }
 $ui.DsSetGrid.Add_SelectionChanged({ try { Show-DsSetDetail } catch { } })
-$ui.DsSetShowAll.Add_Click({ try { Show-DsSetDetail } catch { } })
-$ui.BtnDsSetDevice.Add_Click({ try { Invoke-DsSetRestoreDevice } catch { Show-UiError $_.Exception.Message } })
+Add-LateWire { $ui.DsSetShowAll.Add_Click({ try { Show-DsSetDetail } catch { } }) }
+Add-LateWire { $ui.BtnDsSetDevice.Add_Click({ try { Invoke-DsSetRestoreDevice } catch { Show-UiError $_.Exception.Message } }) }
 $ui.DsChgGrid.Add_MouseDoubleClick({ try { Invoke-DsSetRestoreDevice } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnDsSetWhole.Add_Click({
+Add-LateWire { $ui.BtnDsSetWhole.Add_Click({
     $s = $ui.DsSetGrid.SelectedItem; if (-not $s) { Show-UiError 'Bitte eine Sicherung wählen.'; return }
     if (-not $s.ExportOk) { Show-UiError 'Diese Sicherung enthält nur die Geräteliste (beim Sichern war zu wenig Platz) - zurückspielen ist nicht möglich.'; return }
     if (-not (Confirm-Ui ("Alle {0} Treiberpakete aus der Sicherung vom {1} zurückspielen?`n`nWindows installiert sie für passende Geräte. Neuere Treiber bleiben aktiv, wenn Windows sie besser einstuft - für ein gezieltes Zurück einzelne Geräte unten wählen und ""Diesen Stand zurückspielen (Gerät)"" nutzen." -f $s.Packages, $s.DateText))) { return }
@@ -42851,8 +42862,8 @@ $ui.BtnDsSetWhole.Add_Click({
         $ui.StatusText.Text = 'Zurückgespielt: ' + ((@($x) -join ' ' -split "`n" | Where-Object { $_ -match '\d' } | Select-Object -Last 2) -join ' ')
         Update-DsSetList
     }
-})
-$ui.BtnDsSetBios.Add_Click({
+}) }
+Add-LateWire { $ui.BtnDsSetBios.Add_Click({
     $s = $ui.DsSetGrid.SelectedItem
     $bo = if ($s) { $s.Bios } else { $null }; $bn = if ($s) { $s.BiosNow } else { $null }
     if (-not $bn) { try { $bn = Get-DsBiosInfo } catch { } }
@@ -42861,20 +42872,20 @@ $ui.BtnDsSetBios.Add_Click({
     $u = Get-DsSupportUrl $vendor
     if ($u) { if (Confirm-Ui ($t + "`n`nSupport-Seite des Herstellers öffnen?") 'Information') { Start-Process $u } }
     else { [Windows.MessageBox]::Show((T ($t)), (T ('PC-Tools')), 'OK', 'Information') | Out-Null }
-})
-$ui.BtnDsSetDevMgr.Add_Click({ $x = $ui.DsChgGrid.SelectedItem; if ($x -and $x.DeviceId) { Start-Process rundll32.exe -ArgumentList ('devmgr.dll,DeviceProperties_RunDLL /DeviceID "{0}"' -f $x.DeviceId) } else { Start-Process devmgmt.msc } })
-$ui.BtnDsSetOpen.Add_Click({ $s = $ui.DsSetGrid.SelectedItem; $p = if ($s) { $s.Path } else { Get-DsRoot }; New-Item $p -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null; Start-Process explorer.exe ('"{0}"' -f $p) })
-$ui.BtnDsSetDel.Add_Click({
+}) }
+Add-LateWire { $ui.BtnDsSetDevMgr.Add_Click({ $x = $ui.DsChgGrid.SelectedItem; if ($x -and $x.DeviceId) { Start-Process rundll32.exe -ArgumentList ('devmgr.dll,DeviceProperties_RunDLL /DeviceID "{0}"' -f $x.DeviceId) } else { Start-Process devmgmt.msc } }) }
+Add-LateWire { $ui.BtnDsSetOpen.Add_Click({ $s = $ui.DsSetGrid.SelectedItem; $p = if ($s) { $s.Path } else { Get-DsRoot }; New-Item $p -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null; Start-Process explorer.exe ('"{0}"' -f $p) }) }
+Add-LateWire { $ui.BtnDsSetDel.Add_Click({
     $s = $ui.DsSetGrid.SelectedItem; if (-not $s) { return }
     if (Confirm-Ui ('Sicherung vom {0} ({1}, {2}) löschen? Die darin gesicherten Treiber lassen sich danach nicht mehr zurückspielen.' -f $s.DateText, $s.Reason, $s.SizeText) 'Warning') {
         try { Remove-Item -LiteralPath $s.Path -Recurse -Force -ErrorAction Stop } catch { Show-UiError $_.Exception.Message }
         Update-DsSetList; try { Update-DrvBackups } catch { }
     }
-})
-$ui.DriverSafety_Enabled.Add_Click({
+}) }
+Add-LateWire { $ui.DriverSafety_Enabled.Add_Click({
     if (-not $ui.DriverSafety_Enabled.IsChecked -and -not (Confirm-Ui 'Automatische Treiber-Sicherung vor Updates wirklich ausschalten? Dann gibt es nach einem misslungenen Treiber- oder BIOS-Update nur noch den Wiederherstellungspunkt als Rückweg.' 'Warning')) { $ui.DriverSafety_Enabled.IsChecked = $true; return }
     try { Save-PflegeConfig (Get-ConfigFromUi); $ui.StatusText.Text = 'Einstellung gespeichert.' } catch { }
-})
+}) }
 $ui.DriverSafety_Keep.Add_LostFocus({ $n = 0; if (-not [int]::TryParse($ui.DriverSafety_Keep.Text.Trim(), [ref]$n) -or $n -lt 1) { $ui.DriverSafety_Keep.Text = '5' } elseif ($n -gt 30) { $ui.DriverSafety_Keep.Text = '30' }; try { Save-PflegeConfig (Get-ConfigFromUi) } catch { } })
 $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s -and $s.SelectedItem -eq $ui.TabDrv -and -not $script:DsSetLoaded) { $script:DsSetLoaded = $true; try { Update-DsSetList } catch { } } })
 
@@ -43537,29 +43548,29 @@ $ui.Tabs.Add_SelectionChanged({ param($s, $e)
         if ($script:EnHasBattery) { $script:EnTimer.Start() }
     } else { $script:EnTimer.Stop() }
 })
-$ui.BtnEnRefresh.Add_Click({ $script:EnLiveBusy = $false; Start-EnLoad })
-$ui.BtnEnReportHtml.Add_Click({ Start-HwBatReport; $ui.StatusText.Text = 'Ausführlicher Akkubericht wird erstellt und geöffnet ...' })
-$ui.BtnEnHwTest.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabHwTest })
-$ui.BtnEnHealthPage.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabHealth })
-$ui.BtnEnWinSettings.Add_Click({ try { Start-Process 'ms-settings:powersleep' } catch { } })
+Add-LateWire { $ui.BtnEnRefresh.Add_Click({ $script:EnLiveBusy = $false; Start-EnLoad }) }
+Add-LateWire { $ui.BtnEnReportHtml.Add_Click({ Start-HwBatReport; $ui.StatusText.Text = 'Ausführlicher Akkubericht wird erstellt und geöffnet ...' }) }
+Add-LateWire { $ui.BtnEnHwTest.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabHwTest }) }
+Add-LateWire { $ui.BtnEnHealthPage.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabHealth }) }
+Add-LateWire { $ui.BtnEnWinSettings.Add_Click({ try { Start-Process 'ms-settings:powersleep' } catch { } }) }
 $ui.EnHistRange.Add_SelectionChanged({ try { Show-EnHistory } catch { } })
-$ui.BtnEnSrum.Add_Click({ Start-EnSrum })
+Add-LateWire { $ui.BtnEnSrum.Add_Click({ Start-EnSrum }) }
 $ui.EnSrumFilter.Add_TextChanged({ try { Show-EnSrum } catch { } })
-$ui.BtnEnSrumCsv.Add_Click({ $f = Join-Path $script:EnDir 'srumutil.csv'; if (Test-Path -LiteralPath $f) { try { Start-Process -FilePath $f } catch { Start-Process notepad.exe -ArgumentList ('"{0}"' -f $f) } } else { Show-UiError 'Bitte zuerst "Verbrauch auswerten" klicken.' } })
-$ui.BtnEnTaskMgr.Add_Click({ Start-Tool 'taskmgr.exe' })
-$ui.BtnEnEnergy.Add_Click({ Start-EnEnergy })
-$ui.BtnEnEnergyHtml.Add_Click({ $f = Join-Path $script:EnDir 'Energiebericht.html'; if (Test-Path -LiteralPath $f) { Start-Process -FilePath $f } else { Show-UiError 'Es gibt noch keinen Bericht - bitte zuerst die Analyse starten.' } })
-$ui.EnEnShowInfo.Add_Click({ Show-EnEnergy })
-$ui.BtnEnSlpRefresh.Add_Click({ Start-EnSleepLoad })
-$ui.BtnEnHib.Add_Click({
+Add-LateWire { $ui.BtnEnSrumCsv.Add_Click({ $f = Join-Path $script:EnDir 'srumutil.csv'; if (Test-Path -LiteralPath $f) { try { Start-Process -FilePath $f } catch { Start-Process notepad.exe -ArgumentList ('"{0}"' -f $f) } } else { Show-UiError 'Bitte zuerst "Verbrauch auswerten" klicken.' } }) }
+Add-LateWire { $ui.BtnEnTaskMgr.Add_Click({ Start-Tool 'taskmgr.exe' }) }
+Add-LateWire { $ui.BtnEnEnergy.Add_Click({ Start-EnEnergy }) }
+Add-LateWire { $ui.BtnEnEnergyHtml.Add_Click({ $f = Join-Path $script:EnDir 'Energiebericht.html'; if (Test-Path -LiteralPath $f) { Start-Process -FilePath $f } else { Show-UiError 'Es gibt noch keinen Bericht - bitte zuerst die Analyse starten.' } }) }
+Add-LateWire { $ui.EnEnShowInfo.Add_Click({ Show-EnEnergy }) }
+Add-LateWire { $ui.BtnEnSlpRefresh.Add_Click({ Start-EnSleepLoad }) }
+Add-LateWire { $ui.BtnEnHib.Add_Click({
     $s = $script:EnSleep; if (-not $s) { return }
     if ($s.HibOn) {
         if (-not (Confirm-Ui ('Ruhezustand ausschalten?{0}{0}Damit ist auch der Schnellstart aus und die Datei hiberfil.sys{1} wird gelöscht. Bei Modern Standby kann der Laptop dann im Standby leer laufen, statt in den Ruhezustand zu wechseln.' -f "`n", $(if ($s.HibSize -gt 0) { ' ({0:N1} GB)' -f ($s.HibSize / 1GB) } else { '' })) 'Warning')) { return }
         $null = Invoke-EnPowerCfg '/hibernate off' 'Ruhezustand ausgeschaltet.'
     } else { $null = Invoke-EnPowerCfg '/hibernate on' 'Ruhezustand eingeschaltet.' }
     Start-EnSleepLoad
-})
-$ui.BtnEnHibType.Add_Click({
+}) }
+Add-LateWire { $ui.BtnEnHibType.Add_Click({
     $s = $script:EnSleep; if (-not $s -or -not $s.HibOn) { return }
     if ($s.HibType -eq 'reduziert') {
         if (Confirm-Ui 'Ruhezustandsdatei auf "vollständig" stellen? Nötig, damit der Ruhezustand (auch automatisch nach langem Standby) möglich ist. Die Datei wird etwa 40 % des Arbeitsspeichers groß.') { $null = Invoke-EnPowerCfg '/hibernate /type full' 'Ruhezustandsdatei: vollständig.' }
@@ -43567,46 +43578,46 @@ $ui.BtnEnHibType.Add_Click({
         if (Confirm-Ui ('Ruhezustandsdatei auf "reduziert" stellen?{0}{0}Spart Speicherplatz (ca. 20 % des Arbeitsspeichers statt 40 %). Dann gibt es nur noch den Schnellstart - den echten Ruhezustand (Menü und automatischer Wechsel nach langem Standby) nicht mehr.' -f "`n") 'Warning') { $null = Invoke-EnPowerCfg '/hibernate /type reduced' 'Ruhezustandsdatei: reduziert.' }
     }
     Start-EnSleepLoad
-})
-$ui.BtnEnFast.Add_Click({
+}) }
+Add-LateWire { $ui.BtnEnFast.Add_Click({
     $s = $script:EnSleep; if (-not $s) { return }
     $on = -not $s.FastStartup
     $q = if ($on) { 'Schnellstart einschalten? Der PC startet nach dem Herunterfahren schneller (Windows-Kern wird wie beim Ruhezustand gespeichert). Voraussetzung: Ruhezustand ist an.' } else { 'Schnellstart ausschalten? Jeder Start ist dann ein echter Kaltstart (dauert etwas länger). Empfohlen bei Dual-Boot, Problemen mit Treibern/Updates oder wenn Wake-on-LAN nach dem Herunterfahren nicht funktioniert.' }
     if (-not (Confirm-Ui ($q + $(if ($on) { "`n`nHinweis: Die Pflege schaltet den Schnellstart bei jedem Lauf wieder ab, solange auf der Seite Optimieren ""Schnellstart deaktivieren"" angehakt ist (Standard)." } else { '' })))) { return }
     try { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -Name HiberbootEnabled -Value $(if ($on) { 1 } else { 0 }) -Type DWord -ErrorAction Stop; if ($on -and -not $s.HibOn) { $null = Invoke-NdCmd 'powercfg.exe' '/hibernate on' 20 }; $ui.StatusText.Text = $(if ($on) { 'Schnellstart eingeschaltet.' } else { 'Schnellstart ausgeschaltet.' }) } catch { Show-UiError ('Nicht möglich: ' + $_.Exception.Message) }
     Start-EnSleepLoad
-})
-$ui.BtnEnLidCustom.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabCustom })
-$ui.BtnEnWakeOff.Add_Click({ Set-EnWake $false })
-$ui.BtnEnWakeOn.Add_Click({ Set-EnWake $true })
-$ui.BtnEnDevMgr.Add_Click({ Start-Tool 'devmgmt.msc' })
-$ui.BtnEnSleepStudy.Add_Click({ Start-EnSleepStudy })
-$ui.BtnEnSleepHtml.Add_Click({ if ($script:EnSleepHtml -and (Test-Path -LiteralPath $script:EnSleepHtml)) { Start-Process -FilePath $script:EnSleepHtml } else { Show-UiError 'Es gibt noch keinen Bericht - bitte zuerst "Standby-Analyse starten" (nur bei Modern Standby) oder die System-Standby-Diagnose verwenden.' } })
-$ui.BtnEnSleepDiag.Add_Click({ Start-EnSleepDiag })
-$ui.BtnEnPlanSet.Add_Click({
+}) }
+Add-LateWire { $ui.BtnEnLidCustom.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabCustom }) }
+Add-LateWire { $ui.BtnEnWakeOff.Add_Click({ Set-EnWake $false }) }
+Add-LateWire { $ui.BtnEnWakeOn.Add_Click({ Set-EnWake $true }) }
+Add-LateWire { $ui.BtnEnDevMgr.Add_Click({ Start-Tool 'devmgmt.msc' }) }
+Add-LateWire { $ui.BtnEnSleepStudy.Add_Click({ Start-EnSleepStudy }) }
+Add-LateWire { $ui.BtnEnSleepHtml.Add_Click({ if ($script:EnSleepHtml -and (Test-Path -LiteralPath $script:EnSleepHtml)) { Start-Process -FilePath $script:EnSleepHtml } else { Show-UiError 'Es gibt noch keinen Bericht - bitte zuerst "Standby-Analyse starten" (nur bei Modern Standby) oder die System-Standby-Diagnose verwenden.' } }) }
+Add-LateWire { $ui.BtnEnSleepDiag.Add_Click({ Start-EnSleepDiag }) }
+Add-LateWire { $ui.BtnEnPlanSet.Add_Click({
     $p = $ui.EnPlanGrid.SelectedItem; if (-not $p) { Show-UiError 'Bitte einen Energiesparplan auswählen.'; return }
     if (Invoke-EnPowerCfg ('/setactive {0}' -f $p.Guid) ('Energiesparplan "{0}" aktiv.' -f $p.Name)) { Start-EnPlansLoad }
-})
-$ui.BtnEnPlanDel.Add_Click({
+}) }
+Add-LateWire { $ui.BtnEnPlanDel.Add_Click({
     $p = $ui.EnPlanGrid.SelectedItem; if (-not $p) { Show-UiError 'Bitte einen Energiesparplan auswählen.'; return }
     if ($p.Builtin) { Show-UiError 'Die Standardpläne von Windows bleiben erhalten.'; return }
     if ($p.Active) { Show-UiError 'Der aktive Plan kann nicht gelöscht werden - bitte zuerst einen anderen aktivieren.'; return }
     if (-not (Confirm-Ui ('Energiesparplan "{0}" löschen?{1}' -f $p.Name, $(if ($p.Kind -ne 'PC-Tools') { "`n`nAchtung: Dieser Plan stammt nicht von PC-Tools (evtl. vom Hersteller des PCs)." } else { '' })) 'Warning')) { return }
     if (Invoke-EnPowerCfg ('/delete {0}' -f $p.Guid) ('Energiesparplan "{0}" gelöscht.' -f $p.Name)) { Start-EnPlansLoad }
-})
-$ui.BtnEnPlanEdit.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabCustom })
-$ui.BtnEnPlanCpl.Add_Click({ Start-Tool 'control.exe powercfg.cpl' })
+}) }
+Add-LateWire { $ui.BtnEnPlanEdit.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabCustom }) }
+Add-LateWire { $ui.BtnEnPlanCpl.Add_Click({ Start-Tool 'control.exe powercfg.cpl' }) }
 $ui.EnPlanPreset.Add_SelectionChanged({ $k = Get-ComboTag $ui.EnPlanPreset; $ui.EnPresetDesc.Text = [string](@(Get-EnPlanPresets | Where-Object { $_.Key -eq $k })[0].Desc) })
-$ui.BtnEnPlanNew.Add_Click({ New-EnPlanFromPreset })
-$ui.BtnEnModeSet.Add_Click({
+Add-LateWire { $ui.BtnEnPlanNew.Add_Click({ New-EnPlanFromPreset }) }
+Add-LateWire { $ui.BtnEnModeSet.Add_Click({
     $ac = Get-EnSelGuid $ui.EnModeAc; $dc = $(if ($ui.EnModeDc.IsEnabled) { Get-EnSelGuid $ui.EnModeDc } else { '' })
     if (-not $ac -and -not $dc) { Show-UiError 'Bitte einen Energiemodus auswählen.'; return }
     try { $r = Set-EnOverlay $ac $dc ([bool](-not $script:EnBat -or $script:EnBat.Online)); $ui.EnModeInfo.Text = 'Energiemodus übernommen - ' + $r; Start-EnPlansLoad } catch { Show-UiError ('Energiemodus nicht übernommen: ' + $_.Exception.Message) }
-})
-$ui.BtnEnSaverCustom.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabCustom })
-$ui.BtnEnSaverSettings.Add_Click({ try { Start-Process 'ms-settings:batterysaver' } catch { } })
-$ui.BtnEnChgApply.Add_Click({ Save-EnCharge })
-$ui.BtnEnChgRead.Add_Click({ Start-EnChargeLoad })
+}) }
+Add-LateWire { $ui.BtnEnSaverCustom.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabCustom }) }
+Add-LateWire { $ui.BtnEnSaverSettings.Add_Click({ try { Start-Process 'ms-settings:batterysaver' } catch { } }) }
+Add-LateWire { $ui.BtnEnChgApply.Add_Click({ Save-EnCharge }) }
+Add-LateWire { $ui.BtnEnChgRead.Add_Click({ Start-EnChargeLoad }) }
 $Script:StartDetail.Add([pscustomobject]@{ Z = 43081; T = '15.8: Akku-Pflege mit einem Klick und Kalibrier-Assistent (O'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- 15.8: Akku-Pflege mit einem Klick und Kalibrier-Assistent (Oberfläche)
 $script:EnCare = $null
@@ -43677,12 +43688,12 @@ function Update-EnCalib {
     }
 }
 $script:CalibTimer.Add_Tick({ Update-EnCalib })
-$ui.BtnEnCare80.Add_Click({ Set-EnCare 80 })
-$ui.BtnEnCare60.Add_Click({ Set-EnCare 60 })
-$ui.BtnEnCare100.Add_Click({ Set-EnCare 100 })
-$ui.BtnEnCareRead.Add_Click({ Start-EnCareLoad })
-$ui.BtnEnCareExpert.Add_Click({ Start-EnCareExpert })
-$ui.BtnEnCalibStart.Add_Click({
+Add-LateWire { $ui.BtnEnCare80.Add_Click({ Set-EnCare 80 }) }
+Add-LateWire { $ui.BtnEnCare60.Add_Click({ Set-EnCare 60 }) }
+Add-LateWire { $ui.BtnEnCare100.Add_Click({ Set-EnCare 100 }) }
+Add-LateWire { $ui.BtnEnCareRead.Add_Click({ Start-EnCareLoad }) }
+Add-LateWire { $ui.BtnEnCareExpert.Add_Click({ Start-EnCareExpert }) }
+Add-LateWire { $ui.BtnEnCalibStart.Add_Click({
     $q = "Akku-Kalibrierung starten?`n`nDas dauert je nach Akku 4-12 Stunden und kostet einen vollen Ladezyklus. Sie korrigiert nur die Anzeige, nicht die Kapazität.`n`nPC-Tools hebt dafür die Ladegrenze auf, verhindert im Akkubetrieb den Energiesparmodus und lässt den PC erst bei 3 % sicher in den Ruhezustand gehen. Alles wird danach automatisch zurückgestellt. PC-Tools sollte dabei geöffnet bleiben (nach einem Neustart geht es beim nächsten Öffnen weiter)."
     if (-not (Confirm-Ui $q)) { return }
     $a = New-Object object[] 1; $a[0] = [string]$ui.EnChgPwd.Password
@@ -43693,22 +43704,22 @@ $ui.BtnEnCalibStart.Add_Click({
         $m = [string]@($r)[-1]; if ($m) { $ui.StatusText.Text = $m }
         $script:CalibTimer.Start(); Update-EnCalib
     }
-})
-$ui.BtnEnCalibStop.Add_Click({
+}) }
+Add-LateWire { $ui.BtnEnCalibStop.Add_Click({
     if (-not (Confirm-Ui 'Kalibrierung beenden und alle Einstellungen (Ladegrenze, Energieoptionen) zurückstellen?')) { return }
     $script:CalibTimer.Stop()
     Invoke-Bg -Script { Stop-BatteryCalibration } -Functions @('Stop-BatteryCalibration') -Done { param($r, $err) $ui.EnCalibInfo.Text = $(if ($err) { 'Fehler: ' + $err.Message } else { 'Abgebrochen. ' + [string]@($r)[-1] }); $ui.BtnEnCalibStart.IsEnabled = $true; $ui.BtnEnCalibStop.IsEnabled = $false; Start-EnCareLoad }
-})
-$ui.BtnEnCalibFw.Add_Click({ if (Confirm-Ui 'Jetzt neu starten und das UEFI öffnen? Dort die Hersteller-Diagnose wählen (HP: F2 System Diagnostics, Dell: Diagnose/ePSA, Lenovo: F10 Diagnose). Offene Dateien vorher speichern.' 'Warning') { & shutdown.exe /r /fw /t 5 | Out-Null } })
+}) }
+Add-LateWire { $ui.BtnEnCalibFw.Add_Click({ if (Confirm-Ui 'Jetzt neu starten und das UEFI öffnen? Dort die Hersteller-Diagnose wählen (HP: F2 System Diagnostics, Dell: Diagnose/ePSA, Lenovo: F10 Diagnose). Offene Dateien vorher speichern.' 'Warning') { & shutdown.exe /r /fw /t 5 | Out-Null } }) }
 $ui.BtnEnCalibStop.IsEnabled = $false
 # laufende Kalibrierung nach einem Neustart fortsetzen
 if (Test-Path -LiteralPath (Get-BcCalibFile)) { $script:CalibTimer.Start() }
-$ui.BtnEnChgApp.Add_Click({ Open-EnChargeApp })
-$ui.BtnEnChgBios.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabBios })
-$ui.BtnEnChgUefi.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabPower })
-$ui.BtnEnUpsSet.Add_Click({ Save-EnUps })
-$ui.BtnEnUpsRefresh.Add_Click({ Start-EnBatteryLoad $true })
-$ui.BtnEnCalc.Add_Click({ Update-EnCalc })
+Add-LateWire { $ui.BtnEnChgApp.Add_Click({ Open-EnChargeApp }) }
+Add-LateWire { $ui.BtnEnChgBios.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabBios }) }
+Add-LateWire { $ui.BtnEnChgUefi.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabPower }) }
+Add-LateWire { $ui.BtnEnUpsSet.Add_Click({ Save-EnUps }) }
+Add-LateWire { $ui.BtnEnUpsRefresh.Add_Click({ Start-EnBatteryLoad $true }) }
+Add-LateWire { $ui.BtnEnCalc.Add_Click({ Update-EnCalc }) }
 try { $ui.EnPresetDesc.Text = [string](@(Get-EnPlanPresets)[0].Desc) } catch { }
 
 Add-SearchEntry 'Akku und Energie' 'Akku und Energie' 'akku batterie laufzeit kapazität verschleiß ladezyklen energie strom' '&#xE83F;' { $ui.Tabs.SelectedItem = $ui.TabEnergy }
@@ -43992,7 +44003,7 @@ $Script:StartDetail.Add([pscustomobject]@{ Z = 43459; T = 'Ereignisse'; Ms = [in
 foreach ($fdBtn in 'FdJobPflege', 'FdJobUpdates', 'FdJobClean', 'FdJobBackup', 'FdJobScan', 'FdJobSelfUpd', 'FdJobFull', 'FdJobSelfTest', 'FdJobStick', 'FdJobStatus', 'FdJobRestart', 'FdJobShutdown', 'FdJobAbort') {
     $ui[$fdBtn].Add_Click({ param($s, $e) try { Send-FdJobsUi ([string]$s.Tag) } catch { Show-UiError $_.Exception.Message } })
 }
-$ui.FdBtnRefresh.Add_Click({ $script:FdBusy = $false; Update-FdDashboard })
+Add-LateWire { $ui.FdBtnRefresh.Add_Click({ $script:FdBusy = $false; Update-FdDashboard }) }
 $ui.FdFilter.Add_TextChanged({ Set-FdGridRows })
 $ui.FdShow.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; Set-FdGridRows })
 $ui.FdGrid.Add_SelectionChanged({
@@ -44004,19 +44015,19 @@ $ui.FdGrid.Add_SelectionChanged({
     if ($it) { $script:FdSelPc = [string]$it.Computer; $script:FleetSel = $it.Raw; try { Show-FdDetail $it } catch { $ui.StatusText.Text = 'Details: ' + $_.Exception.Message } }
     if ($ui.FdJobOnlySel.IsChecked) { Update-FdJobGrid }
 })
-$ui.FdBtnSelAll.Add_Click({ $ui.FdGrid.SelectAll() })
-$ui.FdBtnSelNone.Add_Click({ $ui.FdGrid.UnselectAll() })
-$ui.FdBtnHelpShow.Add_Click({ try { Show-FdHelp } catch { Show-UiError $_.Exception.Message } })
-$ui.FdBtnHelpDone.Add_Click({ try { Close-FdHelp } catch { Show-UiError $_.Exception.Message } })
-$ui.FdBtnSelProblem.Add_Click({ $script:FdSuppress = $true; try { $ui.FdGrid.UnselectAll(); foreach ($it in @($ui.FdGrid.Items)) { if ($it.Problem) { [void]$ui.FdGrid.SelectedItems.Add($it) } } } finally { $script:FdSuppress = $false }; Update-FdSelInfo; if ($ui.FdJobOnlySel.IsChecked) { Update-FdJobGrid } })
-$ui.FdBtnRdp.Add_Click({ $p = @(Get-FdSelectedPcs); if ($p.Count) { Start-Process mstsc.exe -ArgumentList ('/v:{0}' -f $p[0]) } else { Show-UiError 'Bitte zuerst einen PC wählen.' } })
-$ui.FdBtnDRdp.Add_Click({ if ($script:FdSelPc) { Start-Process mstsc.exe -ArgumentList ('/v:{0}' -f $script:FdSelPc) } })
-$ui.FdBtnOpen.Add_Click({ $d = Get-FdDir; if ($d) { Start-Process explorer.exe ('"{0}"' -f $d) } })
-$ui.FdBtnClassic.Add_Click({
+Add-LateWire { $ui.FdBtnSelAll.Add_Click({ $ui.FdGrid.SelectAll() }) }
+Add-LateWire { $ui.FdBtnSelNone.Add_Click({ $ui.FdGrid.UnselectAll() }) }
+Add-LateWire { $ui.FdBtnHelpShow.Add_Click({ try { Show-FdHelp } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.FdBtnHelpDone.Add_Click({ try { Close-FdHelp } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.FdBtnSelProblem.Add_Click({ $script:FdSuppress = $true; try { $ui.FdGrid.UnselectAll(); foreach ($it in @($ui.FdGrid.Items)) { if ($it.Problem) { [void]$ui.FdGrid.SelectedItems.Add($it) } } } finally { $script:FdSuppress = $false }; Update-FdSelInfo; if ($ui.FdJobOnlySel.IsChecked) { Update-FdJobGrid } }) }
+Add-LateWire { $ui.FdBtnRdp.Add_Click({ $p = @(Get-FdSelectedPcs); if ($p.Count) { Start-Process mstsc.exe -ArgumentList ('/v:{0}' -f $p[0]) } else { Show-UiError 'Bitte zuerst einen PC wählen.' } }) }
+Add-LateWire { $ui.FdBtnDRdp.Add_Click({ if ($script:FdSelPc) { Start-Process mstsc.exe -ArgumentList ('/v:{0}' -f $script:FdSelPc) } }) }
+Add-LateWire { $ui.FdBtnOpen.Add_Click({ $d = Get-FdDir; if ($d) { Start-Process explorer.exe ('"{0}"' -f $d) } }) }
+Add-LateWire { $ui.FdBtnClassic.Add_Click({
     if (-not $ui.FdOldOverview) { return }
     if ($ui.FdOldOverview.Visibility -eq 'Visible') { $ui.FdOldOverview.Visibility = 'Collapsed' } else { $ui.FdOldOverview.Visibility = 'Visible'; try { Update-Fleet } catch { } }
-})
-$ui.FdBtnRemove.Add_Click({
+}) }
+Add-LateWire { $ui.FdBtnRemove.Add_Click({
     $pcs = @(Get-FdSelectedPcs); $dir = Get-FdDir
     if (-not $pcs.Count -or -not $dir) { Show-UiError 'Bitte zuerst einen oder mehrere PCs wählen.'; return }
     if (-not (Confirm-Ui ('{0} aus der Übersicht entfernen?{1}{1}Gelöscht werden nur die Statusdatei und das Lebenszeichen im gemeinsamen Ordner (Aufträge und Protokoll bleiben). Meldet sich ein PC wieder, taucht er erneut auf - für ausgemusterte PCs dort vorher "Zustand ablegen" ausschalten.' -f ($pcs -join ', '), "`n"))) { return }
@@ -44025,13 +44036,13 @@ $ui.FdBtnRemove.Add_Click({
         foreach ($f in @((Join-Path $dir ($pc + '.json')), (Join-Path (Join-Path $dir 'Heartbeat') ($pc + '.json')))) { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
     }
     $script:FdSelPc = ''; $ui.FdGrid.UnselectAll(); Update-FdDashboard
-})
+}) }
 $ui.FdJobView.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; Update-FdJobGrid })
-$ui.FdJobOnlySel.Add_Click({ Update-FdJobGrid })
-$ui.FdBtnJobResult.Add_Click({ Show-FdJobResult $ui.FdJobGrid.SelectedItem })
+Add-LateWire { $ui.FdJobOnlySel.Add_Click({ Update-FdJobGrid }) }
+Add-LateWire { $ui.FdBtnJobResult.Add_Click({ Show-FdJobResult $ui.FdJobGrid.SelectedItem }) }
 $ui.FdJobGrid.Add_MouseDoubleClick({ if ($ui.FdJobGrid.SelectedItem) { Show-FdJobResult $ui.FdJobGrid.SelectedItem } })
 $ui.FdJobGrid.Add_SelectionChanged({ param($s, $e) $e.Handled = $true })
-$ui.FdBtnJobRetract.Add_Click({
+Add-LateWire { $ui.FdBtnJobRetract.Add_Click({
     $sel = @($ui.FdJobGrid.SelectedItems | Where-Object { $_.StateKey -eq 'queued' })
     if (-not $sel.Count) { Show-UiError 'Bitte einen oder mehrere wartende Aufträge wählen (laufende oder fertige lassen sich nicht zurückziehen).'; return }
     if (-not (Confirm-Ui ('{0} wartende(n) Auftrag/Aufträge zurückziehen? Sie werden aus dem Auftragsordner gelöscht.' -f $sel.Count))) { return }
@@ -44039,8 +44050,8 @@ $ui.FdBtnJobRetract.Add_Click({
     foreach ($j in $sel) { try { $rf = Join-Path ([IO.Path]::GetDirectoryName($j.File)) ($j.Id + '.result.json'); if (-not (Test-Path -LiteralPath $rf)) { Remove-Item -LiteralPath $j.File -Force -ErrorAction Stop; $n++ } } catch { } }
     $ui.StatusText.Text = '{0} Auftrag/Aufträge zurückgezogen.' -f $n
     Update-FdDashboard
-})
-$ui.FdBtnJobRepeat.Add_Click({
+}) }
+Add-LateWire { $ui.FdBtnJobRepeat.Add_Click({
     $sel = @($ui.FdJobGrid.SelectedItems)
     if (-not $sel.Count) { Show-UiError 'Bitte einen oder mehrere Aufträge wählen.'; return }
     if (-not (Confirm-Ui ('{0} Auftrag/Aufträge noch einmal senden?' -f $sel.Count))) { return }
@@ -44052,37 +44063,37 @@ $ui.FdBtnJobRepeat.Add_Click({
     }
     $ui.StatusText.Text = '{0} Auftrag/Aufträge erneut gesendet.' -f $n
     Update-FdDashboard
-})
-$ui.FdBtnDLog.Add_Click({
+}) }
+Add-LateWire { $ui.FdBtnDLog.Add_Click({
     if (-not $script:FdLogPath -or -not (Test-Path -LiteralPath $script:FdLogPath)) { Show-UiError 'Für diesen PC gibt es noch keinen Protokoll-Auszug.'; return }
     try { $tmp = Join-Path $env:TEMP ('PC-Tools Protokoll {0}.txt' -f $script:FdSelPc); Copy-Item -LiteralPath $script:FdLogPath -Destination $tmp -Force; Start-Process notepad.exe ('"{0}"' -f $tmp) } catch { Show-UiError $_.Exception.Message }
-})
-$ui.FdBtnDJobs.Add_Click({ if ($script:FdSelPc) { $ui.FdJobOnlySel.IsChecked = $true; $ui.FdJobView.SelectedIndex = 1; Update-FdJobGrid } })
-$ui.FdBtnWatchPreview.Add_Click({
+}) }
+Add-LateWire { $ui.FdBtnDJobs.Add_Click({ if ($script:FdSelPc) { $ui.FdJobOnlySel.IsChecked = $true; $ui.FdJobView.SelectedIndex = 1; Update-FdJobGrid } }) }
+Add-LateWire { $ui.FdBtnWatchPreview.Add_Click({
     if (-not $script:FdData) { Show-UiError 'Bitte zuerst das Dashboard laden (Jetzt aktualisieren).'; return }
     $now = Get-Date
     $cfg = Get-ConfigFromUi
     $inc = @(Get-FdIncidents $script:FdRows $script:FdJobRows (Get-FdRules $cfg) $now)
     $txt = if ($inc.Count) { ($inc | ForEach-Object { '{0} {1}: {2}' -f $(if ($_.Level -eq 'Red') { '●' } else { '○' }), $_.Title, $_.Text }) -join "`n`n" } else { 'Nach den eingestellten Regeln gibt es gerade nichts zu melden.' }
     [Windows.MessageBox]::Show((T (("Vorschau (es wird nichts gesendet; schon gemeldete Probleme werden beim echten Lauf übersprungen):`n`n" + $txt))), (T ('PC-Tools - Benachrichtigung bei Problem')), 'OK', 'Information') | Out-Null
-})
+}) }
 function Update-FdKeyInfo {
     try { $fp = [string](Get-FdKeyFingerprint); $ui.FdKeyInfo.Text = if ($fp) { 'Auftragsschlüssel aktiv, Fingerabdruck {0}. Dieser PC signiert seine Aufträge und nimmt nur signierte an. Auf allen PCs muss derselbe Fingerabdruck stehen (Spalte "Schutz").' -f $fp } else { 'Kein Auftragsschlüssel - dieser PC nimmt jeden Auftrag aus dem Ordner an.' } } catch { $ui.FdKeyInfo.Text = 'Auftragsschlüssel nicht lesbar: ' + $_.Exception.Message + ' - Aufträge werden abgelehnt, bis er neu festgelegt oder entfernt wird.' }
 }
-$ui.FdBtnKey.Add_Click({
+Add-LateWire { $ui.FdBtnKey.Add_Click({
     $r = Show-InputDialog 'Auftragsschlüssel' 'Ein gemeinsames Kennwort (mindestens 12 Zeichen) für alle eigenen PCs. Gespeichert wird nur ein daraus abgeleiteter Schlüssel, verschlüsselt und nur für Administratoren lesbar. Auf jedem PC dasselbe eingeben - der Fingerabdruck muss überall gleich sein.' @(
         @{ Key = 'P1'; Label = 'Kennwort'; Type = 'Password' }, @{ Key = 'P2'; Label = 'Kennwort wiederholen'; Type = 'Password' })
     if (-not $r) { return }
     if ($r.P1 -ne $r.P2) { Show-UiError 'Die beiden Eingaben stimmen nicht überein.'; return }
     try { $fp = Set-FdKey $r.P1; $ui.StatusText.Text = 'Auftragsschlüssel gespeichert (Fingerabdruck {0}).' -f $fp } catch { Show-UiError $_.Exception.Message }
     Update-FdKeyInfo; Update-FdDashboard
-})
-$ui.FdBtnKeyClear.Add_Click({
+}) }
+Add-LateWire { $ui.FdBtnKeyClear.Add_Click({
     if (-not (Test-Path -LiteralPath $FdKeyFile)) { $ui.StatusText.Text = 'Es ist kein Auftragsschlüssel eingerichtet.'; return }
     if (-not (Confirm-Ui 'Auftragsschlüssel auf diesem PC entfernen? Danach nimmt dieser PC wieder unsignierte Aufträge an, und seine eigenen Aufträge werden von PCs mit Schlüssel abgelehnt.' 'Warning')) { return }
     Remove-FdKey; Update-FdKeyInfo; Update-FdDashboard
-})
-$ui.FdBtnAcl.Add_Click({
+}) }
+Add-LateWire { $ui.FdBtnAcl.Add_Click({
     $dir = Get-FdDir; if (-not $dir) { Show-UiError 'Bitte zuerst den gemeinsamen Ordner einstellen.'; return }
     $p = Join-Path $dir 'Auftraege'; if (-not (Test-Path -LiteralPath $p)) { $p = $dir }
     $ui.FdAclInfo.Text = 'Prüfe ...'
@@ -44093,7 +44104,7 @@ $ui.FdBtnAcl.Add_Click({
         $ui.FdAclInfo.Text = if ($bad.Count) { 'Zu offen: {0} dürfen in den Auftragsordner schreiben. Auf dem NAS die Freigabe so einstellen, dass nur dein Administrator-Konto (bzw. das NAS-Konto aus der Datensicherung) schreiben darf.' -f ($bad -join ', ') } else { 'In Ordnung: keine allgemeinen Gruppen (Jeder, Benutzer, Gäste ...) mit Schreibrecht gefunden.' }
         $ui.FdAclInfo.Foreground = New-UiBrush $(if ($bad.Count) { '#B45309' } else { '#15803D' })
     }
-})
+}) }
 # Laden beim Öffnen der Seite und alle 30 Sekunden, solange die Seite offen ist
 $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s -and $s.SelectedItem -eq $ui.TabFleet) { try { Update-FdKeyInfo; Update-FdDashboard } catch { $ui.FdInfo.Text = $_.Exception.Message } } })
 $script:FdTimer = New-Object System.Windows.Threading.DispatcherTimer
@@ -45177,29 +45188,29 @@ function Add-AiLogHooks {
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 44628; T = 'Ereignisse'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Ereignisse
-$ui.AiBtnSend.Add_Click({ Invoke-AiSendInput })
-$ui.AiBtnClaudeAi.Add_Click({ Invoke-AiClaudeAi })
+Add-LateWire { $ui.AiBtnSend.Add_Click({ Invoke-AiSendInput }) }
+Add-LateWire { $ui.AiBtnClaudeAi.Add_Click({ Invoke-AiClaudeAi }) }
 $ui.AiInput.Add_TextChanged({ $ui.AiInputHint.Visibility = $(if ($ui.AiInput.Text) { 'Collapsed' } else { 'Visible' }) })
 $ui.AiInput.Add_PreviewKeyDown({
     param($s, $e)
     if ([string]$e.Key -eq 'Return' -and -not (([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Shift) -ne 0)) { $e.Handled = $true; Invoke-AiSendInput }
 })
-$ui.AiBtnNew.Add_Click({
+Add-LateWire { $ui.AiBtnNew.Add_Click({
     if ($script:AiBusy) { $ui.StatusText.Text = 'Bitte warten, bis die KI geantwortet hat.'; return }
     if ($script:AiEntries.Count -and -not (Confirm-Ui 'Neues Gespräch beginnen? Der bisherige Verlauf wird verworfen (vorher bei Bedarf exportieren).')) { return }
     Reset-AiChat
-})
-$ui.AiBtnExport.Add_Click({
+}) }
+Add-LateWire { $ui.AiBtnExport.Add_Click({
     if (-not $script:AiEntries.Count) { $ui.StatusText.Text = 'Noch kein Gespräch zum Exportieren.'; return }
     try {
         $d = New-Object Microsoft.Win32.SaveFileDialog; $d.Filter = 'Textdatei (*.txt)|*.txt'; $d.FileName = ('KI-Assistent_{0}_{1:yyyy-MM-dd_HHmm}.txt' -f $env:COMPUTERNAME, (Get-Date))
         if ($d.ShowDialog($window)) { [IO.File]::WriteAllText($d.FileName, (ConvertTo-AiTranscript $script:AiEntries.ToArray() $AppVersion), (New-Object Text.UTF8Encoding $true)); $ui.StatusText.Text = 'Gespräch gespeichert: ' + $d.FileName }
     } catch { Show-UiError ('Export nicht möglich: ' + $_.Exception.Message) }
-})
-$ui.AiBtnSidebar.Add_Click({ Set-AiSidebar ($ui.AiSide.Visibility -ne 'Visible') })
-$ui.AiBtnPreview.Add_Click({ try { Show-AiPreview } catch { Show-UiError $_.Exception.Message } })
-$ui.AiLinkConsole.Add_Click({ try { $u = [string](Get-AiSettings).Prov.KeyUrl; if ($u) { Start-Process $u } } catch { } })
-$ui.AiBtnKeySave.Add_Click({
+}) }
+Add-LateWire { $ui.AiBtnSidebar.Add_Click({ Set-AiSidebar ($ui.AiSide.Visibility -ne 'Visible') }) }
+Add-LateWire { $ui.AiBtnPreview.Add_Click({ try { Show-AiPreview } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.AiLinkConsole.Add_Click({ try { $u = [string](Get-AiSettings).Prov.KeyUrl; if ($u) { Start-Process $u } } catch { } }) }
+Add-LateWire { $ui.AiBtnKeySave.Add_Click({
     $k = [string]$ui.AiKeyBox.Password
     if (-not $k.Trim()) { $ui.AiKeyTestInfo.Text = 'Bitte zuerst den API-Schlüssel in das Feld einfügen.'; return }
     $pv = (Get-AiSettings).Prov
@@ -45211,8 +45222,8 @@ $ui.AiBtnKeySave.Add_Click({
         $ui.AiKeyTestInfo.Text = 'Gespeichert. Tipp: "Verbindung testen" prüft Schlüssel und Modell.'
     } catch { $ui.AiKeyTestInfo.Text = 'Der Schlüssel konnte nicht gespeichert werden: ' + $_.Exception.Message }
     $k = $null
-})
-$ui.AiBtnKeyTest.Add_Click({
+}) }
+Add-LateWire { $ui.AiBtnKeyTest.Add_Click({
     if ($script:AiKeyTesting) { return }
     $s = Get-AiSettings; $pv = $s.Prov
     $k = ([string]$ui.AiKeyBox.Password).Trim(); $script:AiTestFromBox = [bool]$k
@@ -45241,13 +45252,13 @@ $ui.AiBtnKeyTest.Add_Click({
         else { $ui.AiKeyTestInfo.Text = Get-AiErrorText ([int]$res.Status) ([string]$res.Body) ([string]$res.Error) $script:AiTestName }
     }
     $k = $null
-})
-$ui.AiBtnKeyRemove.Add_Click({
+}) }
+Add-LateWire { $ui.AiBtnKeyRemove.Add_Click({
     $pv = (Get-AiSettings).Prov
     if (-not (Confirm-Ui ('Den gespeicherten API-Schlüssel für {0} von diesem PC entfernen?' -f $pv.Name))) { return }
     try { Remove-AiKey $DataDir $pv.Id; $ui.AiKeyTestInfo.Text = 'Schlüssel entfernt.' } catch { $ui.AiKeyTestInfo.Text = 'Entfernen nicht möglich: ' + $_.Exception.Message }
     Update-AiKeyUi
-})
+}) }
 $Script:StartDetail.Add([pscustomobject]@{ Z = 44700; T = 'Anbieter / Modell'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Anbieter / Modell
 $script:AiProvInit = $false
@@ -45301,17 +45312,17 @@ $ui.AiProvider.Add_SelectionChanged({
 $ui.AiModelBox.Add_DropDownClosed({ if ($script:AiProvInit) { Save-AiSettings; Update-AiKeyUi; Update-AiOllamaUi } })
 $ui.AiModelBox.Add_LostFocus({ if ($script:AiProvInit) { Save-AiSettings; Update-AiKeyUi } })
 $ui.Assistant_CustomUrl.Add_LostFocus({ if ($script:AiProvInit) { Save-AiSettings; Update-AiKeyUi } })
-$ui.AiBtnOllamaCheck.Add_Click({ Update-AiOllamaUi })
-$ui.AiBtnOllamaSetup.Add_Click({ Start-AiOllamaSetup })
+Add-LateWire { $ui.AiBtnOllamaCheck.Add_Click({ Update-AiOllamaUi }) }
+Add-LateWire { $ui.AiBtnOllamaSetup.Add_Click({ Start-AiOllamaSetup }) }
 foreach ($aiN in 'Assistant_CtxPage', 'Assistant_CtxSystem', 'Assistant_CtxHealth', 'Assistant_CtxLog', 'Assistant_CtxSelection', 'Assistant_ErrorButton', 'Assistant_AutoDiag', 'Assistant_AutoCloud', 'Assistant_Weekly', 'Assistant_SaveChat', 'Assistant_Memory', 'Assistant_Speak') { if ($ui[$aiN]) { $ui[$aiN].Add_Click({ Save-AiSettings; Update-AiCtxLabel }) } }
 Add-AfterShow 'KI-Anbieter' { try { Initialize-AiProvider } catch { } }
-$ui.AiBtnQuickSetup.Add_Click({
+Add-LateWire { $ui.AiBtnQuickSetup.Add_Click({
     foreach ($it in $ui.AiProvider.Items) { if ([string]$it.Tag -eq 'ollama') { $ui.AiProvider.SelectedItem = $it } }
     Start-AiOllamaSetup
-})
-$ui.AiBtnMic.Add_Click({ Start-AiDictation })
-$ui.AiBtnMemShow.Add_Click({ $m = Get-AiMemoryText $DataDir; [Windows.MessageBox]::Show((T ($(if ($m) { $m } else { 'Noch nichts gemerkt. Einträge entstehen, wenn du "Neues Gespräch" beginnst.' }))), (T ('PC-Tools - Gedächtnis des KI-Assistenten')), 'OK', 'Information') | Out-Null })
-$ui.AiBtnMemClear.Add_Click({ if (Confirm-Ui 'Alles löschen, was sich der KI-Assistent zu diesem PC gemerkt hat?') { try { $f = Get-AiMemoryFile $DataDir; if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force }; $ui.StatusText.Text = 'Gedächtnis gelöscht.' } catch { Show-UiError $_.Exception.Message } } })
+}) }
+Add-LateWire { $ui.AiBtnMic.Add_Click({ Start-AiDictation }) }
+Add-LateWire { $ui.AiBtnMemShow.Add_Click({ $m = Get-AiMemoryText $DataDir; [Windows.MessageBox]::Show((T ($(if ($m) { $m } else { 'Noch nichts gemerkt. Einträge entstehen, wenn du "Neues Gespräch" beginnst.' }))), (T ('PC-Tools - Gedächtnis des KI-Assistenten')), 'OK', 'Information') | Out-Null }) }
+Add-LateWire { $ui.AiBtnMemClear.Add_Click({ if (Confirm-Ui 'Alles löschen, was sich der KI-Assistent zu diesem PC gemerkt hat?') { try { $f = Get-AiMemoryFile $DataDir; if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force }; $ui.StatusText.Text = 'Gedächtnis gelöscht.' } catch { Show-UiError $_.Exception.Message } } }) }
 try { $script:AiWeekTimer.Start() } catch { }
 $ui.Assistant_KeyScope.Add_DropDownClosed({ Save-AiSettings; $ui.AiKeyTestInfo.Text = 'Gilt beim nächsten Speichern des Schlüssels. "Alle Konten" ist praktisch, wenn PC-Tools auch unter anderen Konten laufen soll - dann kann aber jedes Programm auf diesem PC den Schlüssel entschlüsseln.' })
 foreach ($aiN in 'Assistant_MonthlyLimit', 'Assistant_MaxTokens') { if ($ui[$aiN]) { $ui[$aiN].Add_LostFocus({ param($s, $e) $dg = ([string]$s.Text) -replace '[^\d]', ''; if ([string]$s.Text -ne $dg) { $s.Text = $dg }; Save-AiSettings; Update-AiUsageUi }) } }
@@ -45450,9 +45461,9 @@ function Invoke-NdFinding($x) {
         }
     }
 }
-$ui.BtnNdScan.Add_Click({ Start-NdScan })
+Add-LateWire { $ui.BtnNdScan.Add_Click({ Start-NdScan }) }
 $script:NdLiveLast = $null
-$ui.BtnNdLive.Add_Click({
+Add-LateWire { $ui.BtnNdLive.Add_Click({
     if ($script:NdBusy) { return }
     $a = Get-NdAdapterSel -Silent
     Add-NdLog '=== DHCP-Live-Test: Mitschnitt läuft, Adresse wird neu angefordert (bis 30 Sekunden) ==='; Set-NdBusy $true 'DHCP-Live-Test läuft (30 Sekunden) - wer fragt, wer antwortet, welches Netz ...'
@@ -45474,8 +45485,8 @@ $ui.BtnNdLive.Add_Click({
         [Windows.MessageBox]::Show((T ((@($t.Verdict) -join "`n`n"))), (T ('PC-Tools - DHCP-Live-Test')), 'OK', $(if ($t.Ok) { 'Information' } else { 'Warning' })) | Out-Null
         Start-NdScan
     }
-})
-$ui.BtnNdLiveStatic.Add_Click({
+}) }
+Add-LateWire { $ui.BtnNdLiveStatic.Add_Click({
     $t = $script:NdLiveLast
     if (-not $t -or -not $t.Analysis -or -not $t.Analysis.Suggest) { Show-UiError 'Bitte zuerst den DHCP-Live-Test laufen lassen - er erkennt Netz, Router und eine freie Adresse.'; return }
     $a = Get-NdAdapterSel; if (-not $a) { return }
@@ -45483,12 +45494,12 @@ $ui.BtnNdLiveStatic.Add_Click({
     $d = Show-InputDialog 'Feste IP aus dem Test' ('Der Test hat das Netz {0} erkannt. Diese Werte werden für "{1}" eingestellt - damit geht das Internet sofort, auch wenn der DHCP-Server nicht antwortet. Windows prüft beim Setzen selbst, ob die Adresse schon vergeben ist. Später mit "Auf automatisch (DHCP)" zurückstellen.' -f $an.Subnet, $a.Name) @(@{ Key = 'Ip'; Label = 'IP-Adresse'; Value = $an.Suggest }, @{ Key = 'Pl'; Label = 'Präfixlänge (24 = 255.255.255.0)'; Value = '24' }, @{ Key = 'Gw'; Label = 'Router'; Value = $an.Gateway }, @{ Key = 'Dns'; Label = 'DNS-Server (mehrere mit Komma)'; Value = ('{0}, 1.1.1.1' -f $an.Gateway) })
     if (-not $d -or -not $d.Ip) { return }
     Invoke-NdAction 'Static' $a.If ('{0};{1};{2};{3}' -f $d.Ip, $d.Pl, $d.Gw, $d.Dns) ('Feste IP {0} ({1})' -f $d.Ip, $a.Name)
-})
-$ui.BtnNdAuto.Add_Click({ $a = Get-NdAdapterSel -Silent; Start-NdAuto $(if ($a) { $a.If } else { 0 }) })
-$ui.BtnNdFix.Add_Click({ $x = $ui.NdFindGrid.SelectedItem; if (-not $x) { Show-UiError 'Bitte einen Befund auswählen.'; return }; Invoke-NdFinding $x })
+}) }
+Add-LateWire { $ui.BtnNdAuto.Add_Click({ $a = Get-NdAdapterSel -Silent; Start-NdAuto $(if ($a) { $a.If } else { 0 }) }) }
+Add-LateWire { $ui.BtnNdFix.Add_Click({ $x = $ui.NdFindGrid.SelectedItem; if (-not $x) { Show-UiError 'Bitte einen Befund auswählen.'; return }; Invoke-NdFinding $x }) }
 $ui.NdFindGrid.Add_MouseDoubleClick({ Invoke-NdFinding $ui.NdFindGrid.SelectedItem })
-$ui.BtnNdReport.Add_Click({ if (-not $script:NdDiag) { Show-UiError 'Bitte zuerst prüfen.'; return }; Save-NdReportBg })
-$ui.BtnNdOpenDir.Add_Click({ Start-Process explorer.exe (Get-NdDir) })
+Add-LateWire { $ui.BtnNdReport.Add_Click({ if (-not $script:NdDiag) { Show-UiError 'Bitte zuerst prüfen.'; return }; Save-NdReportBg }) }
+Add-LateWire { $ui.BtnNdOpenDir.Add_Click({ Start-Process explorer.exe (Get-NdDir) }) }
 function Start-NdDeep {
     $d = Show-InputDialog 'Tiefe Reparatur' ('Setzt TCP/IP (IPv4 und IPv6), Winsock und Proxy komplett auf Windows-Standard zurück. Danach ist ein Neustart nötig. WLAN-Profile bleiben erhalten; VPN-Programme müssen evtl. neu installiert werden.' + "`n`n" + 'Die Variante "alle Netzwerkadapter neu installieren" entspricht "Netzwerk zurücksetzen" in den Windows-Einstellungen.') @(@{ Key = 'N'; Label = 'Zusätzlich alle Netzwerkadapter neu installieren (netcfg -d)'; Type = 'Check'; Value = $false }, @{ Key = 'R'; Label = 'Danach sofort neu starten'; Type = 'Check'; Value = $true })
     if (-not $d) { return }
@@ -45502,7 +45513,7 @@ function Start-NdDeep {
         if ($script:NdDeepRestart -and (Confirm-Ui 'Jetzt neu starten?')) { Restart-Computer -Force }
     }
 }
-$ui.BtnNdDeep.Add_Click({ Start-NdDeep })
+Add-LateWire { $ui.BtnNdDeep.Add_Click({ Start-NdDeep }) }
 function Show-NdProps {
     $a = $ui.NdAdGrid.SelectedItem; if (-not $a) { return }
     $ui.NdAdInfo.Text = '{0}: {1} | Treiber {2} | {3}{4}{5}' -f $a.Name, $a.Desc, $a.Driver, $(if ($a.Speed) { $a.Speed } else { '' }), $(if ($a.V6) { ' | IPv6 ' + $a.V6 } else { '' }), $(if ($a.RandomMac) { ' | zufällige MAC aktiv' } else { '' })
@@ -45513,50 +45524,50 @@ function Show-NdProps {
 }
 $ui.NdAdGrid.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; Show-NdProps })
 $ui.NdPropGrid.Add_SelectionChanged({ param($s, $e) $e.Handled = $true; $p = $ui.NdPropGrid.SelectedItem; $ui.NdPropVal.Items.Clear(); if ($p) { foreach ($v in $p.List) { if ($v) { [void]$ui.NdPropVal.Items.Add($v) } }; $ui.NdPropVal.Text = [string]$p.Value } })
-$ui.BtnNdPropSet.Add_Click({
+Add-LateWire { $ui.BtnNdPropSet.Add_Click({
     $p = $ui.NdPropGrid.SelectedItem; $v = $ui.NdPropVal.Text; if (-not $p -or $v -eq '') { Show-UiError 'Bitte Eigenschaft und Wert wählen.'; return }
     try {
         if (@($p.List).Count -and $p.List -contains $v) { Set-NetAdapterAdvancedProperty -Name $p.Adapter -DisplayName $p.Name -DisplayValue $v -ErrorAction Stop } else { Set-NetAdapterAdvancedProperty -Name $p.Adapter -RegistryKeyword $p.Key -RegistryValue $v -ErrorAction Stop }
         Add-NdLog ('{0}: "{1}" = {2}' -f $p.Adapter, $p.Name, $v); Show-NdProps
         $ui.StatusText.Text = 'Übernommen - der Adapter startet kurz neu.'
     } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnNdPropReset.Add_Click({ $a = Get-NdAdapterSel; if ($a -and (Confirm-Ui ('Alle erweiterten Treibereinstellungen von "{0}" auf Standard zurücksetzen?' -f $a.Name))) { try { Reset-NetAdapterAdvancedProperty -Name $a.Name -DisplayName '*' -ErrorAction Stop; Add-NdLog ($a.Name + ': erweiterte Einstellungen auf Standard.'); Start-NdScan } catch { Show-UiError $_.Exception.Message } } })
-$ui.BtnNdRenew.Add_Click({ $a = Get-NdAdapterSel; if ($a) { Invoke-NdAction 'Renew' $a.If '' ('Adresse neu anfordern ({0})' -f $a.Name) } })
-$ui.BtnNdRestart.Add_Click({ $a = Get-NdAdapterSel; if ($a) { Invoke-NdAction 'Restart' $a.If '' ('Adapter neu starten ({0})' -f $a.Name) } })
-$ui.BtnNdDhcp.Add_Click({ $a = Get-NdAdapterSel; if ($a) { Invoke-NdAction 'SetDhcp' $a.If '' ('DHCP einschalten ({0})' -f $a.Name) } })
-$ui.BtnNdPower.Add_Click({ $a = Get-NdAdapterSel; if ($a) { Invoke-NdAction 'PowerOff' $a.If '' ('Energiesparen aus ({0})' -f $a.Name) } })
-$ui.BtnNdBcast.Add_Click({ $a = Get-NdAdapterSel; if ($a) { Invoke-NdAction 'Bcast' $a.If '' ('DHCP-Broadcast-Flag aus ({0})' -f $a.Name) } })
-$ui.BtnNdRand.Add_Click({ $a = Get-NdAdapterSel; if ($a) { Invoke-NdAction 'RandMac' $a.If '' ('Zufällige MAC aus ({0})' -f $a.Name) } })
-$ui.BtnNdDrv.Add_Click({ $a = Get-NdAdapterSel; if ($a -and (Confirm-Ui ('Treiber von "{0}" neu installieren?{1}{1}Das Gerät wird entfernt und sofort neu erkannt; Windows lädt den Treiber aus dem Treiberspeicher neu. Die Verbindung ist dabei kurz weg.' -f $a.Desc, "`n"))) { Invoke-NdAction 'DrvRe' $a.If $a.Pnp ('Treiber neu installieren ({0})' -f $a.Name) } })
-$ui.BtnNdOnOff.Add_Click({ $a = Get-NdAdapterSel; if (-not $a) { return }; try { if ($a.RawStatus -eq 'Disabled') { Enable-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction Stop; Add-NdLog ($a.Name + ' aktiviert.') } elseif (Confirm-Ui ('"{0}" deaktivieren?' -f $a.Name)) { Disable-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction Stop; Add-NdLog ($a.Name + ' deaktiviert.') }; Start-NdScan } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnNdStatic.Add_Click({
+}) }
+Add-LateWire { $ui.BtnNdPropReset.Add_Click({ $a = Get-NdAdapterSel; if ($a -and (Confirm-Ui ('Alle erweiterten Treibereinstellungen von "{0}" auf Standard zurücksetzen?' -f $a.Name))) { try { Reset-NetAdapterAdvancedProperty -Name $a.Name -DisplayName '*' -ErrorAction Stop; Add-NdLog ($a.Name + ': erweiterte Einstellungen auf Standard.'); Start-NdScan } catch { Show-UiError $_.Exception.Message } } }) }
+Add-LateWire { $ui.BtnNdRenew.Add_Click({ $a = Get-NdAdapterSel; if ($a) { Invoke-NdAction 'Renew' $a.If '' ('Adresse neu anfordern ({0})' -f $a.Name) } }) }
+Add-LateWire { $ui.BtnNdRestart.Add_Click({ $a = Get-NdAdapterSel; if ($a) { Invoke-NdAction 'Restart' $a.If '' ('Adapter neu starten ({0})' -f $a.Name) } }) }
+Add-LateWire { $ui.BtnNdDhcp.Add_Click({ $a = Get-NdAdapterSel; if ($a) { Invoke-NdAction 'SetDhcp' $a.If '' ('DHCP einschalten ({0})' -f $a.Name) } }) }
+Add-LateWire { $ui.BtnNdPower.Add_Click({ $a = Get-NdAdapterSel; if ($a) { Invoke-NdAction 'PowerOff' $a.If '' ('Energiesparen aus ({0})' -f $a.Name) } }) }
+Add-LateWire { $ui.BtnNdBcast.Add_Click({ $a = Get-NdAdapterSel; if ($a) { Invoke-NdAction 'Bcast' $a.If '' ('DHCP-Broadcast-Flag aus ({0})' -f $a.Name) } }) }
+Add-LateWire { $ui.BtnNdRand.Add_Click({ $a = Get-NdAdapterSel; if ($a) { Invoke-NdAction 'RandMac' $a.If '' ('Zufällige MAC aus ({0})' -f $a.Name) } }) }
+Add-LateWire { $ui.BtnNdDrv.Add_Click({ $a = Get-NdAdapterSel; if ($a -and (Confirm-Ui ('Treiber von "{0}" neu installieren?{1}{1}Das Gerät wird entfernt und sofort neu erkannt; Windows lädt den Treiber aus dem Treiberspeicher neu. Die Verbindung ist dabei kurz weg.' -f $a.Desc, "`n"))) { Invoke-NdAction 'DrvRe' $a.If $a.Pnp ('Treiber neu installieren ({0})' -f $a.Name) } }) }
+Add-LateWire { $ui.BtnNdOnOff.Add_Click({ $a = Get-NdAdapterSel; if (-not $a) { return }; try { if ($a.RawStatus -eq 'Disabled') { Enable-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction Stop; Add-NdLog ($a.Name + ' aktiviert.') } elseif (Confirm-Ui ('"{0}" deaktivieren?' -f $a.Name)) { Disable-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction Stop; Add-NdLog ($a.Name + ' deaktiviert.') }; Start-NdScan } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnNdStatic.Add_Click({
     $a = Get-NdAdapterSel; if (-not $a) { return }
     $d = Show-InputDialog 'Feste IPv4-Adresse' ('Setzt für "{0}" vorübergehend eine feste Adresse - so lässt sich prüfen, ob nur DHCP klemmt (dann gibt es mit fester Adresse Internet). Die Adresse muss zum Router passen und darf im Netz nicht vergeben sein. Später "Auf automatisch (DHCP)" klicken.' -f $a.Name) @(@{ Key = 'Ip'; Label = 'IP-Adresse (z.B. 192.168.178.199)'; Value = '' }, @{ Key = 'Pl'; Label = 'Präfixlänge (24 = 255.255.255.0)'; Value = '24' }, @{ Key = 'Gw'; Label = 'Router (z.B. 192.168.178.1)'; Value = '' }, @{ Key = 'Dns'; Label = 'DNS-Server (leer = Router, mehrere mit Komma)'; Value = '' })
     if (-not $d -or -not $d.Ip) { return }
     if ($d.Ip -notmatch '^\d{1,3}(\.\d{1,3}){3}$' -or ($d.Gw -and $d.Gw -notmatch '^\d{1,3}(\.\d{1,3}){3}$')) { Show-UiError 'Bitte gültige IPv4-Adressen eingeben.'; return }
     Invoke-NdAction 'Static' $a.If ('{0};{1};{2};{3}' -f $d.Ip, $(if ($d.Pl) { $d.Pl } else { '24' }), $d.Gw, $(if ($d.Dns) { $d.Dns } else { $d.Gw })) ('Feste IP {0} ({1})' -f $d.Ip, $a.Name)
-})
+}) }
 function Get-HvSel { $r = $ui.HvGrid.SelectedItem; if (-not $r) { $r = @($ui.HvGrid.Items) | Select-Object -First 1 }; if (-not $r) { Show-UiError 'Keine Hyper-V-Switches gefunden - bitte zuerst prüfen.' }; return $r }
-$ui.BtnHvUnbind.Add_Click({ $r = Get-HvSel; if (-not $r) { return }; if (-not $r.If) { Show-UiError 'Dieser Switch hängt an keinem echten Adapter (intern/privat) - hier "Switch löschen" verwenden.'; return }; if (Confirm-Ui ('Echten Adapter "{0}" vom Hyper-V-Switch lösen und IPv4 wieder direkt einschalten?{1}{1}VMs an diesem Switch haben danach kein Netz mehr.' -f $r.Nic, "`n")) { Invoke-NdAction 'HvUnbind' $r.If '' ('Vom Hyper-V-Switch lösen ({0})' -f $r.Nic) } })
-$ui.BtnHvDel.Add_Click({ $r = Get-HvSel; if (-not $r -or -not $r.SwName) { if ($r) { Show-UiError 'Verwaiste Bindung - bitte "Adapter vom Switch lösen" verwenden.' }; return }; if ($r.SwName -eq 'Default Switch') { Show-UiError 'Der "Default Switch" wird von Windows verwaltet und kann nicht gelöscht werden - "Hyper-V-Netzwerk zurücksetzen" setzt ihn neu auf.'; return }; if (Confirm-Ui ('Hyper-V-Switch "{0}" löschen? VMs, die ihn nutzen, müssen danach einem anderen Switch zugeordnet werden.' -f $r.SwName) 'Warning') { Invoke-NdAction 'HvSwitchDel' $r.If $r.SwName ('Switch löschen ({0})' -f $r.SwName) } })
-$ui.BtnHvWinNat.Add_Click({ Invoke-NdAction 'WinNat' 0 '' 'WinNAT/HNS neu starten' })
-$ui.BtnHvIcsOff.Add_Click({ Invoke-NdAction 'IcsOff' 0 '' 'Internetverbindungsfreigabe aus' })
-$ui.BtnHvIcsOn.Add_Click({ Invoke-NdAction 'IcsOn' 0 '' 'Internetverbindungsfreigabe an' })
-$ui.BtnHvBootOff.Add_Click({ if (Confirm-Ui "Hypervisor beim nächsten Start abschalten?`n`nNichts wird deinstalliert. Hyper-V, WSL2, Docker, Windows-Sandbox und Speicherintegrität laufen dann bis zum Zurückschalten nicht. Danach neu starten und prüfen, ob es IPv4 gibt.") { Invoke-NdAction 'HvBootOff' 0 '' 'Hypervisor beim Start aus'; if (Confirm-Ui 'Jetzt neu starten?') { Restart-Computer -Force } } })
-$ui.BtnHvBootOn.Add_Click({ Invoke-NdAction 'HvBootOn' 0 '' 'Hypervisor wieder an' })
-$ui.BtnHvReset.Add_Click({ if (Confirm-Ui "Hyper-V-Netzwerk komplett zurücksetzen?`n`n- alle selbst angelegten virtuellen Switches und NAT-Netze werden gelöscht`n- der Host-Netzwerkdienst (HNS) wird zurückgesetzt`n- die echten Adapter werden wieder direkt an IPv4 gebunden`n`nVMs bleiben erhalten, brauchen danach aber wieder einen Switch. Danach Neustart." 'Warning') { Invoke-NdAction 'HvNetReset' 0 '' 'Hyper-V-Netzwerk zurücksetzen'; if (Confirm-Ui 'Zum Abschluss jetzt neu starten?') { Restart-Computer -Force } } })
-$ui.BtnHvRemove.Add_Click({ if (Confirm-Ui "Hyper-V deinstallieren?`n`nVMs und virtuelle Festplatten bleiben als Dateien erhalten, können aber erst nach erneuter Installation gestartet werden. Neustart nötig." 'Warning') { Invoke-NdAction 'HvFeatureOff' 0 '' 'Hyper-V deinstallieren' } })
-$ui.BtnHvMgr.Add_Click({ try { Start-Process 'virtmgmt.msc' } catch { Show-UiError 'Hyper-V-Manager ist nicht installiert.' } })
-$ui.BtnNdMacTest.Add_Click({ $a = Get-NdAdapterSel; if ($a -and (Confirm-Ui ("Adapter ""{0}"" bekommt testweise eine neue, zufällige MAC-Adresse.`n`nFür den Router ist das ein neues Gerät. Bekommt er damit sofort eine IPv4-Adresse, verweigert der Router nur der alten MAC eine Adresse (alter Geräte-Eintrag, feste Zuordnung, Sperre). Kommt auch dann nichts, liegt es am Router/DHCP-Server selbst oder am PC.`n`nDie Verbindung ist kurz weg. Rückgängig mit ""Original-MAC zurück""." -f $a.Name))) { Invoke-NdAction 'MacTest' $a.If '' ('Test mit neuer MAC ({0})' -f $a.Name) } })
-$ui.BtnNdMacBack.Add_Click({ $a = Get-NdAdapterSel; if ($a) { Invoke-NdAction 'MacRestore' $a.If '' ('Original-MAC zurück ({0})' -f $a.Name) } })
-$ui.BtnNdNla.Add_Click({ if (Confirm-Ui 'Alle gespeicherten Netzwerkprofile ("Netz 2", "Netz 3" ...) löschen? Windows legt beim nächsten Verbinden je Netz ein frisches Profil an. Eine Sicherung wird vorher gespeichert.') { Invoke-NdAction 'NlaClean' 0 '' 'Netzwerkprofile bereinigen' } })
-$ui.BtnNdNcpa.Add_Click({ Start-Process 'ncpa.cpl' })
-$ui.BtnNdDevMgr.Add_Click({ Start-Process 'devmgmt.msc' })
-$ui.BtnNdWlanReNew.Add_Click({ $p = [string]$ui.NdWlanProf.SelectedItem; if (-not $p) { Show-UiError 'Kein WLAN-Profil gewählt.'; return }; if (Confirm-Ui ('WLAN-Profil "{0}" löschen und mit gleichem Kennwort neu anlegen? Das behebt beschädigte Profile und alte Einstellungen (z.B. feste MAC/IP je Netz).' -f $p)) { Invoke-NdAction 'WlanReNew' 0 $p ('WLAN-Profil neu anlegen ({0})' -f $p) } })
-$ui.BtnNdWlanForget.Add_Click({ $p = [string]$ui.NdWlanProf.SelectedItem; if ($p -and (Confirm-Ui ('WLAN "{0}" vergessen? Beim nächsten Verbinden muss das Kennwort neu eingegeben werden.' -f $p) 'Warning')) { Add-NdLog ((Invoke-NdCmd 'netsh.exe' ('wlan delete profile name="{0}"' -f $p) 15) -replace '\s+', ' '); Start-NdScan } })
-$ui.BtnNdWlanList.Add_Click({ Start-Process 'ms-availablenetworks:' })
-$ui.BtnNdWlanReport.Add_Click({
+Add-LateWire { $ui.BtnHvUnbind.Add_Click({ $r = Get-HvSel; if (-not $r) { return }; if (-not $r.If) { Show-UiError 'Dieser Switch hängt an keinem echten Adapter (intern/privat) - hier "Switch löschen" verwenden.'; return }; if (Confirm-Ui ('Echten Adapter "{0}" vom Hyper-V-Switch lösen und IPv4 wieder direkt einschalten?{1}{1}VMs an diesem Switch haben danach kein Netz mehr.' -f $r.Nic, "`n")) { Invoke-NdAction 'HvUnbind' $r.If '' ('Vom Hyper-V-Switch lösen ({0})' -f $r.Nic) } }) }
+Add-LateWire { $ui.BtnHvDel.Add_Click({ $r = Get-HvSel; if (-not $r -or -not $r.SwName) { if ($r) { Show-UiError 'Verwaiste Bindung - bitte "Adapter vom Switch lösen" verwenden.' }; return }; if ($r.SwName -eq 'Default Switch') { Show-UiError 'Der "Default Switch" wird von Windows verwaltet und kann nicht gelöscht werden - "Hyper-V-Netzwerk zurücksetzen" setzt ihn neu auf.'; return }; if (Confirm-Ui ('Hyper-V-Switch "{0}" löschen? VMs, die ihn nutzen, müssen danach einem anderen Switch zugeordnet werden.' -f $r.SwName) 'Warning') { Invoke-NdAction 'HvSwitchDel' $r.If $r.SwName ('Switch löschen ({0})' -f $r.SwName) } }) }
+Add-LateWire { $ui.BtnHvWinNat.Add_Click({ Invoke-NdAction 'WinNat' 0 '' 'WinNAT/HNS neu starten' }) }
+Add-LateWire { $ui.BtnHvIcsOff.Add_Click({ Invoke-NdAction 'IcsOff' 0 '' 'Internetverbindungsfreigabe aus' }) }
+Add-LateWire { $ui.BtnHvIcsOn.Add_Click({ Invoke-NdAction 'IcsOn' 0 '' 'Internetverbindungsfreigabe an' }) }
+Add-LateWire { $ui.BtnHvBootOff.Add_Click({ if (Confirm-Ui "Hypervisor beim nächsten Start abschalten?`n`nNichts wird deinstalliert. Hyper-V, WSL2, Docker, Windows-Sandbox und Speicherintegrität laufen dann bis zum Zurückschalten nicht. Danach neu starten und prüfen, ob es IPv4 gibt.") { Invoke-NdAction 'HvBootOff' 0 '' 'Hypervisor beim Start aus'; if (Confirm-Ui 'Jetzt neu starten?') { Restart-Computer -Force } } }) }
+Add-LateWire { $ui.BtnHvBootOn.Add_Click({ Invoke-NdAction 'HvBootOn' 0 '' 'Hypervisor wieder an' }) }
+Add-LateWire { $ui.BtnHvReset.Add_Click({ if (Confirm-Ui "Hyper-V-Netzwerk komplett zurücksetzen?`n`n- alle selbst angelegten virtuellen Switches und NAT-Netze werden gelöscht`n- der Host-Netzwerkdienst (HNS) wird zurückgesetzt`n- die echten Adapter werden wieder direkt an IPv4 gebunden`n`nVMs bleiben erhalten, brauchen danach aber wieder einen Switch. Danach Neustart." 'Warning') { Invoke-NdAction 'HvNetReset' 0 '' 'Hyper-V-Netzwerk zurücksetzen'; if (Confirm-Ui 'Zum Abschluss jetzt neu starten?') { Restart-Computer -Force } } }) }
+Add-LateWire { $ui.BtnHvRemove.Add_Click({ if (Confirm-Ui "Hyper-V deinstallieren?`n`nVMs und virtuelle Festplatten bleiben als Dateien erhalten, können aber erst nach erneuter Installation gestartet werden. Neustart nötig." 'Warning') { Invoke-NdAction 'HvFeatureOff' 0 '' 'Hyper-V deinstallieren' } }) }
+Add-LateWire { $ui.BtnHvMgr.Add_Click({ try { Start-Process 'virtmgmt.msc' } catch { Show-UiError 'Hyper-V-Manager ist nicht installiert.' } }) }
+Add-LateWire { $ui.BtnNdMacTest.Add_Click({ $a = Get-NdAdapterSel; if ($a -and (Confirm-Ui ("Adapter ""{0}"" bekommt testweise eine neue, zufällige MAC-Adresse.`n`nFür den Router ist das ein neues Gerät. Bekommt er damit sofort eine IPv4-Adresse, verweigert der Router nur der alten MAC eine Adresse (alter Geräte-Eintrag, feste Zuordnung, Sperre). Kommt auch dann nichts, liegt es am Router/DHCP-Server selbst oder am PC.`n`nDie Verbindung ist kurz weg. Rückgängig mit ""Original-MAC zurück""." -f $a.Name))) { Invoke-NdAction 'MacTest' $a.If '' ('Test mit neuer MAC ({0})' -f $a.Name) } }) }
+Add-LateWire { $ui.BtnNdMacBack.Add_Click({ $a = Get-NdAdapterSel; if ($a) { Invoke-NdAction 'MacRestore' $a.If '' ('Original-MAC zurück ({0})' -f $a.Name) } }) }
+Add-LateWire { $ui.BtnNdNla.Add_Click({ if (Confirm-Ui 'Alle gespeicherten Netzwerkprofile ("Netz 2", "Netz 3" ...) löschen? Windows legt beim nächsten Verbinden je Netz ein frisches Profil an. Eine Sicherung wird vorher gespeichert.') { Invoke-NdAction 'NlaClean' 0 '' 'Netzwerkprofile bereinigen' } }) }
+Add-LateWire { $ui.BtnNdNcpa.Add_Click({ Start-Process 'ncpa.cpl' }) }
+Add-LateWire { $ui.BtnNdDevMgr.Add_Click({ Start-Process 'devmgmt.msc' }) }
+Add-LateWire { $ui.BtnNdWlanReNew.Add_Click({ $p = [string]$ui.NdWlanProf.SelectedItem; if (-not $p) { Show-UiError 'Kein WLAN-Profil gewählt.'; return }; if (Confirm-Ui ('WLAN-Profil "{0}" löschen und mit gleichem Kennwort neu anlegen? Das behebt beschädigte Profile und alte Einstellungen (z.B. feste MAC/IP je Netz).' -f $p)) { Invoke-NdAction 'WlanReNew' 0 $p ('WLAN-Profil neu anlegen ({0})' -f $p) } }) }
+Add-LateWire { $ui.BtnNdWlanForget.Add_Click({ $p = [string]$ui.NdWlanProf.SelectedItem; if ($p -and (Confirm-Ui ('WLAN "{0}" vergessen? Beim nächsten Verbinden muss das Kennwort neu eingegeben werden.' -f $p) 'Warning')) { Add-NdLog ((Invoke-NdCmd 'netsh.exe' ('wlan delete profile name="{0}"' -f $p) 15) -replace '\s+', ' '); Start-NdScan } }) }
+Add-LateWire { $ui.BtnNdWlanList.Add_Click({ Start-Process 'ms-availablenetworks:' }) }
+Add-LateWire { $ui.BtnNdWlanReport.Add_Click({
     Set-NdBusy $true 'Windows erstellt den WLAN-Bericht (bis zu 60 Sekunden) ...'
     Invoke-Bg -Script { Invoke-NdCmd 'netsh.exe' 'wlan show wlanreport' 90 } -Functions @('Invoke-NdCmd') -Done {
         param($r, $err)
@@ -45564,7 +45575,7 @@ $ui.BtnNdWlanReport.Add_Click({
         $f = Join-Path $env:ProgramData 'Microsoft\Windows\WlanReport\wlan-report-latest.html'
         if (Test-Path $f) { Start-Process $f; $ui.StatusText.Text = 'WLAN-Bericht geöffnet: Verbindungsabbrüche, Fehlergründe und Sitzungen der letzten 3 Tage.' } else { Show-UiError ('WLAN-Bericht nicht erstellt: ' + (@($r) -join ' ')) }
     }
-})
+}) }
 function Select-NdFolder([string]$Desc) {
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = $Desc; $d.ShowNewFolderButton = $true
@@ -45572,21 +45583,21 @@ function Select-NdFolder([string]$Desc) {
     if ($rm.Count) { $d.SelectedPath = $rm[0].DeviceID + '\' }
     if ($d.ShowDialog() -eq 'OK') { return $d.SelectedPath }; return ''
 }
-$ui.BtnNdStick.Add_Click({
+Add-LateWire { $ui.BtnNdStick.Add_Click({
     $p = Select-NdFolder 'USB-Stick oder Ordner für die portablen PC-Tools (es wird ein Unterordner "PCPflege" angelegt)'
     if (-not $p) { return }
     $dest = Join-Path $p 'PCPflege'
     try { Copy-PortablePflege $dest $false; $ui.StatusText.Text = ('Portable PC-Tools mit Netzwerk-Notfall liegt in {0}' -f $dest); Start-Process explorer.exe $dest } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnNdDeep2.Add_Click({
+}) }
+Add-LateWire { $ui.BtnNdDeep2.Add_Click({
     $o = @('x'); if ($ui.NdDeepLive.IsChecked) { $o += 'live' }; if ($ui.NdDeepProbe.IsChecked -and $ui.NdDeepLive.IsChecked) { $o += 'probe' }; if ($ui.NdDeepWfp.IsChecked) { $o += 'wfp' }; if ($ui.NdDeepTrace.IsChecked -and $ui.NdDeepLive.IsChecked) { $o += 'trace' }
     Start-Process powershell.exe -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -NetDeep -DeepOpts "{1}"' -f $PSCommandPath, ($o -join ','))
     Add-NdLog 'Tiefenanalyse im eigenen Fenster gestartet - die ZIP-Datei landet im Berichtsordner.'
-})
-$ui.BtnNdDeepDir.Add_Click({ Start-Process explorer.exe (Get-NdDir) })
-$ui.BtnNdConsole.Add_Click({ Start-Process powershell.exe -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -NetDiag' -f $PSCommandPath) })
-$ui.BtnNdSurface.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabSurface })
-$ui.BtnNdRescue.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabRescue })
+}) }
+Add-LateWire { $ui.BtnNdDeepDir.Add_Click({ Start-Process explorer.exe (Get-NdDir) }) }
+Add-LateWire { $ui.BtnNdConsole.Add_Click({ Start-Process powershell.exe -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -NetDiag' -f $PSCommandPath) }) }
+Add-LateWire { $ui.BtnNdSurface.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabSurface }) }
+Add-LateWire { $ui.BtnNdRescue.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabRescue }) }
 $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s -and $s.SelectedItem -eq $ui.TabNetDiag -and -not $script:NdDiag -and -not $script:NdBusy) { Start-NdScan } })
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 45039; T = 'Microsoft Surface (Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
@@ -45700,12 +45711,12 @@ $ui.SfDrvFilter.Add_SelectionChanged({ Show-SfDrv })
 $ui.SfDrvSearch.Add_TextChanged({ Show-SfDrv })
 $ui.SfModelCombo.Add_SelectionChanged({ $script:SfPack = $null; $ui.SfPackInfo.Text = '-'; try { Set-GridItems $ui.SfPackGrid @(); $ui.SfPackBox.Visibility = 'Collapsed'; $ui.SfPackHint.Visibility = 'Collapsed' } catch { }; $null = Update-SfLocal })
 $ui.SfPackGrid.Add_SelectionChanged({ $sel = $ui.SfPackGrid.SelectedItem; if ($sel) { $ui.SfPackInfo.Text = 'Ausgewählt: {0}  (Windows {1}, Build {2}, Version {3}, {4}) - {5}' -f $sel.File, $sel.Win, $sel.Build, $sel.Version, $sel.SizeText, $sel.Fit } })
-$ui.BtnSfRefresh.Add_Click({ Update-Surface })
-$ui.BtnSfBannerGo.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabNetDiag })
-$ui.BtnSfCopy.Add_Click({ $t = @('Modell: ' + $ui.SfModel.Text, 'SKU/Serie: ' + $ui.SfSku.Text, 'UEFI: ' + $ui.SfUefi.Text, 'CPU: ' + $ui.SfCpu.Text, 'Windows: ' + $ui.SfOs.Text, 'Sicherheit: ' + $ui.SfSec.Text, 'WLAN: ' + $ui.SfWlan.Text, 'Akku: ' + $ui.SfBat.Text) -join "`r`n"; [Windows.Clipboard]::SetText($t); $ui.StatusText.Text = 'Surface-Angaben kopiert.' })
-$ui.BtnSfWarranty.Add_Click({ if ($script:SfInfo -and $script:SfInfo.Serial) { try { [Windows.Clipboard]::SetText($script:SfInfo.Serial) } catch { } }; Start-Process 'https://mybusinessservice.surface.com/'; $ui.StatusText.Text = 'Seriennummer in die Zwischenablage kopiert - auf der Microsoft-Seite einfügen (Privatkunden: account.microsoft.com/devices).' })
-$ui.BtnSfSupport.Add_Click({ Start-Process 'https://support.microsoft.com/surface' })
-$ui.BtnSfFind.Add_Click({
+Add-LateWire { $ui.BtnSfRefresh.Add_Click({ Update-Surface }) }
+Add-LateWire { $ui.BtnSfBannerGo.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabNetDiag }) }
+Add-LateWire { $ui.BtnSfCopy.Add_Click({ $t = @('Modell: ' + $ui.SfModel.Text, 'SKU/Serie: ' + $ui.SfSku.Text, 'UEFI: ' + $ui.SfUefi.Text, 'CPU: ' + $ui.SfCpu.Text, 'Windows: ' + $ui.SfOs.Text, 'Sicherheit: ' + $ui.SfSec.Text, 'WLAN: ' + $ui.SfWlan.Text, 'Akku: ' + $ui.SfBat.Text) -join "`r`n"; [Windows.Clipboard]::SetText($t); $ui.StatusText.Text = 'Surface-Angaben kopiert.' }) }
+Add-LateWire { $ui.BtnSfWarranty.Add_Click({ if ($script:SfInfo -and $script:SfInfo.Serial) { try { [Windows.Clipboard]::SetText($script:SfInfo.Serial) } catch { } }; Start-Process 'https://mybusinessservice.surface.com/'; $ui.StatusText.Text = 'Seriennummer in die Zwischenablage kopiert - auf der Microsoft-Seite einfügen (Privatkunden: account.microsoft.com/devices).' }) }
+Add-LateWire { $ui.BtnSfSupport.Add_Click({ Start-Process 'https://support.microsoft.com/surface' }) }
+Add-LateWire { $ui.BtnSfFind.Add_Click({
     $m = Get-SfSelModel; if (-not $m) { return }
     if (-not $m.Id) { $ui.SfPackInfo.Text = $m.N + ': Microsoft bietet kein MSI-Paket an - Treiber und Firmware kommen nur über Windows Update.'; return }
     $win = if ($ui.SfWin.SelectedIndex -eq 1) { 10 } else { 11 }
@@ -45738,8 +45749,8 @@ $ui.BtnSfFind.Add_Click({
         try { $ui.SfPackGrid.SelectedIndex = 0 } catch { }
         $ui.SfPackInfo.Text = 'Empfohlen: {0}  (Windows {1}, Build {2}, Version {3}) - {4} Variante(n) gefunden, Auswahl in der Liste' -f $l[0].File, $l[0].Win, $l[0].Build, $l[0].Version, $l.Count
     }
-})
-$ui.BtnSfOneClick.Add_Click({
+}) }
+Add-LateWire { $ui.BtnSfOneClick.Add_Click({
     if (-not ($script:SfInfo -and $script:SfInfo.IsSurface)) { Show-UiError 'Dieser PC ist kein Surface. Auf einem Surface wird das Modell automatisch erkannt - sonst bitte unten das Modell wählen und "Herunterladen und installieren" nutzen.'; return }
     $m = $null
     if ($script:SfInfo.Entry) { $m = $script:SfInfo.Entry; for ($i = 0; $i -lt $SurfaceModels.Count; $i++) { if ($SurfaceModels[$i].N -eq $m.N) { $ui.SfModelCombo.SelectedIndex = $i } } }
@@ -45774,7 +45785,7 @@ $ui.BtnSfOneClick.Add_Click({
         $ui.SfPackInfo.Text = 'Lade und installiere: {0} (Windows {1}, Build {2}, Version {3})' -f $rows[$idx].File, $rows[$idx].Win, $rows[$idx].Build, $rows[$idx].Version
         Start-SfPack 'Install'
     }
-})
+}) }
 function Start-SfPack([string]$Mode, [string]$Dest = '', [string]$File = '') {
     $m = if ($File) { $null } else { Get-SfSelModel }; if (-not $File -and -not $m) { return }
     if ($m -and -not $m.Id) { Show-UiError 'Für dieses Modell gibt es kein MSI-Paket - bitte Windows Update nutzen.'; return }
@@ -45788,13 +45799,13 @@ function Start-SfPack([string]$Mode, [string]$Dest = '', [string]$File = '') {
     }
     Start-Run -Parts @('SurfacePack') -Job $job
 }
-$ui.BtnSfInstall.Add_Click({
+Add-LateWire { $ui.BtnSfInstall.Add_Click({
     $m = Get-SfSelModel; if (-not $m) { return }
     if ($script:SfInfo -and $script:SfInfo.IsSurface -and $script:SfInfo.Entry -and $script:SfInfo.Entry.N -ne $m.N -and -not (Confirm-Ui ('Gewählt ist "{0}", erkannt wurde aber "{1}". Trotzdem fortfahren? (Das Paket prüft das Modell selbst.)' -f $m.N, $script:SfInfo.Entry.N) 'Warning')) { return }
     if (-not $script:SfInfo.IsSurface) { Show-UiError 'Dieser PC ist kein Surface - bitte "Auf USB-Stick / in Ordner laden" verwenden.'; return }
     if (Confirm-Ui ("Surface-Treiber- und Firmwarepaket für {0} laden (0,5-1,5 GB) und installieren?`n`nNetzteil anschließen. BitLocker wird von Windows für das Firmware-Update automatisch ausgesetzt. Nach dem Neustart spielt das Surface die Firmware ein - dabei NICHT ausschalten." -f $m.N)) { Start-SfPack 'Install' }
-})
-$ui.BtnSfSave.Add_Click({
+}) }
+Add-LateWire { $ui.BtnSfSave.Add_Click({
     $m = Get-SfSelModel; if (-not $m) { return }
     $p = Select-NdFolder ('Ziel für das Surface-Paket ({0}) - z.B. der USB-Stick. Es wird ein Ordner "Surface" angelegt.' -f $m.N); if (-not $p) { return }
     $dest = if ((Split-Path $p -Leaf) -eq 'Surface') { $p } else { Join-Path $p 'Surface' }
@@ -45802,14 +45813,14 @@ $ui.BtnSfSave.Add_Click({
     if (-not (Test-Path (Join-Path (Split-Path $dest) 'PCPflege.ps1')) -and -not (Test-Path (Join-Path (Split-Path $dest) 'PCPflege\PCPflege.ps1'))) { $portable = Confirm-Ui 'Soll die portablen PC-Tools (mit Netzwerk-Notfall) gleich mit auf den Stick? Dann kann das Surface das Paket direkt vom Stick installieren.' }
     if ($portable) { try { Copy-PortablePflege (Join-Path (Split-Path $dest) 'PCPflege') $false; $dest = Join-Path (Join-Path (Split-Path $dest) 'PCPflege') 'Surface' } catch { Show-UiError $_.Exception.Message } }
     Start-SfPack 'Save' $dest
-})
-$ui.BtnSfAllModels.Add_Click({
+}) }
+Add-LateWire { $ui.BtnSfAllModels.Add_Click({
     $cnt = @($SurfaceModels | Where-Object { $_.Id }).Count
     $p = Select-NdFolder ('Zielordner für die neuesten Pakete ALLER {0} Surface-Modelle - z.B. ein NAS-Ordner. Pro Modell wird ein Unterordner angelegt.' -f $cnt); if (-not $p) { return }
     if (-not (Confirm-Ui ("Die neuesten Treiber-/Firmwarepakete für ALLE {0} Surface-Modelle nach`n{1}`nladen?`n`nDas sind je Modell 0,5-1,5 GB - insgesamt viele GB und kann länger dauern. Bereits vorhandene Pakete werden übersprungen." -f $cnt, $p) 'Warning')) { return }
     $win = if ($ui.SfWin.SelectedIndex -eq 1) { 10 } else { 11 }
     Start-Run -Parts @('SurfaceAll') -Job @{ SurfAllDest = $p; SurfWin = $win }
-})
+}) }
 function Select-SfLocalMsi {
     $l = @(Update-SfLocal)
     if ($l.Count -and (Confirm-Ui ('Gefundenes Paket verwenden?{0}{0}{1}{0}({2:N0} MB, {3})' -f "`n", $l[0].Name, ($l[0].Length / 1MB), $l[0].DirectoryName))) { return $l[0].FullName }
@@ -45817,40 +45828,40 @@ function Select-SfLocalMsi {
     $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Surface-Paket (*.msi)|*.msi'; $d.Title = 'Surface-Treiberpaket wählen'
     if ($d.ShowDialog() -eq 'OK') { return $d.FileName }; return ''
 }
-$ui.BtnSfLocal.Add_Click({ $f = Select-SfLocalMsi; if ($f -and (Confirm-Ui ("{0} installieren?`n`nNetzteil anschließen. Nach dem Neustart wird die Firmware eingespielt - dabei NICHT ausschalten." -f [IO.Path]::GetFileName($f)))) { Start-SfPack 'Install' '' $f } })
-$ui.BtnSfNet.Add_Click({ $f = Select-SfLocalMsi; if ($f -and (Confirm-Ui ("Nur die Netzwerk- und WLAN-Treiber aus {0} installieren?`n`nDas Paket wird entpackt und nur die Netzwerktreiber werden eingespielt - schnell und ohne Firmware-Update. Ideal, wenn das WLAN keine Adresse bekommt." -f [IO.Path]::GetFileName($f)))) { Start-SfPack 'Net' '' $f } })
-$ui.BtnSfMsPage.Add_Click({ $m = Get-SfSelModel; if ($m) { Start-Process $(if ($m.Id) { 'https://www.microsoft.com/download/details.aspx?id={0}' -f $m.Id } else { 'https://support.microsoft.com/surface/download-drivers-and-firmware-for-surface-09bb2e09-2a4b-cb69-0951-078a7739e120' }) } })
+Add-LateWire { $ui.BtnSfLocal.Add_Click({ $f = Select-SfLocalMsi; if ($f -and (Confirm-Ui ("{0} installieren?`n`nNetzteil anschließen. Nach dem Neustart wird die Firmware eingespielt - dabei NICHT ausschalten." -f [IO.Path]::GetFileName($f)))) { Start-SfPack 'Install' '' $f } }) }
+Add-LateWire { $ui.BtnSfNet.Add_Click({ $f = Select-SfLocalMsi; if ($f -and (Confirm-Ui ("Nur die Netzwerk- und WLAN-Treiber aus {0} installieren?`n`nDas Paket wird entpackt und nur die Netzwerktreiber werden eingespielt - schnell und ohne Firmware-Update. Ideal, wenn das WLAN keine Adresse bekommt." -f [IO.Path]::GetFileName($f)))) { Start-SfPack 'Net' '' $f } }) }
+Add-LateWire { $ui.BtnSfMsPage.Add_Click({ $m = Get-SfSelModel; if ($m) { Start-Process $(if ($m.Id) { 'https://www.microsoft.com/download/details.aspx?id={0}' -f $m.Id } else { 'https://support.microsoft.com/surface/download-drivers-and-firmware-for-surface-09bb2e09-2a4b-cb69-0951-078a7739e120' }) } }) }
 function Get-SfDevSel($Grid) { $r = $Grid.SelectedItem; if (-not $r) { Show-UiError 'Bitte ein Gerät auswählen.' }; return $r }
 function Restart-SfDevice($r) {
     if (-not $r) { return }
     try { Disable-PnpDevice -InstanceId $r.Id -Confirm:$false -ErrorAction Stop; Start-Sleep -Seconds 2; Enable-PnpDevice -InstanceId $r.Id -Confirm:$false -ErrorAction Stop; $ui.StatusText.Text = $r.Name + ' neu gestartet.' } catch { Show-UiError ('{0}: {1}' -f $r.Name, $_.Exception.Message) }
 }
-$ui.BtnSfDevRestart.Add_Click({ Restart-SfDevice (Get-SfDevSel $ui.SfDrvGrid) })
-$ui.BtnSfInRestart.Add_Click({ Restart-SfDevice (Get-SfDevSel $ui.SfInGrid) })
-$ui.BtnSfDevReinst.Add_Click({ $r = Get-SfDevSel $ui.SfDrvGrid; if ($r -and (Confirm-Ui ('"{0}" entfernen und neu erkennen lassen (Treiber wird neu geladen)?' -f $r.Name))) { $ui.StatusText.Text = 'Treiber wird neu installiert ...'; Invoke-Bg -Script { param($i) Invoke-NetDiagFix 'DrvRe' 0 $i } -Arguments @($r.Id) -Functions $NdFns -Done { param($x, $err) $ui.StatusText.Text = $(if ($err) { 'Fehler: ' + $err.Message } else { @($x) -join ' ' }); Start-SfDrvScan } } })
-$ui.BtnSfWu.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabDrv; $ui.StatusText.Text = 'Surface-Treiber und -Firmware kommen auch über Windows Update: hier im Treiber-Update-Center suchen.' })
-$ui.BtnSfDevMgr.Add_Click({ Start-Process 'devmgmt.msc' })
-$ui.BtnSfUefi.Add_Click({ if (Confirm-Ui 'Jetzt neu starten und direkt das Surface UEFI öffnen? Offene Programme werden geschlossen.' 'Warning') { $null = & shutdown.exe /r /fw /t 0 2>&1; if ($LASTEXITCODE) { Show-UiError 'Direktstart ins UEFI nicht möglich - bitte die Tastenkombination oben verwenden.' } } })
-$ui.BtnSfAdv.Add_Click({ if (Confirm-Ui 'Neustart in den erweiterten Start (vom USB-Stick starten, Reparatur, abgesicherter Modus, UEFI)?' 'Warning') { $null = & shutdown.exe /r /o /t 0 2>&1 } })
-$ui.BtnSfBitlocker.Add_Click({ try { Suspend-BitLocker -MountPoint $env:SystemDrive -RebootCount 2 -ErrorAction Stop | Out-Null; $ui.StatusText.Text = 'BitLocker für die nächsten 2 Neustarts ausgesetzt - jetzt Firmware installieren.' } catch { Show-UiError ('BitLocker: ' + $_.Exception.Message) } })
-$ui.BtnSfRecDrive.Add_Click({ Start-Process 'RecoveryDrive.exe' })
-$ui.BtnSfRecImg.Add_Click({ if ($script:SfInfo -and $script:SfInfo.Serial) { try { [Windows.Clipboard]::SetText($script:SfInfo.Serial) } catch { } }; Start-Process 'https://support.microsoft.com/surface-recovery-image'; $ui.StatusText.Text = 'Seriennummer kopiert - auf der Microsoft-Seite anmelden, Modell/Seriennummer eingeben und Abbild laden.' })
-$ui.BtnSfBatReport.Add_Click({ $f = Join-Path $env:TEMP 'PCPflege-Akkubericht.html'; $null = & powercfg.exe /batteryreport /output $f 2>&1; if (Test-Path $f) { Start-Process $f } else { Show-UiError 'Akkubericht konnte nicht erstellt werden.' } })
-$ui.BtnSfBatDrv.Add_Click({
+Add-LateWire { $ui.BtnSfDevRestart.Add_Click({ Restart-SfDevice (Get-SfDevSel $ui.SfDrvGrid) }) }
+Add-LateWire { $ui.BtnSfInRestart.Add_Click({ Restart-SfDevice (Get-SfDevSel $ui.SfInGrid) }) }
+Add-LateWire { $ui.BtnSfDevReinst.Add_Click({ $r = Get-SfDevSel $ui.SfDrvGrid; if ($r -and (Confirm-Ui ('"{0}" entfernen und neu erkennen lassen (Treiber wird neu geladen)?' -f $r.Name))) { $ui.StatusText.Text = 'Treiber wird neu installiert ...'; Invoke-Bg -Script { param($i) Invoke-NetDiagFix 'DrvRe' 0 $i } -Arguments @($r.Id) -Functions $NdFns -Done { param($x, $err) $ui.StatusText.Text = $(if ($err) { 'Fehler: ' + $err.Message } else { @($x) -join ' ' }); Start-SfDrvScan } } }) }
+Add-LateWire { $ui.BtnSfWu.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabDrv; $ui.StatusText.Text = 'Surface-Treiber und -Firmware kommen auch über Windows Update: hier im Treiber-Update-Center suchen.' }) }
+Add-LateWire { $ui.BtnSfDevMgr.Add_Click({ Start-Process 'devmgmt.msc' }) }
+Add-LateWire { $ui.BtnSfUefi.Add_Click({ if (Confirm-Ui 'Jetzt neu starten und direkt das Surface UEFI öffnen? Offene Programme werden geschlossen.' 'Warning') { $null = & shutdown.exe /r /fw /t 0 2>&1; if ($LASTEXITCODE) { Show-UiError 'Direktstart ins UEFI nicht möglich - bitte die Tastenkombination oben verwenden.' } } }) }
+Add-LateWire { $ui.BtnSfAdv.Add_Click({ if (Confirm-Ui 'Neustart in den erweiterten Start (vom USB-Stick starten, Reparatur, abgesicherter Modus, UEFI)?' 'Warning') { $null = & shutdown.exe /r /o /t 0 2>&1 } }) }
+Add-LateWire { $ui.BtnSfBitlocker.Add_Click({ try { Suspend-BitLocker -MountPoint $env:SystemDrive -RebootCount 2 -ErrorAction Stop | Out-Null; $ui.StatusText.Text = 'BitLocker für die nächsten 2 Neustarts ausgesetzt - jetzt Firmware installieren.' } catch { Show-UiError ('BitLocker: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnSfRecDrive.Add_Click({ Start-Process 'RecoveryDrive.exe' }) }
+Add-LateWire { $ui.BtnSfRecImg.Add_Click({ if ($script:SfInfo -and $script:SfInfo.Serial) { try { [Windows.Clipboard]::SetText($script:SfInfo.Serial) } catch { } }; Start-Process 'https://support.microsoft.com/surface-recovery-image'; $ui.StatusText.Text = 'Seriennummer kopiert - auf der Microsoft-Seite anmelden, Modell/Seriennummer eingeben und Abbild laden.' }) }
+Add-LateWire { $ui.BtnSfBatReport.Add_Click({ $f = Join-Path $env:TEMP 'PCPflege-Akkubericht.html'; $null = & powercfg.exe /batteryreport /output $f 2>&1; if (Test-Path $f) { Start-Process $f } else { Show-UiError 'Akkubericht konnte nicht erstellt werden.' } }) }
+Add-LateWire { $ui.BtnSfBatDrv.Add_Click({
     $b = @(Get-PnpDevice -Class Battery -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.FriendlyName -match '(?i)ACPI|Methode|Method|Surface' })
     if (-not $b.Count) { Show-UiError 'Kein Akkutreiber gefunden.'; return }
     if (Confirm-Ui ('Akkutreiber neu laden ({0})? Hilft, wenn der Akku nicht lädt oder falsche Werte zeigt.' -f (($b | ForEach-Object { $_.FriendlyName }) -join ', '))) { foreach ($x in $b) { Restart-SfDevice ([pscustomobject]@{ Id = $x.InstanceId; Name = $x.FriendlyName }) }; Update-Surface }
-})
-$ui.BtnSfPower.Add_Click({ Start-Process 'ms-settings:batterysaver' })
-$ui.BtnSfTouchCal.Add_Click({ try { Start-Process 'tabcal.exe' } catch { Start-Process 'control.exe' '/name Microsoft.TabletPCSettings' } })
-$ui.BtnSfPen.Add_Click({ Start-Process 'ms-settings:pen' })
-$ui.BtnSfBt.Add_Click({ Start-Process 'ms-settings:bluetooth' })
-$ui.BtnSfCam.Add_Click({ Start-Process 'ms-settings:privacy-webcam' })
-$ui.BtnSfDisplay.Add_Click({ Start-Process 'ms-settings:display' })
-$ui.BtnSfApp.Add_Click({ Start-Process 'ms-windows-store://search/?query=Surface' })
-$ui.BtnSfSdt.Add_Click({ Start-Process 'ms-windows-store://search/?query=Surface%20Diagnostic%20Toolkit' })
-$ui.BtnSfDock.Add_Click({ Start-Process 'https://support.microsoft.com/search/results?query=Surface%20Dock%20Firmware%20Update' })
-$ui.BtnSfDocs.Add_Click({ Start-Process 'https://learn.microsoft.com/surface/' })
+}) }
+Add-LateWire { $ui.BtnSfPower.Add_Click({ Start-Process 'ms-settings:batterysaver' }) }
+Add-LateWire { $ui.BtnSfTouchCal.Add_Click({ try { Start-Process 'tabcal.exe' } catch { Start-Process 'control.exe' '/name Microsoft.TabletPCSettings' } }) }
+Add-LateWire { $ui.BtnSfPen.Add_Click({ Start-Process 'ms-settings:pen' }) }
+Add-LateWire { $ui.BtnSfBt.Add_Click({ Start-Process 'ms-settings:bluetooth' }) }
+Add-LateWire { $ui.BtnSfCam.Add_Click({ Start-Process 'ms-settings:privacy-webcam' }) }
+Add-LateWire { $ui.BtnSfDisplay.Add_Click({ Start-Process 'ms-settings:display' }) }
+Add-LateWire { $ui.BtnSfApp.Add_Click({ Start-Process 'ms-windows-store://search/?query=Surface' }) }
+Add-LateWire { $ui.BtnSfSdt.Add_Click({ Start-Process 'ms-windows-store://search/?query=Surface%20Diagnostic%20Toolkit' }) }
+Add-LateWire { $ui.BtnSfDock.Add_Click({ Start-Process 'https://support.microsoft.com/search/results?query=Surface%20Dock%20Firmware%20Update' }) }
+Add-LateWire { $ui.BtnSfDocs.Add_Click({ Start-Process 'https://learn.microsoft.com/surface/' }) }
 $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s -and $s.SelectedItem -eq $ui.TabSurface -and -not $script:SfInfo) { try { Update-Surface } catch { $ui.StatusText.Text = 'Surface: ' + $_.Exception.Message } } })
 foreach ($x in @(@('TabSurface', 'surface pro laptop book go studio microsoft uefi firmware treiberpaket msi type cover stift pen touch akku marvell avastar'), @('TabNetDiag', 'keine ip adresse 169.254 apipa dhcp ipv4 kein internet wlan bricht ab eingeschränkt keine gültige ip-konfiguration netzwerk reparieren reset winsock'))) {
     foreach ($e in $SearchIndex) { if ($ui[$x[0]] -and $e.Title -eq @($ui[$x[0]].Header.Children)[-1].Text) { $e.Keys += ' ' + $x[1] } }
@@ -45865,21 +45876,21 @@ $ui.Tabs.Add_SelectionChanged({
     if ($e.OriginalSource -ne $s -or $s.SelectedItem -ne $ui.TabSecurity -or $script:SecLoaded) { return }
     $script:SecLoaded = $true; Update-Security
 })
-$ui.BtnSecCheck.Add_Click({ Update-Security })
-$ui.BtnSecWinSec.Add_Click({ Start-Process 'windowsdefender:' })
-$ui.BtnDefApply.Add_Click({ Save-Defender })
-$ui.BtnDefQuick.Add_Click({ Start-Run -Parts @('DefenderScan') -Job @{ ScanType = 'Quick' } })
-$ui.BtnDefFull.Add_Click({ if (Confirm-Ui 'Vollprüfung starten? Sie prüft jede Datei und kann 1-3 Stunden dauern (PC bleibt nutzbar).') { Start-Run -Parts @('DefenderScan') -Job @{ ScanType = 'Full' } } })
-$ui.BtnDefOffline.Add_Click({ if (Confirm-Ui 'Offline-Prüfung: Der PC startet SOFORT neu und sucht vor dem Windows-Start nach hartnäckiger Schadsoftware (ca. 15 Minuten). Alles gespeichert?' 'Warning') { Start-Run -Parts @('DefenderScan') -Job @{ ScanType = 'Offline' } } })
-$ui.BtnDefSafety.Add_Click({ Start-Run -Parts @('DefenderScan') -Job @{ ScanType = 'Safety' } })
-$ui.BtnDefSig.Add_Click({ $ui.StatusText.Text = 'Signaturen werden aktualisiert ...'; Invoke-Bg -Script { Update-MpSignature -ErrorAction Stop } -Done { param($r, $err) $ui.StatusText.Text = if ($err) { 'Signaturen: ' + $err.Message } else { 'Virendefinitionen aktualisiert.' }; Update-Security } })
-$ui.BtnFwApply.Add_Click({ if (-not ($ui.FwDomain.IsChecked -and $ui.FwPrivate.IsChecked -and $ui.FwPublic.IsChecked) -and -not (Confirm-Ui 'Die Firewall wird für mindestens ein Netzwerk ausgeschaltet. Wirklich?' 'Warning')) { return }; Save-Firewall })
-$ui.BtnFwAdv.Add_Click({ Start-Process 'wf.msc' })
-$ui.BtnFwReset.Add_Click({ if (Confirm-Ui 'Firewall auf Windows-Standard zurücksetzen? Selbst angelegte Regeln gehen verloren, Programme fragen neu nach.' 'Warning') { $null = & netsh.exe advfirewall reset 2>&1; Update-Security } })
-$ui.BtnFwNet.Add_Click({ Start-Process 'ms-settings:network-status' })
-$ui.BtnSecApply.Add_Click({ Save-Protection })
-$ui.BtnSecRecommended.Add_Click({ Set-ComboByTag $ui.SecUac '5'; foreach ($n in 'SecSmartScreen', 'SecHvci', 'SecLsa', 'SecSmb1Off', 'SecAutorunOff', 'SecGuestOff', 'SecPs2Off', 'SecExtShow') { $ui[$n].IsChecked = $true }; $ui.SecRemoteAssist.IsChecked = $false; $ui.StatusText.Text = 'Empfohlene Werte ausgewählt - mit "Schutzfunktionen übernehmen" speichern. Remotedesktop bleibt wie eingestellt.' })
-$ui.BtnBlOneClick.Add_Click({ Invoke-BlOneClick })
+Add-LateWire { $ui.BtnSecCheck.Add_Click({ Update-Security }) }
+Add-LateWire { $ui.BtnSecWinSec.Add_Click({ Start-Process 'windowsdefender:' }) }
+Add-LateWire { $ui.BtnDefApply.Add_Click({ Save-Defender }) }
+Add-LateWire { $ui.BtnDefQuick.Add_Click({ Start-Run -Parts @('DefenderScan') -Job @{ ScanType = 'Quick' } }) }
+Add-LateWire { $ui.BtnDefFull.Add_Click({ if (Confirm-Ui 'Vollprüfung starten? Sie prüft jede Datei und kann 1-3 Stunden dauern (PC bleibt nutzbar).') { Start-Run -Parts @('DefenderScan') -Job @{ ScanType = 'Full' } } }) }
+Add-LateWire { $ui.BtnDefOffline.Add_Click({ if (Confirm-Ui 'Offline-Prüfung: Der PC startet SOFORT neu und sucht vor dem Windows-Start nach hartnäckiger Schadsoftware (ca. 15 Minuten). Alles gespeichert?' 'Warning') { Start-Run -Parts @('DefenderScan') -Job @{ ScanType = 'Offline' } } }) }
+Add-LateWire { $ui.BtnDefSafety.Add_Click({ Start-Run -Parts @('DefenderScan') -Job @{ ScanType = 'Safety' } }) }
+Add-LateWire { $ui.BtnDefSig.Add_Click({ $ui.StatusText.Text = 'Signaturen werden aktualisiert ...'; Invoke-Bg -Script { Update-MpSignature -ErrorAction Stop } -Done { param($r, $err) $ui.StatusText.Text = if ($err) { 'Signaturen: ' + $err.Message } else { 'Virendefinitionen aktualisiert.' }; Update-Security } }) }
+Add-LateWire { $ui.BtnFwApply.Add_Click({ if (-not ($ui.FwDomain.IsChecked -and $ui.FwPrivate.IsChecked -and $ui.FwPublic.IsChecked) -and -not (Confirm-Ui 'Die Firewall wird für mindestens ein Netzwerk ausgeschaltet. Wirklich?' 'Warning')) { return }; Save-Firewall }) }
+Add-LateWire { $ui.BtnFwAdv.Add_Click({ Start-Process 'wf.msc' }) }
+Add-LateWire { $ui.BtnFwReset.Add_Click({ if (Confirm-Ui 'Firewall auf Windows-Standard zurücksetzen? Selbst angelegte Regeln gehen verloren, Programme fragen neu nach.' 'Warning') { $null = & netsh.exe advfirewall reset 2>&1; Update-Security } }) }
+Add-LateWire { $ui.BtnFwNet.Add_Click({ Start-Process 'ms-settings:network-status' }) }
+Add-LateWire { $ui.BtnSecApply.Add_Click({ Save-Protection }) }
+Add-LateWire { $ui.BtnSecRecommended.Add_Click({ Set-ComboByTag $ui.SecUac '5'; foreach ($n in 'SecSmartScreen', 'SecHvci', 'SecLsa', 'SecSmb1Off', 'SecAutorunOff', 'SecGuestOff', 'SecPs2Off', 'SecExtShow') { $ui[$n].IsChecked = $true }; $ui.SecRemoteAssist.IsChecked = $false; $ui.StatusText.Text = 'Empfohlene Werte ausgewählt - mit "Schutzfunktionen übernehmen" speichern. Remotedesktop bleibt wie eingestellt.' }) }
+Add-LateWire { $ui.BtnBlOneClick.Add_Click({ Invoke-BlOneClick }) }
 $Script:StartDetail.Add([pscustomobject]@{ Z = 45329; T = 'BitLocker-Assistent (14.3)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- BitLocker-Assistent (14.3)
 function Get-BlWizChecks {
@@ -46298,7 +46309,7 @@ function Show-BlPdfDialog {
     })
     [void]$w.ShowDialog()
 }
-$ui.BtnBlPdf.Add_Click({ try { Show-BlPdfDialog } catch { Show-UiError ('Schlüssel als PDF: ' + $_.Exception.Message) } })
+Add-LateWire { $ui.BtnBlPdf.Add_Click({ try { Show-BlPdfDialog } catch { Show-UiError ('Schlüssel als PDF: ' + $_.Exception.Message) } }) }
 $Script:StartDetail.Add([pscustomobject]@{ Z = 45745; T = 'BitLocker 14.4: Start-Passwort als Ausweg, wenn der TPM-Chip'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- BitLocker 14.4: Start-Passwort als Ausweg, wenn der TPM-Chip nicht geht
 function Set-BlPasswordPolicy {
@@ -46370,7 +46381,7 @@ function Repair-BlProtection([string]$Mp = $env:SystemDrive) {
     try { Test-BlBiosUpdate -Force } catch { }
     return $out.ToArray()
 }
-$ui.BtnBlWizard.Add_Click({ try { Show-BlWizard } catch { Show-UiError ('BitLocker-Assistent: ' + $_.Exception.Message) } })
+Add-LateWire { $ui.BtnBlWizard.Add_Click({ try { Show-BlWizard } catch { Show-UiError ('BitLocker-Assistent: ' + $_.Exception.Message) } }) }
 $Script:StartDetail.Add([pscustomobject]@{ Z = 45816; T = '15.0: BitLocker-Zustand, Diagnose-Paket, Start-Passwort-Test'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- 15.0: BitLocker-Zustand, Diagnose-Paket, Start-Passwort-Test, Secure-Boot-Zertifikate 2023
 function Show-BlHealth {
@@ -46470,7 +46481,7 @@ function Invoke-SecureBootCertUpdate {
     [Windows.MessageBox]::Show((T (($log -join "`n") + "`n`nBitte den PC jetzt neu starten. PC-Tools stößt die Windows-Aufgabe nach dem Neustart noch einmal an und zeigt unter Sicherheit > BitLocker, ob alles geklappt hat (evtl. ist ein zweiter Neustart nötig).")), (T ('PC-Tools - Secure Boot')), 'OK', 'Information') | Out-Null
     Show-BlHealth
 }
-$ui.BtnBlHealth.Add_Click({ Show-BlHealth })
+Add-LateWire { $ui.BtnBlHealth.Add_Click({ Show-BlHealth }) }
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 45916; T = '15.1: TPM-Problem beheben (Firmwareschutz aus -> Neustart ->'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- 15.1: TPM-Problem beheben (Firmwareschutz aus -> Neustart -> Protokoll prüfen -> TPM-Schutz einrichten)
@@ -46531,8 +46542,8 @@ function Resume-BlTpmFix {
         Show-BlHealth
     }
 }
-$ui.BtnBlTpmFix.Add_Click({ try { Start-BlTpmFix } catch { Show-UiError ('TPM-Problem beheben: ' + $_.Exception.Message) } })
-$ui.BtnBlTpmFixUndo.Add_Click({ try { Undo-BlTpmFix } catch { Show-UiError $_.Exception.Message } })
+Add-LateWire { $ui.BtnBlTpmFix.Add_Click({ try { Start-BlTpmFix } catch { Show-UiError ('TPM-Problem beheben: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnBlTpmFixUndo.Add_Click({ try { Undo-BlTpmFix } catch { Show-UiError $_.Exception.Message } }) }
 $Script:StartDetail.Add([pscustomobject]@{ Z = 45976; T = '15.3: Sperrliste (dbx) verkleinern, damit das BIOS-Mess-Prot'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- 15.3: Sperrliste (dbx) verkleinern, damit das BIOS-Mess-Protokoll wieder passt und BitLocker den TPM-Chip nutzen kann (nur auf Wunsch, mit Risiko-Hinweis)
 $SbFixFile = Join-Path $DataDir 'bitlocker-sperrliste.json'
@@ -46748,8 +46759,8 @@ function Resume-SbDbxFix {
         }
     }
 }
-$ui.BtnBlDbxFix.Add_Click({ try { Start-SbDbxFix } catch { Show-UiError ('Sperrliste verkleinern: ' + $_.Exception.Message) } })
-$ui.BtnBlDbxUndo.Add_Click({ try { Undo-SbDbxFix } catch { Show-UiError ('Sperrliste wiederherstellen: ' + $_.Exception.Message) } })
+Add-LateWire { $ui.BtnBlDbxFix.Add_Click({ try { Start-SbDbxFix } catch { Show-UiError ('Sperrliste verkleinern: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnBlDbxUndo.Add_Click({ try { Undo-SbDbxFix } catch { Show-UiError ('Sperrliste wiederherstellen: ' + $_.Exception.Message) } }) }
 $Script:StartDetail.Add([pscustomobject]@{ Z = 46192; T = '15.5: BitLocker komplett reparieren (1 Klick) - Erkenntnisse'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- 15.5: BitLocker komplett reparieren (1 Klick) - Erkenntnisse vom ThinkPad T490 (05.12.2026)
 # Startkette prüfen: Wiederherstellungsumgebung neu eintragen, verwaiste/doppelte Starteinträge löschen, störende BitLocker-Richtlinien entfernen
@@ -47105,20 +47116,20 @@ function Undo-BootSpeedup {
     Remove-Item -LiteralPath $BootSpeedUndo -Force -ErrorAction SilentlyContinue
     return ('Zurückgestellt: {0} Dienste, {1} Apps{2}.' -f @($u.Dienste).Count, @($u.Apps).Count, $(if (@($u.Bios).Count) { ', BIOS-Einstellungen' } else { '' }))
 }
-$ui.BtnBlFixAll.Add_Click({ try { Invoke-BlFixAll } catch { Show-UiError ('BitLocker komplett reparieren: ' + $_.Exception.Message) } })
-$ui.BtnBootSpeed.Add_Click({
+Add-LateWire { $ui.BtnBlFixAll.Add_Click({ try { Invoke-BlFixAll } catch { Show-UiError ('BitLocker komplett reparieren: ' + $_.Exception.Message) } }) }
+Add-LateWire { $ui.BtnBootSpeed.Add_Click({
     if (-not (Confirm-Ui "Systemstart beschleunigen?`n`n- Zusatz-Dienste (Updater, Fernwartung, Cloud-Clients von Drittherstellern usw.) starten verzögert - sie laufen weiter, nur nach dem Desktop.`n- Unnötige Autostart-Apps (z.B. Intel Graphics Command Center) aus.`n- Wartezeit im Startmenü 3 s, Windows-Schnellstart an, Sperrbildschirm übersprungen, keine Autostart-Wartezeit, schnelleres Herunterfahren.`n- Lenovo: BIOS-Schnellstart an, Netzwerk-Start (PXE) aus.`n- Mit Infrarot-Kamera: Angebot für Windows Hello Gesichtserkennung.`n`nNicht angefasst: Windows, Virenschutz, Treiber, WLAN/VPN, Sync-Programme. Alles umkehrbar.")) { return }
     $ui.BootSpeedInfo.Text = 'Wird eingerichtet ...'
     try { $res = @(Invoke-BootSpeedup); $ui.BootSpeedInfo.Text = ($res -join "`n"); $ui.BtnBootSpeedUndo.IsEnabled = $true; if (@($res | Where-Object { $_ -like 'Tipp: Dieser PC hat eine Infrarot*' }).Count -and (Confirm-Ui "Dieser PC hat eine Infrarot-Kamera.`n`nJetzt Windows Hello Gesichtserkennung einrichten? Dann reicht beim Start ein Blick in die Kamera statt PIN-Tippen.")) { Start-Process 'ms-settings:signinoptions' } } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message }
-})
-$ui.BtnUltra.Add_Click({
+}) }
+Add-LateWire { $ui.BtnUltra.Add_Click({
     if (-not (Confirm-Ui "Arbeitsmaschine: alles auf maximale Leistung?`n`n- Energieplan 'Maximale Leistung': CPU immer 100 % mit Turbo`n- Kein Stromsparen bei SSD/NVMe, PCIe, USB, WLAN (auch am Akku)`n- Geräte werden nicht mehr zum Stromsparen abgeschaltet, keine Hintergrund-Drosselung`n- Lenovo: Kühlung auf Leistung`n- Dazu alles aus 'Start beschleunigen'`n`nAkku hält kürzer, Lüfter läuft öfter. Umkehrbar.")) { return }
     $ui.BootSpeedInfo.Text = 'Wird eingerichtet ...'
     try { $ui.BootSpeedInfo.Text = (@(Invoke-UltraPerformance) -join "`n"); $ui.BtnBootSpeedUndo.IsEnabled = $true } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message }
-})
-$ui.BtnUltraUndo.Add_Click({ try { $ui.BootSpeedInfo.Text = Undo-UltraPerformance } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message } })
-$ui.BtnBootSpeedUndo.Add_Click({ try { $ui.BootSpeedInfo.Text = Undo-BootSpeedup; $ui.BtnBootSpeedUndo.IsEnabled = $false } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message } })
-$ui.BtnBootMeasure.Add_Click({ try { $ui.BootSpeedInfo.Text = (Get-BootSpeedText) + "`n`n" + (Get-BootHistoryText 15) } catch { $ui.BootSpeedInfo.Text = 'Messung nicht lesbar: ' + $_.Exception.Message } })
+}) }
+Add-LateWire { $ui.BtnUltraUndo.Add_Click({ try { $ui.BootSpeedInfo.Text = Undo-UltraPerformance } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnBootSpeedUndo.Add_Click({ try { $ui.BootSpeedInfo.Text = Undo-BootSpeedup; $ui.BtnBootSpeedUndo.IsEnabled = $false } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnBootMeasure.Add_Click({ try { $ui.BootSpeedInfo.Text = (Get-BootSpeedText) + "`n`n" + (Get-BootHistoryText 15) } catch { $ui.BootSpeedInfo.Text = 'Messung nicht lesbar: ' + $_.Exception.Message } }) }
 $Script:StartDetail.Add([pscustomobject]@{ Z = 46556; T = '15.9: Hersteller-Werkzeuge, Legion-Modus, Drosselungs-Wächte'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- 15.9: Hersteller-Werkzeuge, Legion-Modus, Drosselungs-Wächter
 $script:OemState = $null
@@ -47171,15 +47182,15 @@ function Set-UiLegion([int]$m) {
     if (-not (Confirm-Ui "EXPERIMENTELL: Der Legion-Leistungsmodus wird über eine Firmware-Schnittstelle gesetzt, die Lenovo nicht offiziell dokumentiert (wie Lenovo Legion Toolkit). Lenovo Vantage kann den Wert später überschreiben. Im Akkubetrieb ist 'Leistung' von der Firmware gesperrt.`n`nSetzen?" 'Warning')) { return }
     try { $ui.OemInfo.Text = Set-LegionMode $m } catch { $ui.OemInfo.Text = 'Nicht gesetzt: ' + $_.Exception.Message }
 }
-$ui.BtnOemCheck.Add_Click({ Update-OemCard })
+Add-LateWire { $ui.BtnOemCheck.Add_Click({ Update-OemCard }) }
 $ui.Tabs.Add_SelectionChanged({ param($sn, $ev) if ($ev.OriginalSource -ne $sn -or $sn.SelectedItem -ne $ui.TabTune -or $script:OemLoaded) { return }; $script:OemLoaded = $true; Update-OemCard })
-$ui.BtnOemInstall.Add_Click({ Start-OemInstall })
-$ui.BtnOemScan.Add_Click({ Start-OemUpdate -ScanOnly })
-$ui.BtnOemUpdate.Add_Click({ Start-OemUpdate })
-$ui.BtnLegion1.Add_Click({ Set-UiLegion 1 })
-$ui.BtnLegion2.Add_Click({ Set-UiLegion 2 })
-$ui.BtnLegion3.Add_Click({ Set-UiLegion 3 })
-$ui.BtnThrottleCheck.Add_Click({
+Add-LateWire { $ui.BtnOemInstall.Add_Click({ Start-OemInstall }) }
+Add-LateWire { $ui.BtnOemScan.Add_Click({ Start-OemUpdate -ScanOnly }) }
+Add-LateWire { $ui.BtnOemUpdate.Add_Click({ Start-OemUpdate }) }
+Add-LateWire { $ui.BtnLegion1.Add_Click({ Set-UiLegion 1 }) }
+Add-LateWire { $ui.BtnLegion2.Add_Click({ Set-UiLegion 2 }) }
+Add-LateWire { $ui.BtnLegion3.Add_Click({ Set-UiLegion 3 }) }
+Add-LateWire { $ui.BtnThrottleCheck.Add_Click({
     $ui.ThrottleInfo.Text = 'Messung läuft (3 Sekunden) ...'
     Invoke-Bg -Script { Get-ThrottleReport } -Functions @('Get-ThrottleReport') -Done {
         param($r, $err)
@@ -47191,22 +47202,22 @@ $ui.BtnThrottleCheck.Add_Click({
         $l += @($x.Tips)
         $ui.ThrottleInfo.Text = $l -join "`n"
     }
-})
-$ui.BtnThrottleCool.Add_Click({
+}) }
+Add-LateWire { $ui.BtnThrottleCool.Add_Click({
     if (-not (Confirm-Ui "Lüfterregelung im BIOS auf maximale Leistung stellen?`n`nLenovo: Adaptive Thermal Management = Maximize Performance (Netz und Akku), Dell: Thermal Management = Ultra Performance, HP: Lüfter am Netzteil dauerhaft an. Lüfter werden hörbarer. Wirkt nach dem Neustart; ein BIOS-Kennwort trägst du ggf. auf der Seite BIOS-Einstellungen ein.")) { return }
     $ui.ThrottleInfo.Text = 'Wird gesetzt ...'
     Invoke-Bg -Script { Set-CoolingPerformance } -Functions @('Set-CoolingPerformance') -Done { param($r, $err) $ui.ThrottleInfo.Text = $(if ($err) { 'Fehler: ' + $err.Message } else { [string]@($r)[-1] }) }
-})
+}) }
 
 try { if (Test-Path -LiteralPath $BootSpeedUndo) { $ui.BtnBootSpeedUndo.IsEnabled = $true } } catch { }
 Add-SearchEntry 'Systemstart beschleunigen' 'Optimieren' 'start schneller booten bios autostart dienste verzögert langsam hochfahren' '&#xE945;' { $ui.Tabs.SelectedItem = $ui.TabTune }
 Add-SearchEntry 'BitLocker komplett reparieren' 'Sicherheit' 'bitlocker tpm wiederherstellung abfrage schlüssel passwort winre startkonfiguration reparieren' '&#xE72E;' { $ui.Tabs.SelectedItem = $ui.TabSecurity }
 try { if ((Test-Path -LiteralPath $SbFixFile) -or (Test-Path -LiteralPath $SbMarkFile)) { Add-AfterShow 'BitLocker-Sperrliste' { if (Test-Path -LiteralPath $SbFixFile) { $ui.Tabs.SelectedItem = $ui.TabSecurity }; Resume-SbDbxFix } } } catch { }
 try { if (Test-Path -LiteralPath $BlFixFile) { Add-AfterShow 'BitLocker-TPM-Reparatur fortsetzen' { $ui.Tabs.SelectedItem = $ui.TabSecurity; Resume-BlTpmFix } } } catch { }
-$ui.BtnBlDiag.Add_Click({ Start-BlDiag })
-$ui.BtnBlPwTest.Add_Click({ try { Show-BlPwTest } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnBlFeedback.Add_Click({ try { Start-Process 'feedback-hub:' } catch { Start-Process 'https://support.microsoft.com/windows/send-feedback-to-microsoft-with-the-feedback-hub-app-f59187f8-8739-22d6-ba93-f66612949332' } })
-$ui.BtnSbCert.Add_Click({ try { Invoke-SecureBootCertUpdate } catch { Show-UiError ('Secure Boot: ' + $_.Exception.Message) } })
+Add-LateWire { $ui.BtnBlDiag.Add_Click({ Start-BlDiag }) }
+Add-LateWire { $ui.BtnBlPwTest.Add_Click({ try { Show-BlPwTest } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnBlFeedback.Add_Click({ try { Start-Process 'feedback-hub:' } catch { Start-Process 'https://support.microsoft.com/windows/send-feedback-to-microsoft-with-the-feedback-hub-app-f59187f8-8739-22d6-ba93-f66612949332' } }) }
+Add-LateWire { $ui.BtnSbCert.Add_Click({ try { Invoke-SecureBootCertUpdate } catch { Show-UiError ('Secure Boot: ' + $_.Exception.Message) } }) }
 try { Register-LazyTab 'BitLockerZustand' @('TabSecurity') { Show-BlHealth } } catch { }
 # Nach dem Neustart: angestoßene Zertifikats-Aktualisierung weiterlaufen lassen
 try {
@@ -47222,7 +47233,7 @@ try {
 $Script:StartDetail.Add([pscustomobject]@{ Z = 46655; T = 'Passwort-Check (14.3)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Passwort-Check (14.3)
 $script:PwCsv = ''
-$ui.BtnPwOne.Add_Click({
+Add-LateWire { $ui.BtnPwOne.Add_Click({
     $pw = [string]$ui.PwOne.Password
     if (-not $pw) { $ui.PwOneInfo.Text = 'Bitte zuerst ein Passwort eingeben.'; return }
     $h = Get-Sha1Hex $pw; $ui.PwOne.Password = ''; $pw = $null
@@ -47236,9 +47247,9 @@ $ui.BtnPwOne.Add_Click({
         if ($n -gt 0) { $ui.PwOneInfo.Foreground = New-UiBrush '#DC2626'; $ui.PwOneInfo.Text = ('Achtung: in {0:N0} Datenlecks bekannt - dieses Passwort nirgends mehr verwenden.' -f $n) }
         else { $ui.PwOneInfo.Foreground = New-UiBrush '#15803D'; $ui.PwOneInfo.Text = 'In keinem bekannten Datenleck gefunden.' }
     }
-})
+}) }
 $ui.PwOne.Add_KeyDown({ param($s, $e) if ($e.Key -eq 'Return') { $ui.BtnPwOne.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) } })
-$ui.BtnPwCsv.Add_Click({
+Add-LateWire { $ui.BtnPwCsv.Add_Click({
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Passwort-Export (*.csv)|*.csv|Alle Dateien (*.*)|*.*'; $d.Title = 'Export-Datei des Browsers wählen'
     try { $d.InitialDirectory = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path } catch { }
@@ -47261,18 +47272,18 @@ $ui.BtnPwCsv.Add_Click({
         $script:PwEntries = $null
         if (Confirm-Ui ("Die Export-Datei enthält alle Passwörter im Klartext.`n`nJetzt sicher löschen (überschreiben und entfernen)?`n`n" + $script:PwCsv) 'Warning') { try { Remove-FileSecure $script:PwCsv; $ui.BtnPwDelCsv.IsEnabled = $false; $ui.StatusText.Text = 'Export-Datei sicher gelöscht.' } catch { Show-UiError ('Löschen fehlgeschlagen: ' + $_.Exception.Message) } }
     }
-})
-$ui.BtnPwDelCsv.Add_Click({ if ($script:PwCsv -and (Test-Path -LiteralPath $script:PwCsv)) { try { Remove-FileSecure $script:PwCsv; $ui.BtnPwDelCsv.IsEnabled = $false; $ui.StatusText.Text = 'Export-Datei sicher gelöscht.' } catch { Show-UiError $_.Exception.Message } } else { $ui.BtnPwDelCsv.IsEnabled = $false } })
-$ui.BtnPwEdge.Add_Click({ try { Start-Process 'msedge.exe' 'edge://wallet/passwords' } catch { try { Start-Process 'msedge.exe' 'edge://settings/passwords' } catch { Show-UiError 'Microsoft Edge wurde nicht gefunden.' } } })
-$ui.BtnPwChrome.Add_Click({ try { Start-Process 'chrome.exe' 'chrome://password-manager/checkup' } catch { Show-UiError 'Google Chrome wurde nicht gefunden.' } })
-$ui.BtnBlKeyFolder.Add_Click({ $f = Get-BlKeyFolder; Write-BlKeyInfo $f; try { Start-Process explorer.exe $f } catch { }; $ui.StatusText.Text = 'Schlüssel-Ordner geöffnet: ' + $f })
-$ui.BtnBlOn.Add_Click({ Enable-BlDrive })
-$ui.BtnBlKey.Add_Click({ $r = Get-BlSelected; if ($r) { $null = Save-BlKey $r.Drive } })
-$ui.BtnBlSuspend.Add_Click({ $r = Get-BlSelected; if ($r -and (Confirm-Ui ('BitLocker auf {0} bis zum nächsten Neustart aussetzen (z.B. für ein BIOS-Update)? Danach schaltet er sich selbst wieder ein.' -f $r.Drive))) { try { $null = Suspend-BitLocker -MountPoint $r.Drive -RebootCount 1 -ErrorAction Stop } catch { Show-UiError $_.Exception.Message }; Update-Security } })
-$ui.BtnBlResume.Add_Click({ $r = Get-BlSelected; if ($r) { try { $null = Resume-BitLocker -MountPoint $r.Drive -ErrorAction Stop } catch { Show-UiError $_.Exception.Message }; Update-Security } })
-$ui.BtnBlOff.Add_Click({ $r = Get-BlSelected; if ($r -and (Confirm-Ui ('Laufwerk {0} entschlüsseln? Danach sind die Daten bei Diebstahl lesbar.' -f $r.Drive) 'Warning')) { try { $null = Disable-BitLocker -MountPoint $r.Drive -ErrorAction Stop } catch { Show-UiError $_.Exception.Message }; Update-Security } })
-$ui.BtnBlOnline.Add_Click({ Start-Process 'https://account.microsoft.com/devices/recoverykey' })
-$ui.BtnBlMsSave.Add_Click({
+}) }
+Add-LateWire { $ui.BtnPwDelCsv.Add_Click({ if ($script:PwCsv -and (Test-Path -LiteralPath $script:PwCsv)) { try { Remove-FileSecure $script:PwCsv; $ui.BtnPwDelCsv.IsEnabled = $false; $ui.StatusText.Text = 'Export-Datei sicher gelöscht.' } catch { Show-UiError $_.Exception.Message } } else { $ui.BtnPwDelCsv.IsEnabled = $false } }) }
+Add-LateWire { $ui.BtnPwEdge.Add_Click({ try { Start-Process 'msedge.exe' 'edge://wallet/passwords' } catch { try { Start-Process 'msedge.exe' 'edge://settings/passwords' } catch { Show-UiError 'Microsoft Edge wurde nicht gefunden.' } } }) }
+Add-LateWire { $ui.BtnPwChrome.Add_Click({ try { Start-Process 'chrome.exe' 'chrome://password-manager/checkup' } catch { Show-UiError 'Google Chrome wurde nicht gefunden.' } }) }
+Add-LateWire { $ui.BtnBlKeyFolder.Add_Click({ $f = Get-BlKeyFolder; Write-BlKeyInfo $f; try { Start-Process explorer.exe $f } catch { }; $ui.StatusText.Text = 'Schlüssel-Ordner geöffnet: ' + $f }) }
+Add-LateWire { $ui.BtnBlOn.Add_Click({ Enable-BlDrive }) }
+Add-LateWire { $ui.BtnBlKey.Add_Click({ $r = Get-BlSelected; if ($r) { $null = Save-BlKey $r.Drive } }) }
+Add-LateWire { $ui.BtnBlSuspend.Add_Click({ $r = Get-BlSelected; if ($r -and (Confirm-Ui ('BitLocker auf {0} bis zum nächsten Neustart aussetzen (z.B. für ein BIOS-Update)? Danach schaltet er sich selbst wieder ein.' -f $r.Drive))) { try { $null = Suspend-BitLocker -MountPoint $r.Drive -RebootCount 1 -ErrorAction Stop } catch { Show-UiError $_.Exception.Message }; Update-Security } }) }
+Add-LateWire { $ui.BtnBlResume.Add_Click({ $r = Get-BlSelected; if ($r) { try { $null = Resume-BitLocker -MountPoint $r.Drive -ErrorAction Stop } catch { Show-UiError $_.Exception.Message }; Update-Security } }) }
+Add-LateWire { $ui.BtnBlOff.Add_Click({ $r = Get-BlSelected; if ($r -and (Confirm-Ui ('Laufwerk {0} entschlüsseln? Danach sind die Daten bei Diebstahl lesbar.' -f $r.Drive) 'Warning')) { try { $null = Disable-BitLocker -MountPoint $r.Drive -ErrorAction Stop } catch { Show-UiError $_.Exception.Message }; Update-Security } }) }
+Add-LateWire { $ui.BtnBlOnline.Add_Click({ Start-Process 'https://account.microsoft.com/devices/recoverykey' }) }
+Add-LateWire { $ui.BtnBlMsSave.Add_Click({
     $r = Get-BlSelected
     $mp = if ($r -and $r.Drive) { [string]$r.Drive } else { $env:SystemDrive }
     $keys = @(); try { $keys = @((Get-BitLockerVolume -MountPoint $mp -ErrorAction Stop).KeyProtector | Where-Object { [string]$_.KeyProtectorType -eq 'RecoveryPassword' }) } catch { }
@@ -47288,7 +47299,7 @@ $ui.BtnBlMsSave.Add_Click({
         if (Confirm-Ui $q) { try { Start-Process 'control.exe' '/name Microsoft.BitLockerDriveEncryption' } catch { try { Start-Process 'ms-settings:deviceencryption' } catch { } } }
         $ui.StatusText.Text = 'BitLocker-Einstellungen geöffnet - Schlüssel dort im Microsoft-Konto sichern.'
     }
-})
+}) }
 
 # Individualisieren
 $script:CuLoaded = $false
@@ -47297,29 +47308,29 @@ $ui.Tabs.Add_SelectionChanged({
     if ($e.OriginalSource -ne $s -or $s.SelectedItem -ne $ui.TabCustom -or $script:CuLoaded) { return }
     $script:CuLoaded = $true; try { Load-Custom } catch { $ui.StatusText.Text = 'Einlesen: ' + $_.Exception.Message }; Update-CuBios
 })
-$ui.BtnKbdSet.Add_Click({ $r = Set-KbdLevelNow ([int](Get-ComboTag $ui.CuKbdLevel)); $ui.StatusText.Text = if ($r -eq 0) { 'Tastaturbeleuchtung gesetzt.' } else { 'Nicht möglich (Code {0}) - ist der Lenovo Power Management Driver installiert?' -f $r }; try { Load-Custom } catch { } })
-$ui.BtnKbdApply.Add_Click({ try { Save-KbdSettings } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnKbdRemove.Add_Click({ Unregister-ScheduledTask -TaskName $KbdTaskName -Confirm:$false -ErrorAction SilentlyContinue; $ui.StatusText.Text = 'Automatik für die Tastaturbeleuchtung entfernt.'; Load-Custom })
-$ui.BtnKbdLighting.Add_Click({ Start-Process 'ms-settings:personalization-lighting' })
-$ui.BtnPwrApplyCu.Add_Click({ try { Save-PowerSettings } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnPwrReset.Add_Click({ if (Confirm-Ui 'Aktuellen Energiesparplan auf die Windows-Standardwerte zurücksetzen?') { $null = & powercfg.exe /restoredefaultschemes 2>&1; Load-Custom; $ui.StatusText.Text = 'Energiesparpläne auf Standard gesetzt.' } })
-$ui.BtnPlanUltimate.Add_Click({ $o = & powercfg.exe -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 2>&1; Load-Custom; $ui.StatusText.Text = 'Plan "Ultimative Leistung" hinzugefügt - oben auswählen und übernehmen.' })
-$ui.BtnBatReport.Add_Click({ $f = Join-Path $env:TEMP 'Akku-Bericht.html'; $null = & powercfg.exe /batteryreport /output $f 2>&1; if (Test-Path $f) { Start-Process $f } else { Show-UiError 'Kein Akku gefunden.' } })
-$ui.BtnBatVantage.Add_Click({ try { Start-Process 'shell:AppsFolder\E046963F.LenovoCompanion_k1h2ywk1493x8!App' -ErrorAction Stop } catch { Start-Process 'ms-settings:batterysaver' } })
+Add-LateWire { $ui.BtnKbdSet.Add_Click({ $r = Set-KbdLevelNow ([int](Get-ComboTag $ui.CuKbdLevel)); $ui.StatusText.Text = if ($r -eq 0) { 'Tastaturbeleuchtung gesetzt.' } else { 'Nicht möglich (Code {0}) - ist der Lenovo Power Management Driver installiert?' -f $r }; try { Load-Custom } catch { } }) }
+Add-LateWire { $ui.BtnKbdApply.Add_Click({ try { Save-KbdSettings } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnKbdRemove.Add_Click({ Unregister-ScheduledTask -TaskName $KbdTaskName -Confirm:$false -ErrorAction SilentlyContinue; $ui.StatusText.Text = 'Automatik für die Tastaturbeleuchtung entfernt.'; Load-Custom }) }
+Add-LateWire { $ui.BtnKbdLighting.Add_Click({ Start-Process 'ms-settings:personalization-lighting' }) }
+Add-LateWire { $ui.BtnPwrApplyCu.Add_Click({ try { Save-PowerSettings } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnPwrReset.Add_Click({ if (Confirm-Ui 'Aktuellen Energiesparplan auf die Windows-Standardwerte zurücksetzen?') { $null = & powercfg.exe /restoredefaultschemes 2>&1; Load-Custom; $ui.StatusText.Text = 'Energiesparpläne auf Standard gesetzt.' } }) }
+Add-LateWire { $ui.BtnPlanUltimate.Add_Click({ $o = & powercfg.exe -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 2>&1; Load-Custom; $ui.StatusText.Text = 'Plan "Ultimative Leistung" hinzugefügt - oben auswählen und übernehmen.' }) }
+Add-LateWire { $ui.BtnBatReport.Add_Click({ $f = Join-Path $env:TEMP 'Akku-Bericht.html'; $null = & powercfg.exe /batteryreport /output $f 2>&1; if (Test-Path $f) { Start-Process $f } else { Show-UiError 'Kein Akku gefunden.' } }) }
+Add-LateWire { $ui.BtnBatVantage.Add_Click({ try { Start-Process 'shell:AppsFolder\E046963F.LenovoCompanion_k1h2ywk1493x8!App' -ErrorAction Stop } catch { Start-Process 'ms-settings:batterysaver' } }) }
 $ui.CuBright.Add_ValueChanged({ $ui.CuBrightVal.Text = '{0} %' -f [int]$ui.CuBright.Value })
 $ui.CuBright.Add_PreviewMouseUp({ try { $m = Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop | Select-Object -First 1; $null = Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{ Timeout = [uint32]1; Brightness = [byte][int]$ui.CuBright.Value } } catch { } })
 $ui.CuMouseSpeed.Add_ValueChanged({ $ui.CuMouseSpeedVal.Text = '{0} von 20 (Standard 10)' -f [int]$ui.CuMouseSpeed.Value })
 $ui.CuKeyDelay.Add_ValueChanged({ $ui.CuKeyDelayVal.Text = @('kurz', 'mittel', 'lang', 'sehr lang')[[int]$ui.CuKeyDelay.Value] })
 $ui.CuKeyRate.Add_ValueChanged({ $ui.CuKeyRateVal.Text = '{0} von 31 (Standard 31 = schnell)' -f [int]$ui.CuKeyRate.Value })
-$ui.BtnCuMouseApply.Add_Click({ try { Save-MouseSettings } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnCuKeyApply.Add_Click({ try { Save-KeySettings } catch { Show-UiError $_.Exception.Message } })
-$ui.BtnCuLookApply.Add_Click({ try { Save-LookSettings } catch { Show-UiError $_.Exception.Message } })
+Add-LateWire { $ui.BtnCuMouseApply.Add_Click({ try { Save-MouseSettings } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnCuKeyApply.Add_Click({ try { Save-KeySettings } catch { Show-UiError $_.Exception.Message } }) }
+Add-LateWire { $ui.BtnCuLookApply.Add_Click({ try { Save-LookSettings } catch { Show-UiError $_.Exception.Message } }) }
 foreach ($p in @(@('BtnCuNight', 'ms-settings:nightlight'), @('BtnCuDisplay', 'ms-settings:display'), @('BtnCuHdr', 'ms-settings:display-advanced'), @('BtnCuGfx', 'ms-settings:display-advancedgraphics'), @('BtnCuPointer', 'ms-settings:easeofaccess-mousepointer'),
                  @('BtnCuWall', 'ms-settings:personalization-background'), @('BtnCuColors', 'ms-settings:colors'), @('BtnCuLock', 'ms-settings:lockscreen'), @('BtnCuThemes', 'ms-settings:themes'), @('BtnCuFonts', 'ms-settings:fonts'))) {
     $ui[$p[0]].Tag = $p[1]; $ui[$p[0]].Add_Click({ param($s, $e) Start-Process ([string]$s.Tag) })
 }
-$ui.BtnCuSounds.Add_Click({ Start-Process 'control.exe' 'mmsys.cpl,,2' })
-$ui.BtnCuRename.Add_Click({
+Add-LateWire { $ui.BtnCuSounds.Add_Click({ Start-Process 'control.exe' 'mmsys.cpl,,2' }) }
+Add-LateWire { $ui.BtnCuRename.Add_Click({
     $n = $ui.CuPcName.Text.Trim(); $d = $ui.CuPcDesc.Text.Trim()
     try {
         $os = Get-CimInstance Win32_OperatingSystem; if ([string]$os.Description -ne $d) { Set-CimInstance -InputObject $os -Property @{ Description = $d } }
@@ -47329,14 +47340,14 @@ $ui.BtnCuRename.Add_Click({
             Rename-Computer -NewName $n -Force -ErrorAction Stop; $ui.StatusText.Text = 'PC wird beim nächsten Neustart zu ' + $n
         } else { $ui.StatusText.Text = 'Beschreibung gespeichert.' }
     } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnBiosRead.Add_Click({ Update-CuBios })
-$ui.CuBiosAll.Add_Click({ if ($script:CuBios) { Show-CuBios } })
-$ui.BtnBiosApply.Add_Click({ Save-CuBios })
+}) }
+Add-LateWire { $ui.BtnBiosRead.Add_Click({ Update-CuBios }) }
+Add-LateWire { $ui.CuBiosAll.Add_Click({ if ($script:CuBios) { Show-CuBios } }) }
+Add-LateWire { $ui.BtnBiosApply.Add_Click({ Save-CuBios }) }
 
 # Fehlersuche und Reparatur
-$ui.BtnRepScan.Add_Click({ Start-RepScan })
-$ui.BtnRepPick.Add_Click({ Select-RepRecommended })
+Add-LateWire { $ui.BtnRepScan.Add_Click({ Start-RepScan }) }
+Add-LateWire { $ui.BtnRepPick.Add_Click({ Select-RepRecommended }) }
 if ($ui.AppxFixOut) {
     $script:AppxFns = @('Get-AppxIssues', 'Get-AppxIssueText', 'Repair-AppxIssues', 'Invoke-NdCmd')
     $ui.BtnAppxCheck.Add_Click({
@@ -47614,25 +47625,25 @@ if ($ui.SvcFixOut) {
     $ui.BtnSvcCopy.Add_Click({ $t = [string]$ui.SvcFixOut.Text; if (-not $t.Trim()) { $ui.SvcFixState.Text = 'Noch nichts zum Kopieren - bitte erst "Dienste prüfen".'; return }; try { [Windows.Clipboard]::SetText($t); $ui.SvcFixState.Text = 'Protokoll in die Zwischenablage kopiert.' } catch { $ui.SvcFixState.Text = 'Kopieren fehlgeschlagen.' } })
 }
 foreach ($k in $RepPresets.Keys) { $ui['BtnRep' + $k].Tag = $k; $ui['BtnRep' + $k].Add_Click({ param($s, $e) Set-RepSelection $RepPresets[[string]$s.Tag] }) }
-$ui.BtnRepNone.Add_Click({ Set-RepSelection @() })
-$ui.BtnRepRun.Add_Click({ Start-Repair })
-$ui.BtnRepSource.Add_Click({ Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Windows-ISO oder Abbild (*.iso;*.wim;*.esd)|*.iso;*.wim;*.esd'; if ($d.ShowDialog() -eq 'OK') { $ui.RepSource.Text = $d.FileName } })
-$ui.BtnRpRefresh.Add_Click({ Update-RestorePoints })
-$ui.BtnRpRstrui.Add_Click({ Start-Tool 'rstrui.exe' })
-$ui.BtnRpCreate.Add_Click({
+Add-LateWire { $ui.BtnRepNone.Add_Click({ Set-RepSelection @() }) }
+Add-LateWire { $ui.BtnRepRun.Add_Click({ Start-Repair }) }
+Add-LateWire { $ui.BtnRepSource.Add_Click({ Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Windows-ISO oder Abbild (*.iso;*.wim;*.esd)|*.iso;*.wim;*.esd'; if ($d.ShowDialog() -eq 'OK') { $ui.RepSource.Text = $d.FileName } }) }
+Add-LateWire { $ui.BtnRpRefresh.Add_Click({ Update-RestorePoints }) }
+Add-LateWire { $ui.BtnRpRstrui.Add_Click({ Start-Tool 'rstrui.exe' }) }
+Add-LateWire { $ui.BtnRpCreate.Add_Click({
     $ui.StatusText.Text = 'Wiederherstellungspunkt wird erstellt ...'
     Invoke-Bg -Script {
         New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore' -Name 'SystemRestorePointCreationFrequency' -Value 0 -PropertyType DWord -Force | Out-Null
         try { Enable-ComputerRestore -Drive ($env:SystemDrive + '\') -ErrorAction SilentlyContinue } catch { }
         Checkpoint-Computer -Description ('PC-Tools manuell {0:dd.MM.yyyy HH:mm}' -f (Get-Date)) -RestorePointType MODIFY_SETTINGS -ErrorAction Stop
     } -Done { param($r, $err) if ($err) { Show-UiError ('Nicht möglich: ' + $err.Message) } else { $ui.StatusText.Text = 'Wiederherstellungspunkt erstellt.' }; Update-RestorePoints }
-})
-$ui.BtnRpRestore.Add_Click({
+}) }
+Add-LateWire { $ui.BtnRpRestore.Add_Click({
     $r = $ui.RepPoints.SelectedItem
     if (-not $r) { Show-UiError 'Bitte einen Wiederherstellungspunkt auswählen.'; return }
     if (-not (Confirm-Ui ("Windows auf den Stand vom {0} zurücksetzen?`n`"{1}`"`n`nDer PC startet dafür SOFORT neu. Eigene Dateien bleiben, danach installierte Programme und Treiber sind weg. Alles speichern!" -f $r.Date, $r.Desc) 'Warning')) { return }
     try { Restore-Computer -RestorePoint $r.Seq -Confirm:$false -ErrorAction Stop } catch { Show-UiError $_.Exception.Message }
-})
+}) }
 $script:RepLoaded = $false
 $ui.Tabs.Add_SelectionChanged({
     param($s, $e)
@@ -47642,15 +47653,15 @@ $ui.Tabs.Add_SelectionChanged({
 
 # Neustart und BIOS
 $script:PwrLoaded = $false
-$ui.BtnPwrAbort.Add_Click({ $o = & shutdown.exe /a 2>&1; $ui.StatusText.Text = $(if ($LASTEXITCODE -eq 0) { 'Geplanter Neustart/Herunterfahren abgebrochen.' } else { 'Es war nichts geplant.' }) })
-$ui.BtnPwrSafeOff.Add_Click({
+Add-LateWire { $ui.BtnPwrAbort.Add_Click({ $o = & shutdown.exe /a 2>&1; $ui.StatusText.Text = $(if ($LASTEXITCODE -eq 0) { 'Geplanter Neustart/Herunterfahren abgebrochen.' } else { 'Es war nichts geplant.' }) }) }
+Add-LateWire { $ui.BtnPwrSafeOff.Add_Click({
     $null = & $BcdExe /deletevalue '{current}' safeboot 2>&1; $null = & $BcdExe /deletevalue '{current}' safebootalternateshell 2>&1
     Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' -Name '*PCPflegeSafeModeOff' -ErrorAction SilentlyContinue
     $ui.StatusText.Text = 'Abgesicherter Modus ist aus - der nächste Start ist wieder normal.'; Update-PowerInfo
-})
-$ui.BtnBootRefresh.Add_Click({ Update-BootEntries })
-$ui.BtnBootOnce.Add_Click({ Invoke-BootOnce })
-$ui.BtnBootMsconfig.Add_Click({ Start-Tool 'msconfig.exe' })
+}) }
+Add-LateWire { $ui.BtnBootRefresh.Add_Click({ Update-BootEntries }) }
+Add-LateWire { $ui.BtnBootOnce.Add_Click({ Invoke-BootOnce }) }
+Add-LateWire { $ui.BtnBootMsconfig.Add_Click({ Start-Tool 'msconfig.exe' }) }
 $ui.Tabs.Add_SelectionChanged({
     param($s, $e)
     if ($e.OriginalSource -ne $s -or $s.SelectedItem -ne $ui.TabPower) { return }
@@ -47660,17 +47671,17 @@ $ui.Tabs.Add_SelectionChanged({
 
 
 # Datensicherung
-$ui.BtnBkAddUser.Add_Click({ foreach ($f in (Get-KnownFolders)) { Add-BkSource $f.Path } })
-$ui.BtnBkAddFolder.Add_Click({ Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq 'OK') { Add-BkSource $d.SelectedPath } })
-$ui.BtnBkRemove.Add_Click({ $s = $ui.BkSourceList.SelectedItem; if ($s) { $ui.BkSourceList.Items.Remove($s); Sync-BkSources } })
-$ui.BtnBkTarget.Add_Click({ Select-FolderInto $ui.Backup_Target; Update-BkInfo })
+Add-LateWire { $ui.BtnBkAddUser.Add_Click({ foreach ($f in (Get-KnownFolders)) { Add-BkSource $f.Path } }) }
+Add-LateWire { $ui.BtnBkAddFolder.Add_Click({ Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq 'OK') { Add-BkSource $d.SelectedPath } }) }
+Add-LateWire { $ui.BtnBkRemove.Add_Click({ $s = $ui.BkSourceList.SelectedItem; if ($s) { $ui.BkSourceList.Items.Remove($s); Sync-BkSources } }) }
+Add-LateWire { $ui.BtnBkTarget.Add_Click({ Select-FolderInto $ui.Backup_Target; Update-BkInfo }) }
 $ui.Backup_Target.Add_LostFocus({ Update-BkInfo })
-$ui.BtnBkNasSave.Add_Click({
+Add-LateWire { $ui.BtnBkNasSave.Add_Click({
     $u = $ui.Backup_NasUser.Text.Trim(); $p = $ui.BkNasPwd.Password
     if (-not $u) { Remove-Item -LiteralPath $BackupCredFile -Force -ErrorAction SilentlyContinue; Update-BkInfo; return }
     try { Save-BackupCred $u $p; $ui.BkNasPwd.Password = ''; Save-PflegeConfig (Get-ConfigFromUi); Update-BkInfo } catch { Show-UiError $_.Exception.Message }
-})
-$ui.BtnBkTest.Add_Click({
+}) }
+Add-LateWire { $ui.BtnBkTest.Add_Click({
     $t = $ui.Backup_Target.Text.Trim(); if (-not $t) { return }
     $window.Cursor = 'Wait'
     try {
@@ -47680,41 +47691,41 @@ $ui.BtnBkTest.Add_Click({
         $ui.BkTargetInfo.Text = 'Ziel erreichbar und beschreibbar.'; $ui.BkTargetInfo.Foreground = $Brush.Green
     } catch { $ui.BkTargetInfo.Text = 'Ziel nicht nutzbar: ' + $_.Exception.Message; $ui.BkTargetInfo.Foreground = $Brush.Red }
     finally { $window.Cursor = $null }
-})
-$ui.BtnBkRun.Add_Click({ Sync-BkSources; if (-not $ui.Backup_Sources.Text) { Show-UiError 'Bitte zuerst Ordner zum Sichern hinzufügen.'; return }; if (-not $ui.Backup_Target.Text.Trim()) { Show-UiError 'Bitte ein Sicherungsziel angeben.'; return }; $null = Save-All -Quiet; Start-Run -Parts @('Backup') })
-$ui.BtnBkImage.Add_Click({
+}) }
+Add-LateWire { $ui.BtnBkRun.Add_Click({ Sync-BkSources; if (-not $ui.Backup_Sources.Text) { Show-UiError 'Bitte zuerst Ordner zum Sichern hinzufügen.'; return }; if (-not $ui.Backup_Target.Text.Trim()) { Show-UiError 'Bitte ein Sicherungsziel angeben.'; return }; $null = Save-All -Quiet; Start-Run -Parts @('Backup') }) }
+Add-LateWire { $ui.BtnBkImage.Add_Click({
     if (-not $ui.Backup_ImageTarget.Text.Trim()) { Show-UiError 'Bitte zuerst ein Ziel für das Systemabbild angeben (z.B. E:).'; return }
     if (Confirm-Ui ('Komplettes Systemabbild von {0} auf {1} erstellen? Dauert 30-120 Minuten, der PC kann dabei weiter benutzt werden.' -f $env:SystemDrive, $ui.Backup_ImageTarget.Text.Trim())) { $null = Save-All -Quiet; Start-Run -Parts @('Image') }
-})
-$ui.BtnBkOpen.Add_Click({ $t = Join-Path $ui.Backup_Target.Text.Trim() $env:COMPUTERNAME; if (Test-Path -LiteralPath $t) { Start-Process explorer.exe ('"{0}"' -f $t) } else { Show-UiError 'Noch keine Sicherung am Ziel vorhanden.' } })
-$ui.BtnBkImageList.Add_Click({
+}) }
+Add-LateWire { $ui.BtnBkOpen.Add_Click({ $t = Join-Path $ui.Backup_Target.Text.Trim() $env:COMPUTERNAME; if (Test-Path -LiteralPath $t) { Start-Process explorer.exe ('"{0}"' -f $t) } else { Show-UiError 'Noch keine Sicherung am Ziel vorhanden.' } }) }
+Add-LateWire { $ui.BtnBkImageList.Add_Click({
     $t = $ui.Backup_ImageTarget.Text.Trim(); if (-not $t) { return }; if ($t -match '^[A-Za-z]$') { $t += ':' }
     $o = (& wbadmin.exe get versions ('-backupTarget:{0}' -f $t) 2>&1) -join "`n"
     [Windows.MessageBox]::Show((T ($o)), (T ('PC-Tools - Systemabbilder')), 'OK', 'Information') | Out-Null
-})
-$ui.BtnBkRecovery.Add_Click({ Start-Tool 'RecoveryDrive.exe' })
-$ui.BtnBkRestoreBrowse.Add_Click({ Select-FolderInto $ui.BkRestoreSet; if ($ui.BkRestoreSet.Text) { Read-BkRestoreSet } })
-$ui.BtnBkRestoreRead.Add_Click({ Read-BkRestoreSet })
-$ui.BtnBkRestoreTarget.Add_Click({ Select-FolderInto $ui.BkRestoreTarget; $ui.BkRestoreOther.IsChecked = $true })
-$ui.BtnBkRestore.Add_Click({ Start-BkRestore })
+}) }
+Add-LateWire { $ui.BtnBkRecovery.Add_Click({ Start-Tool 'RecoveryDrive.exe' }) }
+Add-LateWire { $ui.BtnBkRestoreBrowse.Add_Click({ Select-FolderInto $ui.BkRestoreSet; if ($ui.BkRestoreSet.Text) { Read-BkRestoreSet } }) }
+Add-LateWire { $ui.BtnBkRestoreRead.Add_Click({ Read-BkRestoreSet }) }
+Add-LateWire { $ui.BtnBkRestoreTarget.Add_Click({ Select-FolderInto $ui.BkRestoreTarget; $ui.BkRestoreOther.IsChecked = $true }) }
+Add-LateWire { $ui.BtnBkRestore.Add_Click({ Start-BkRestore }) }
 # PC-Umzug
-$ui.BtnMigTarget.Add_Click({ Select-FolderInto $ui.MigTarget; Update-MigPwInfo })
+Add-LateWire { $ui.BtnMigTarget.Add_Click({ Select-FolderInto $ui.MigTarget; Update-MigPwInfo }) }
 $ui.MigTarget.Add_LostFocus({ Update-MigPwInfo })
-$ui.BtnMigPwOpen.Add_Click({ if ($script:MigPwDir) { Start-Process explorer.exe ('"{0}"' -f $script:MigPwDir) } })
-$ui.BtnMigPwWipe.Add_Click({
+Add-LateWire { $ui.BtnMigPwOpen.Add_Click({ if ($script:MigPwDir) { Start-Process explorer.exe ('"{0}"' -f $script:MigPwDir) } }) }
+Add-LateWire { $ui.BtnMigPwWipe.Add_Click({
     if (-not $script:MigPwDir) { return }
     if (-not (Confirm-Ui ("Alle Kennwort-Dateien (CSV) in`n{0}`nüberschreiben und löschen? Vorher in allen Browsern importieren!" -f $script:MigPwDir) 'Warning')) { return }
     foreach ($f in @(Get-ChildItem -LiteralPath $script:MigPwDir -Filter *.csv -File -ErrorAction SilentlyContinue)) { Remove-FileSecure $f.FullName }
     if (-not @(Get-ChildItem -LiteralPath $script:MigPwDir -Force -ErrorAction SilentlyContinue).Count) { Remove-Item -LiteralPath $script:MigPwDir -Force -ErrorAction SilentlyContinue }
     $ui.StatusText.Text = 'Kennwort-Dateien gelöscht.'; Update-MigPwImport $ui.MigPackage.Text.Trim()
-})
-$ui.BtnMigAppData.Add_Click({ Read-MigAppData })
-$ui.BtnMigExport.Add_Click({ Start-MigExport })
-$ui.BtnMigPackage.Add_Click({ Select-FolderInto $ui.MigPackage; if ($ui.MigPackage.Text) { Read-MigPackage } })
-$ui.BtnMigRead.Add_Click({ Read-MigPackage })
-$ui.BtnMigProgAll.Add_Click({ foreach ($c in $ui.MigImpPrograms.Children) { $c.IsChecked = $true } })
-$ui.BtnMigProgNone.Add_Click({ foreach ($c in $ui.MigImpPrograms.Children) { $c.IsChecked = $false } })
-$ui.BtnMigImport.Add_Click({ Start-MigImport })
+}) }
+Add-LateWire { $ui.BtnMigAppData.Add_Click({ Read-MigAppData }) }
+Add-LateWire { $ui.BtnMigExport.Add_Click({ Start-MigExport }) }
+Add-LateWire { $ui.BtnMigPackage.Add_Click({ Select-FolderInto $ui.MigPackage; if ($ui.MigPackage.Text) { Read-MigPackage } }) }
+Add-LateWire { $ui.BtnMigRead.Add_Click({ Read-MigPackage }) }
+Add-LateWire { $ui.BtnMigProgAll.Add_Click({ foreach ($c in $ui.MigImpPrograms.Children) { $c.IsChecked = $true } }) }
+Add-LateWire { $ui.BtnMigProgNone.Add_Click({ foreach ($c in $ui.MigImpPrograms.Children) { $c.IsChecked = $false } }) }
+Add-LateWire { $ui.BtnMigImport.Add_Click({ Start-MigImport }) }
 $ui.Tabs.Add_SelectionChanged({
     param($s, $e)
     if ($e.OriginalSource -ne $s) { return }
