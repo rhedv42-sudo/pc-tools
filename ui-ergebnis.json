@@ -1,5 +1,5 @@
 ﻿{
-    "Version":  "15.9",
+    "Version":  "15.9.1",
     "Tabs":  [
                  {
                      "Tab":  "TabOverview",
@@ -297,6 +297,6 @@
                      "Error":  ""
                  }
              ],
-    "Seconds":  191,
-    "TouchScroll":  63
+    "Seconds":  194,
+    "TouchScroll":  64
 }
