@@ -48228,7 +48228,10 @@ if ($env:PCTOOLS_UITEST) {
                 [pscustomobject]@{ Version = $AppVersion; Tabs = $script:UiTestRes.ToArray(); Seconds = [int]((Get-Date) - $script:UiTestT0).TotalSeconds; TouchScroll = $(if ('PcTools.TouchScroll' -as [type]) { [PcTools.TouchScroll]::Count } else { -1 }) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $script:UiTestDir 'ergebnis.json') -Encoding UTF8
                 [Environment]::Exit(0)
             }
-            $ui.Tabs.SelectedItem = $script:UiTestTabs[$script:UiTestIdx]
+            # 15.9: Seite asynchron wechseln - bleibt ein Seiten-Handler in einer inneren Warteschleife hängen, läuft der Test trotzdem weiter und meldet die Seite
+            if ($script:UiTestSel -and -not $script:UiTestSel.Done) { try { Add-Content -LiteralPath (Join-Path $script:UiTestDir 'test-fehler.txt') -Value ('Seitenwechsel zu {0} ist nach {1:N0} s noch nicht fertig (Handler wartet)' -f $script:UiTestSel.Name, ((Get-Date) - $script:UiTestSel.T0).TotalSeconds) } catch { } }
+            $script:UiTestSel = [pscustomobject]@{ Name = [string]$script:UiTestTabs[$script:UiTestIdx].Name; T0 = (Get-Date); Done = $false }
+            $null = $window.Dispatcher.BeginInvoke([action] { try { $ui.Tabs.SelectedItem = $script:UiTestTabs[$script:UiTestIdx] } catch { try { Add-Content -LiteralPath (Join-Path $script:UiTestDir 'test-fehler.txt') -Value $_.Exception.ToString() } catch { } }; $script:UiTestSel.Done = $true })
         } catch { try { Add-Content -LiteralPath (Join-Path $script:UiTestDir 'test-fehler.txt') -Value $_.Exception.ToString() } catch { } }
     })
     $window.Add_ContentRendered({ $script:UiTestTimer.Start() })
