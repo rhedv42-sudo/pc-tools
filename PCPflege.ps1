@@ -24,6 +24,7 @@ $Script:StartPre = 0; try { $Script:StartPre = [int]((Get-Date) - (Get-Process -
 $Script:StartDetail = [System.Collections.Generic.List[object]]::new()
 function Add-StartMark([string]$Name) { try { $Script:StartMarks.Add([pscustomobject]@{ Schritt = $Name; Ms = [int]$Script:StartSw.ElapsedMilliseconds + $Script:StartPre }) } catch { } }
 Add-StartMark 'Skript eingelesen (PowerShell gestartet und Programmdatei übersetzt)'
+$Script:StartDetail.Add([pscustomobject]@{ Z = 27; T = 'Ladeanzeige (Splash) auf eigenem Thread, zeigt beim Start de'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Ladeanzeige (Splash) auf eigenem Thread, zeigt beim Start den Fortschritt
 function Show-PflegeSplash {
     try {
@@ -98,14 +99,64 @@ $DefaultUpdateSource = 'github:rhedv42-sudo/pc-tools@stable'
 $Script:IsPortable = [bool]($PSScriptRoot -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'portable.txt')))
 if ($Script:IsPortable) { $env:PCPFLEGE_DATA = Join-Path $PSScriptRoot 'Daten' }
 $DataDir    = if ($env:PCPFLEGE_DATA) { $env:PCPFLEGE_DATA } else { Join-Path $env:ProgramData 'PCPflege' }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 101; T = '15.9: übersetzte C#-Hilfsklassen zwischenspeichern. Jedes Ad'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
+# ---- 15.9: übersetzte C#-Hilfsklassen zwischenspeichern. Jedes Add-Type mit Quelltext startet sonst bei JEDEM Programmstart den
+# C#-Compiler (je 0,3-0,8 s). Die fertigen DLLs liegen in einem Ordner, auf den nur Administratoren und SYSTEM schreiben dürfen
+# (sonst könnte ein normaler Benutzer eine DLL unterschieben, die PC-Tools mit Admin-Rechten lädt) - ist das nicht sicher, wird wie früher übersetzt.
+function Get-TypeCacheDir {
+    if ($script:TypeCacheDir -ne $null) { return $script:TypeCacheDir }
+    $script:TypeCacheDir = ''
+    try {
+        $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+        if (-not (New-Object Security.Principal.WindowsPrincipal $id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { return '' }
+        $d = Join-Path $DataDir 'Cache\Typen'
+        $adm = New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'; $sys = New-Object Security.Principal.SecurityIdentifier 'S-1-5-18'
+        if (-not (Test-Path -LiteralPath $d)) {
+            $null = New-Item -ItemType Directory -Path $d -Force
+            $acl = New-Object Security.AccessControl.DirectorySecurity
+            $acl.SetAccessRuleProtection($true, $false); $acl.SetOwner($adm)
+            foreach ($sid in $adm, $sys) { $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))) }
+            Set-Acl -LiteralPath $d -AclObject $acl
+        }
+        # nur nutzen, wenn ausschließlich Administratoren/SYSTEM (und ggf. TrustedInstaller) schreiben dürfen
+        $acl = Get-Acl -LiteralPath $d
+        $ok = $acl.AreAccessRulesProtected
+        foreach ($r in $acl.Access) {
+            $sid = try { $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { '' }
+            if ($r.AccessControlType -eq 'Allow' -and ([int]$r.FileSystemRights -band 0x116) -and $sid -notin 'S-1-5-32-544', 'S-1-5-18', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464') { $ok = $false }
+        }
+        if ($ok) { $script:TypeCacheDir = $d }
+    } catch { $script:TypeCacheDir = '' }
+    return $script:TypeCacheDir
+}
+function Add-CachedType {
+    [CmdletBinding()]
+    param([string]$Name, [string]$Namespace, [string]$MemberDefinition, [string]$TypeDefinition, [string[]]$ReferencedAssemblies = @(), [string]$CheckType)
+    if ($CheckType -and ($CheckType -as [type])) { return }
+    $src = $(if ($MemberDefinition) { "namespace $Namespace {`nusing System;`nusing System.Runtime.InteropServices;`npublic class $Name {`n$MemberDefinition`n}`n}" } else { $TypeDefinition })
+    $dir = Get-TypeCacheDir
+    if ($dir) {
+        try {
+            $h = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($src + '|' + ($ReferencedAssemblies -join ',') + '|' + $PSVersionTable.CLRVersion))).Replace('-', '').Substring(0, 16)
+            $dll = Join-Path $dir ('t-{0}.dll' -f $h)
+            if (-not (Test-Path -LiteralPath $dll)) { $a = @{ TypeDefinition = $src; OutputAssembly = $dll; ErrorAction = 'Stop' }; if ($ReferencedAssemblies.Count) { $a.ReferencedAssemblies = $ReferencedAssemblies }; Microsoft.PowerShell.Utility\Add-Type @a }
+            Microsoft.PowerShell.Utility\Add-Type -Path $dll -ErrorAction Stop
+            return
+        } catch { }
+    }
+    $a = @{ TypeDefinition = $src; ErrorAction = 'SilentlyContinue' }; if ($ReferencedAssemblies.Count) { $a.ReferencedAssemblies = $ReferencedAssemblies }
+    Microsoft.PowerShell.Utility\Add-Type @a
+}
 # Lite-Ansicht: Datei lite.txt neben dem Skript bzw. im Datenordner
 $Script:IsLite = [bool](($PSScriptRoot -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'lite.txt'))) -or (Test-Path -LiteralPath (Join-Path $DataDir 'lite.txt')))
 $ConfigFile = Join-Path $DataDir 'config.json'
 $TaskName   = 'PC-Pflege'
 New-Item -Path $DataDir -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 154; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  ENGINE (läuft im Hintergrund-Runspace bzw. im Automatik-Modus)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 156; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $EngineText = @'
 $ErrorActionPreference = 'Continue'
@@ -1632,8 +1683,10 @@ function Invoke-PflegeRun {
 }
 '@
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 1682; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  KONFIGURATION
+$Script:StartDetail.Add([pscustomobject]@{ Z = 1684; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $ConfigVersion = 4
 function Get-DefaultConfig {
@@ -1761,11 +1814,14 @@ function Save-PflegeConfig($Cfg) {
     Move-Item -LiteralPath $tmpC -Destination $ConfigFile -Force
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 1811; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  SELBST-UPDATE (Update-Quelle: Ordner/Netzwerkfreigabe oder https-Adresse mit version.json)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 1813; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $UpdateFiles = 'PCPflege.ps1', 'PCPflege.ico', 'PCPflege.cmd'
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 1816; T = 'Sprachen (Version 14)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Sprachen (Version 14)
 # Deutsch ist die Ausgangssprache. Übersetzungen liegen als reine Daten (JSON) in lang\<code>.json - nie als Code.
 # Übersetzt wird erst beim Anzeigen (Texte, Knöpfe, Tabellen, Meldungen); die Programmlogik arbeitet weiter mit den deutschen Texten.
@@ -2100,6 +2156,7 @@ function Open-LangReport([string]$Text = '') {
 }
 $TokenFile = Join-Path $DataDir 'github.token'
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 2150; T = 'Privates GitHub-Repository als Update-Quelle:  github:BENUTZ'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Privates GitHub-Repository als Update-Quelle:  github:BENUTZER/REPO  oder  github:BENUTZER/REPO@branch
 function Get-GitHubSource([string]$Source) {
     if ($Source -match '^github:\s*([\w\.\-]+/[\w\.\-]+?)(?:@([\w\.\-/]+))?\s*$') { return @{ Repo = $Matches[1]; Branch = $(if ($Matches[2]) { $Matches[2] } else { 'main' }) } }
@@ -2252,6 +2309,7 @@ function Get-UpdateManifest([string]$Source) {
     } catch { return $null }
 }
 function Test-NewerVersion([string]$New, [string]$Old) { try { return ([version]$New -gt [version]$Old) } catch { return $false } }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 2302; T = 'Stabilität (9.3): Update-Verzögerung, zurückgenommene Versio'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Stabilität (9.3): Update-Verzögerung, zurückgenommene Versionen, Vorversion, Prüfung neuer Skripte, Ablauf-Sperre
 function Write-UpdLog([string]$Text) { try { $d = Join-Path $DataDir 'Logs'; New-Item $d -ItemType Directory -Force | Out-Null; Add-Content -LiteralPath (Join-Path $d 'Update-Verlauf.log') -Value ('{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $Text) -Encoding UTF8 } catch { } }
 function Get-UpdateSkip { $f = Join-Path $DataDir 'update-skip.txt'; if (Test-Path -LiteralPath $f) { @(Get-Content -LiteralPath $f -Encoding UTF8 | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }) } else { @() } }
@@ -2398,12 +2456,16 @@ function Publish-PflegeUpdate([string]$Source, [string]$Notes) {
         ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $Source 'version.json') -Encoding UTF8
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 2448; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  AUTOMATIK-MODUS (geplante Aufgabe)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 2450; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 2452; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  DESKTOP-SYMBOLE UND MONITORE (auch ohne Oberfläche: -DeskArrange, -Monitor, -Topology)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 2454; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $NativeHelpers = @'
 using System;
@@ -2681,6 +2743,7 @@ function Restart-Explorer {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 2731; T = 'Programmkategorien für Desktop-Symbole: Reihenfolge = Reihen'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Programmkategorien für Desktop-Symbole: Reihenfolge = Reihenfolge auf dem Desktop (von links nach rechts)
 $DeskGroupOrder = 'Windows', 'Kategorien', 'Ordner', 'Büro & Dokumente', 'Internet & Kommunikation', 'Netzwerk & Fernwartung', 'Entwicklung', 'KI',
                   '3D-Druck & CAD', 'Grafik & Foto', 'Multimedia', 'Kameras & Smart Home', 'System & Wartung', 'Spiele', 'Sonstige Programme', 'Dateien & Links'
@@ -2876,6 +2939,7 @@ function Restore-DeskLayout {
     return $ok
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 2926; T = 'Monitor-Profile'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Monitor-Profile
 $MonitorDir = Join-Path $DataDir 'Monitore'
 function Get-MonitorLayout {
@@ -2978,8 +3042,10 @@ function New-PflegeCommandShortcut([string]$File, [string]$Arguments, [string]$I
 }
 
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 3028; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  FEHLERDATEN (Problemliste für die Oberfläche, Sammelpaket für den Hintergrundlauf)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 3030; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 function Get-ProblemEvents([int]$Days = 7) {
     $since = (Get-Date).AddDays(-$Days)
@@ -3238,8 +3304,10 @@ function Get-InstalledPrograms {
 }
 
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 3288; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  TREIBER, WINDOWS-ISO, OFFICE, USB-STICK (Hintergrundlauf; Optionen in $Script:JobOpts)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 3290; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $Script:JobOpts = $null
 function Save-Download([string]$Url, [string]$File, [string]$Label) {
@@ -3272,6 +3340,7 @@ function Save-Download([string]$Url, [string]$File, [string]$Label) {
     if ($code -ne '200') { Remove-Item -LiteralPath $File -Force -ErrorAction SilentlyContinue; throw ('Download fehlgeschlagen (HTTP {0})' -f $code) }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 3322; T = 'Grafiktreiber'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Grafiktreiber
 function Get-GpuList {
     @(Get-CimInstance Win32_VideoController | Where-Object { $_.Name -and $_.Name -notmatch 'Remote|Mirage|Parsec|Virtual|Basic Display|Standard-VGA|Microsoft Basic' } | ForEach-Object {
@@ -3339,6 +3408,7 @@ function Invoke-GpuDriverUpdate {
         }
     }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 3389; T = 'Treiber über Windows Update (auch optionale); $Ids = nur die'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Treiber über Windows Update (auch optionale); $Ids = nur diese UpdateIDs
 function Invoke-WUDrivers([string[]]$Ids = @(), [switch]$SkipRisky, [switch]$Direct) {
     $session = New-Object -ComObject Microsoft.Update.Session
@@ -3379,6 +3449,7 @@ function Invoke-WUDrivers([string[]]$Ids = @(), [switch]$SkipRisky, [switch]$Dir
     if ($r.RebootRequired) { $Script:RebootNeeded = $true }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 3429; T = 'Windows 11 als ISO (offiziell über Fido, Insider über UUP du'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Windows 11 als ISO (offiziell über Fido, Insider über UUP dump)
 function Get-InsiderBuild([string]$Ring) {
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
@@ -3453,6 +3524,7 @@ function Invoke-WinIsoJob {
     if ($o.Upgrade) { Write-PLog 'Starte Windows-Setup als Upgrade (Programme und Dateien bleiben erhalten) ...'; $null = Start-IsoUpgrade $iso }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 3503; T = 'Office über das Office Deployment Tool'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Office über das Office Deployment Tool
 function Get-OfficeXml($o, [string]$Source = '') {
     $vol = [string]$o.Product -match 'Volume$'
@@ -3520,6 +3592,7 @@ function Invoke-OfficeJob {
     else { Write-PLog ('Download meldet Code {0}.' -f $rc) 'WARN' }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 3570; T = 'USB-Stick: bootfähiger Windows-Stick + Office + PC-Tools por'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- USB-Stick: bootfähiger Windows-Stick + Office + PC-Tools portabel
 function Copy-PortablePflege([string]$Dest, [bool]$WithToken) {
     New-Item $Dest -ItemType Directory -Force | Out-Null
@@ -3613,8 +3686,10 @@ function Invoke-UsbJob {
 
 
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 3663; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  DATENSICHERUNG, SYSTEMABBILD, WIEDERHERSTELLUNG, PC-UMZUG
+$Script:StartDetail.Add([pscustomobject]@{ Z = 3665; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $BackupCredFile = Join-Path $DataDir 'backup.cred'
 function Save-BackupCred([string]$User, [string]$Pwd) {
@@ -3628,6 +3703,7 @@ function Get-BackupCred {
     try { Add-Type -AssemblyName System.Security; [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($BackupCredFile), $null, [Security.Cryptography.DataProtectionScope]::LocalMachine)) | ConvertFrom-Json } catch { $null }
 }
 # NAS-Freigabe mit gespeichertem Zugang verbinden (nötig, wenn die Sicherung als SYSTEM im Zeitplan läuft)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 3678; T = 'Stabilität (V14): Netzwerkfreigabe kurz anpingen statt Test-'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Stabilität (V14): Netzwerkfreigabe kurz anpingen statt Test-Path minutenlang hängen zu lassen; Dienste mit Zeitlimit steuern
 function Test-UncReachable([string]$Path, [int]$Ms = 1500) {
     if ($Path -notmatch '^\\\\([^\\]+)\\') { return $true }
@@ -3812,6 +3888,7 @@ function Invoke-RestoreJob {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 3862; T = 'PC-Umzug'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- PC-Umzug
 $MigSettingDefs = [ordered]@{
     Wlan = 'WLAN-Profile mit Kennwörtern'; Drives = 'Netzlaufwerke'; Printers = 'Netzwerkdrucker'
@@ -4054,6 +4131,7 @@ function Invoke-MigrateImport {
     Write-PLog 'PC-Umzug abgeschlossen. Manche Einstellungen (Hintergrund, Explorer, Schriftarten) wirken nach dem Ab- und Anmelden.' 'OK'
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 4104; T = 'Intel-Treiber direkt von Intel (Download-Center: Version, Li'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Intel-Treiber direkt von Intel (Download-Center: Version, Link und SHA256 stehen auf der Seite)
 function Get-IntelGfxPageId([string]$GpuName, [string]$Cpu = '') {
     if ($GpuName -match 'Arc' -or $Cpu -match 'Core\(TM\) Ultra|Core Ultra|Core\(TM\) [357] \d{3}') { return 785597 }
@@ -4209,6 +4287,7 @@ function Invoke-DriverBackup {
     Get-ChildItem -LiteralPath (Split-Path $dir) -Directory -ErrorAction SilentlyContinue | Where-Object { -not (Test-DsAutoSet $_.FullName) } | Sort-Object CreationTime -Descending | Select-Object -Skip 3 | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 4259; T = 'Sicherheit: Virenschutz-Programme, Scans (laufen im Hintergr'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Sicherheit: Virenschutz-Programme, Scans (laufen im Hintergrund über -Run)
 $AvProducts = @(
     @{ Key = 'Defender';    Name = 'Microsoft Defender';            Free = $true;  Ninite = '';            Winget = @();                           Url = 'windowsdefender://threat';                                    Desc = 'In Windows eingebaut, kostenlos, gute Testergebnisse. Mit den Einstellungen oben (Cloud-, PUA-, Netzwerk- und Ransomware-Schutz) für die meisten völlig ausreichend.' }
@@ -4298,6 +4377,7 @@ function Invoke-DefenderScan {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 4348; T = 'BitLocker-Schutzzustand (14.4): ausgesetzt, nur Wiederherste'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- BitLocker-Schutzzustand (14.4): ausgesetzt, nur Wiederherstellungsschlüssel, Passwort statt TPM, BIOS-Beobachtung
 function Get-BlUnlockState([string]$Mp = $env:SystemDrive) {
     $v = Get-BitLockerVolume -MountPoint $Mp -ErrorAction Stop
@@ -4427,6 +4507,7 @@ function Test-BlBiosUpdate([switch]$Force) {
     }
     Save-BlFallback $fb
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 4477; T = '15.0: BitLocker-Zustand ausführlich (Mess-Protokoll, Secure-'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- 15.0: BitLocker-Zustand ausführlich (Mess-Protokoll, Secure-Boot-Zertifikate 2023, Wiederherstellungsabfragen, Schlüssel-Ablage, Verschlüsselung)
 function Test-BlTcgLogBroken {
     # $true = Windows meldet, dass das Mess-Protokoll der Firmware nicht zu den TPM-Werten passt (TPM-Schutz dann nicht möglich)
@@ -4565,6 +4646,7 @@ function Get-BlFleetInfo {
     $txt = ('{0}{1} · Schlüssel: {2}' -f $state, $(if ($prot.Count) { ' (' + ($prot -join ' + ') + ')' } else { '' }), $(if ($saved.Count) { ($saved | Select-Object -Unique) -join ', ' } else { 'nicht gesichert!' }))
     [pscustomobject]@{ State = $state; Level = $lvl; Protect = ($prot -join ' + '); Saved = @($saved | Select-Object -Unique); SavedOk = $ok; Text = $txt }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 4615; T = 'Zustand (Ampel), Meine PCs, Benachrichtigungen, Verlauf, Vor'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Zustand (Ampel), Meine PCs, Benachrichtigungen, Verlauf, Vorher/Nachher (Oberfläche und Hintergrund)
 function Get-HealthItems($a) {
     $r = [System.Collections.Generic.List[object]]::new()
@@ -4672,6 +4754,7 @@ function Write-FleetStatus($Items, [int]$SecScore = -1) {
     } | ForEach-Object { Add-FdStatusFields $_ $old $dir $SecScore } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath ($f + '.tmp') -Encoding UTF8
     Move-Item -LiteralPath ($f + '.tmp') -Destination $f -Force
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 4722; T = 'Hilfe anfordern (14.2): Bericht mit Score, Problemen, Fehler'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Hilfe anfordern (14.2): Bericht mit Score, Problemen, Fehlern und Protokoll an den Helfer
 function New-HelpReport([string]$Msg = '', $Score = $null) {
     $os = Get-CimInstance Win32_OperatingSystem; $cs = Get-CimInstance Win32_ComputerSystem
@@ -4854,6 +4937,7 @@ function Get-BootTimes {
     [pscustomobject]@{ Boots = @($boots); Slow = $agg }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 4904; T = 'Apps entfernen (Bloatware), läuft im Hintergrund über -Run -'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Apps entfernen (Bloatware), läuft im Hintergrund über -Run -Parts Debloat
 # Level: 1 = vorsichtig (Werbung/Spiele), 2 = empfohlen (Microsoft-Extras), 3 = radikal (auch Xbox, Smartphone-Link ...), 0 = nur von Hand (nützlich)
 $BloatCatalog = @(
@@ -4924,6 +5008,7 @@ function Invoke-Debloat {
     }
     $done | ConvertTo-Json | Set-Content $log -Encoding UTF8
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 4974; T = 'Datenschutz'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Datenschutz
 $PrivacyDefs = @(
     @{ Key = 'Telemetry';  Title = 'Diagnosedaten nur das Nötigste';            Desc = 'Windows sendet nur erforderliche Diagnosedaten.';                 Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection'; Name = 'AllowTelemetry'; On = 1; Off = $null }
@@ -4965,6 +5050,7 @@ function Get-PrivacyApps {
     }
     return , $out
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 5015; T = 'Netzwerk'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Netzwerk
 $DnsProviders = [ordered]@{ 'Automatisch (vom Router)' = @(); 'Cloudflare (schnell)' = @('1.1.1.1', '1.0.0.1'); 'Cloudflare Familie (sperrt Schadseiten und Erwachsenen-Inhalte)' = @('1.1.1.3', '1.0.0.3'); 'Quad9 (sperrt Schadseiten, Schweiz)' = @('9.9.9.9', '149.112.112.112'); 'AdGuard (sperrt Werbung und Tracker)' = @('94.140.14.14', '94.140.15.15'); 'Google' = @('8.8.8.8', '8.8.4.4'); 'DNS4EU (EU)' = @('86.54.11.100', '86.54.11.200') }
 function Get-NetOverview {
@@ -5033,6 +5119,7 @@ function Invoke-SpeedTest {
     [pscustomobject]@{ Down = $dl; Up = $ul; Ping = $(if ($ping.Count) { [math]::Round(($ping | Measure-Object -Average).Average, 0) } else { -1 }); Jitter = $(if ($ping.Count -gt 1) { ($ping | Measure-Object -Maximum).Maximum - ($ping | Measure-Object -Minimum).Minimum } else { 0 }) }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 5083; T = 'Windows-Funktionen (RSAT, OpenSSH, Hyper-V ...) aus dem Prof'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Windows-Funktionen (RSAT, OpenSSH, Hyper-V ...) aus dem Profil "Windows-Server-Tools"
 function Invoke-WinFeatures {
     foreach ($id in @($Script:JobOpts.WinFeatures)) {
@@ -5055,6 +5142,7 @@ function Invoke-WinFeatures {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 5105; T = 'Lizenzen: auslesen, sichern, übertragen'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Lizenzen: auslesen, sichern, übertragen
 $GenericWinKeys = @{ 'VK7JG-NPHTM-C97JM-9MPGT-3V66T' = 'Pro (generisch)'; 'YTMG3-N6DKC-DKB77-7M9GH-8HVX7' = 'Home (generisch)'; '2B87N-8KFHP-DKV6R-Y2C8J-PKCKT' = 'Pro N (generisch)'; 'YNMGQ-8RYV3-4PGQ3-C8XTP-7CFBY' = 'Education (generisch)'
                      'XGVPP-NMH47-7TTHJ-W3FW7-8HV2C' = 'Enterprise (generisch)'; 'DXG7C-N36C4-C4HTG-X4T3X-2YV77' = 'Pro for Workstations (generisch)'; 'BT79Q-G7N6G-PGBYW-4YWX6-6F4BT' = 'Home Single Language (generisch)'
@@ -5172,6 +5260,7 @@ function Unprotect-WithPassword([byte[]]$Blob, [string]$Pwd) {
     return $data
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 5222; T = 'Fehlersuche und Reparatur (läuft im Hintergrund über -Run -P'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Fehlersuche und Reparatur (läuft im Hintergrund über -Run -Parts Repair)
 $RepairDefs = @(
     @{ Key = 'RestorePoint';   Group = 'Vorbereitung';               Title = 'Wiederherstellungspunkt erstellen';       Desc = 'Vorher einen Punkt setzen - so lässt sich jede Reparatur zurückdrehen.' }
@@ -5399,6 +5488,7 @@ function Invoke-RepairJob {
     if ($Script:RebootNeeded) { Write-PLog 'Einige Reparaturen werden erst nach einem Neustart wirksam.' 'WARN' }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 5449; T = 'Ohne sichtbares PowerShell-Fenster starten (auch wenn das Wi'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Ohne sichtbares PowerShell-Fenster starten (auch wenn das Windows-Terminal Standard-Konsole ist)
 $ConHost = Join-Path $env:SystemRoot 'System32\conhost.exe'
 $PsExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -5423,12 +5513,15 @@ function Set-LnkRunAsAdmin([string]$File) {
     try { $b = [IO.File]::ReadAllBytes($File); $b[0x15] = $b[0x15] -bor 0x20; [IO.File]::WriteAllBytes($File, $b) } catch { }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 5473; T = 'Einrichtung über das Einrichtungspaket (Einrichten.cmd)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Einrichtung über das Einrichtungspaket (Einrichten.cmd)
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 5475; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  Version 7: Assistent, Treiberpakete, Einstellungen übertragen, Antwortdatei,
 #  Garantie, Fernaufträge, Anbindung (MQTT/Home Assistant/RMM), Update-Steuerung,
 #  Sicherheitslücken, Neugerät-Check
+$Script:StartDetail.Add([pscustomobject]@{ Z = 5479; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $WizardDir = Join-Path $DataDir 'Assistent'
 function Set-PReg([string]$Path, [string]$Name, $Value, [string]$Type = 'DWord') {
@@ -5469,6 +5562,7 @@ $ReportCss = '@page{size:A4;margin:14mm} body{font-family:"Segoe UI",Arial,sans-
              '.ok{color:#15803D;font-weight:600} .bad{color:#C81E1E;font-weight:600} .warn{color:#B45309;font-weight:600} .muted{color:#6B7890;font-size:9pt} .pill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:9pt;font-weight:600}'
 function ConvertTo-HtmlText($s) { [Net.WebUtility]::HtmlEncode([string]$s) }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 5519; T = 'Einrichtungs-Assistent: Grundeinstellungen (Teil "WizardBase'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Einrichtungs-Assistent: Grundeinstellungen (Teil "WizardBase")
 function Invoke-WizardBase {
     $w = $Script:JobOpts.Wizard
@@ -5719,6 +5813,7 @@ function Get-AutoRepairKeys {
     return , $out.ToArray()
 }
 # Eigener, klar benannter Schlüssel-Ordner in PC-Tools (auch im Hintergrundlauf nutzbar)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 5769; T = 'Passwort-Check (14.3): k-Anonymität - nur die ersten 5 Zeich'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Passwort-Check (14.3): k-Anonymität - nur die ersten 5 Zeichen des SHA-1-Werts verlassen den PC
 function Get-Sha1Hex([string]$Text) {
     $sha = [Security.Cryptography.SHA1]::Create()
@@ -5843,6 +5938,7 @@ function Start-SpecRun($Spec, [string]$Tag = 'Auftrag') {
     return $rid
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 5893; T = 'Hersteller-Treiberpaket (Lenovo SCCM-Paket, HP Driver Pack, '; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Hersteller-Treiberpaket (Lenovo SCCM-Paket, HP Driver Pack, Dell Driver Pack)
 function Get-WebXml([string]$Url) { $t = Get-WebHtml $Url; $i = $t.IndexOf('<'); if ($i -gt 0) { $t = $t.Substring($i) }; [xml]$t }
 function Get-CabXml([string]$Url, [string]$Name) {
@@ -5954,6 +6050,7 @@ function Invoke-OemDriverPack {
     Remove-Item $ex -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $dl -Force -ErrorAction SilentlyContinue
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 6004; T = 'Windows-Einstellungen übertragen (Export auf dem alten, Impo'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Windows-Einstellungen übertragen (Export auf dem alten, Import auf dem neuen PC)
 $WinSettingsDefs = [ordered]@{
     Explorer      = 'Explorer-Optionen (Dateiendungen, versteckte Dateien, Startordner, Ansicht)'
@@ -6108,6 +6205,7 @@ function Invoke-WinSettingsImportJob {
     Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 6158; T = 'Netzlaufwerke, Drucker'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Netzlaufwerke, Drucker
 function Add-NetDrive([string]$Letter, [string]$Path, [string]$User, [string]$Pwd) {
     $Letter = $Letter.TrimEnd(':').ToUpper()
@@ -6141,6 +6239,7 @@ function Invoke-NetSetupJob {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 6191; T = 'Antwortdatei für die vollautomatische Windows-Installation ('; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Antwortdatei für die vollautomatische Windows-Installation (autounattend.xml)
 function New-UnattendXml($o) {
     $x = { param($s) [Security.SecurityElement]::Escape([string]$s) }
@@ -6219,6 +6318,7 @@ function Invoke-FirstLogon([string]$Src) {
     $null = Start-HiddenPS (Join-Path $DataDir 'PCPflege.ps1')
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 6269; T = 'Garantie'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Garantie
 $WarrantyFile = Join-Path $DataDir 'garantie.json'
 function Get-WarrantyInfo([switch]$Online) {
@@ -6251,6 +6351,7 @@ function Get-WarrantyUrl([string]$Vendor, [string]$Serial) {
     return 'https://www.bing.com/search?q=' + [uri]::EscapeDataString($Vendor + ' Garantie prüfen ' + $Serial)
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 6301; T = 'Meine PCs: Fernaufträge über den gemeinsamen Ordner'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Meine PCs: Fernaufträge über den gemeinsamen Ordner
 $FleetActions = [ordered]@{
     Status      = 'Zustand jetzt melden'
@@ -6349,6 +6450,7 @@ function Register-FleetPollTask([bool]$On) {
     return 'Fernaufträge aktiv (Prüfung alle 10 Minuten).'
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 6399; T = 'Anbindung: Home Assistant (MQTT oder REST), eigenes RMM/Webh'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Anbindung: Home Assistant (MQTT oder REST), eigenes RMM/Webhook
 $IntegrationSecretFile = Join-Path $DataDir 'anbindung.dat'
 function Save-IntegrationSecrets($S) {
@@ -6539,6 +6641,7 @@ function Send-Integrations([switch]$Test) {
     return , $res
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 6589; T = 'Update-Steuerung'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Update-Steuerung
 $WuPol = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
 $WuUx = 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
@@ -6642,6 +6745,7 @@ function Get-WuHistory {
     return , $out
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 6692; T = 'Sicherheitslücken: veraltete und unsichere Programme (Stand '; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Sicherheitslücken: veraltete und unsichere Programme (Stand der Liste: September 2026)
 $VulnRules = @(
     @{ M = '^7-Zip'; Min = '24.09'; Id = '7zip.7zip'; Why = 'CVE-2025-0411: Schutz vor Dateien aus dem Internet ließ sich umgehen' }
@@ -6709,6 +6813,7 @@ function Get-VulnReport {
 }
 
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 6759; T = 'Einrichtungs-Assistent: Unternehmens-Funktionen (Teil "Wizar'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Einrichtungs-Assistent: Unternehmens-Funktionen (Teil "WizardCompany")
 $AsrRules = @('BE9BA2D9-53EA-4CDC-84E5-9B1EEEE46550', 'D4F940AB-401B-4EFC-AADC-AD5F3C50688A', '3B576869-A4EC-4529-8536-B80A7769E899', '75668C1F-73B5-4CF0-BB93-3ECF5CB7CC84', 'D3E037E1-3EB8-44C8-A917-57927947596D',
               '5BEB7EFE-FD9A-4556-801D-275E5FFC04CC', '92E97FA1-2EDF-4476-BDD6-9DD0B4DDDC7B', '9E6C4E1F-7D60-472F-BA1A-A39EF669E4B2', 'E6DB77E5-3DF2-4CF1-B95A-636979351E5B', '56A863A9-875E-4185-98A7-B882C64B5CE5',
@@ -6821,6 +6926,7 @@ function Invoke-WizardCompany {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 6871; T = 'Ausgewählte Windows-Updates installieren (Seite Updates)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Ausgewählte Windows-Updates installieren (Seite Updates)
 function Invoke-WuSelected([string[]]$Ids) {
     $session = New-Object -ComObject Microsoft.Update.Session; $session.ClientApplicationID = 'PC-Tools'
@@ -6836,8 +6942,10 @@ function Invoke-WuSelected([string[]]$Ids) {
     for ($i = 0; $i -lt $inst.Count; $i++) { $x = $r.GetUpdateResult($i); $ok = $x.ResultCode -in 2, 3; if ($ok) { $Script:UpdatesInstalled++ }; Write-PLog ('{0}: {1}{2}' -f $(if ($ok) { 'installiert' } else { 'FEHLER' }), $inst.Item($i).Title, $(if (-not $ok) { ' (0x{0:X8})' -f $x.HResult } else { '' })) $(if ($ok) { 'OK' } else { 'WARN' }) }
     if ($r.RebootRequired) { $Script:RebootNeeded = $true }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 6886; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  Netzwerk-Diagnose (keine IPv4-Adresse / 169.254 / kein Internet) - läuft auch offline und als -NetDiag
+$Script:StartDetail.Add([pscustomobject]@{ Z = 6888; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 function Invoke-NdCmd([string]$Exe, [string]$ArgLine = '', [int]$Sec = 60) {
     $psi = New-Object Diagnostics.ProcessStartInfo
@@ -6902,9 +7010,12 @@ function Get-NdWlanInfo {
     $r.NoLoc = [bool]($t -match '(?i)location|Standort')
     return $r
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 6952; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  Netzwerk-Tiefenanalyse: sammelt ALLES in eine ZIP-Datei (Rohdaten, Live-Test mit Paketmitschnitt, eigene DHCP-Probe, WFP-Verwürfe)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 6954; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
+$Script:StartDetail.Add([pscustomobject]@{ Z = 6955; T = 'DHCP-Live-Test: Paketmitschnitt auswerten (wer fragt, wer an'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- DHCP-Live-Test: Paketmitschnitt auswerten (wer fragt, wer antwortet, welches Netz, welche IP ist frei)
 function Read-PktmonDhcp([string]$TxtFile, [string]$OwnMac) {
     # Jedes Paket taucht auf mehreren Ebenen (Komponenten) auf: je Absender wird das Maximum über die Komponenten gezählt
@@ -7346,6 +7457,7 @@ function Invoke-NetDeepConsole([string]$Opts = '') {
     Read-Host '  Enter zum Beenden'
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 7396; T = 'Gerät mit Problem (Code 10, 24, 43 ...) gezielt reparieren'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Gerät mit Problem (Code 10, 24, 43 ...) gezielt reparieren
 function Get-DevHarmIds { @((Get-ItemProperty 'HKLM:\SOFTWARE\PCPflege' -Name DevIgnore -ErrorAction SilentlyContinue).DevIgnore | Where-Object { $_ }) }
 function Set-DevHarm([string]$Id, [bool]$On) {
@@ -7995,8 +8107,10 @@ function Invoke-NetDiagConsole {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 8045; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  Microsoft Surface: Modelle, Treiber- und Firmwarepakete (MSI)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 8047; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $SurfaceModels = @(
     @{ N = 'Surface Pro 12-inch 1st Edition'; Id = 108199; M = 'Surface Pro.*12.?(inch|Zoll)'; C = '' }
@@ -8148,9 +8262,12 @@ function Invoke-SurfacePackJob {
     Install-SurfaceMsi $msi $(if ($o.SurfMode -eq 'Net') { 'Net' } else { 'Full' })
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 8198; T = 'PC-Tools 9.0: Toolbox, Kiosk, Hardware-Test, Score, Notfall-'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ================================================================ PC-Tools 9.0: Toolbox, Kiosk, Hardware-Test, Score, Notfall-Stick, Fernhilfe, Netzwerk-Werkzeuge, Geräte-Akte
+$Script:StartDetail.Add([pscustomobject]@{ Z = 8199; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  TOOLBOX (Admin- und Diagnose-Werkzeuge) und SOFTWARE-KIOSK (Daten + Engine-Teile)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 8201; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 # Toolbox-Katalog. Kind:
 #   Zip    = feste ZIP-Adresse(n) (Urls, erste erreichbare gewinnt)
@@ -8523,6 +8640,7 @@ function Invoke-TbCopyJob {
     else { Write-PLog ('Kopieren meldet Fehler (robocopy-Code {0}) - ist das Ziel schreibgeschützt oder voll?' -f $rc) 'WARN' }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 8573; T = 'Toolbox: automatisch aktuell halten (eigener Hintergrundproz'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Toolbox: automatisch aktuell halten (eigener Hintergrundprozess -TbSync, blockiert keine andere Aufgabe)
 function Get-TbPortableKeys { @($TbCatalog | Where-Object { $_.Kind -ne 'Winget' } | ForEach-Object { [string]$_.Key }) }
 function Invoke-TbAutoSync($Cfg) {
@@ -8565,6 +8683,7 @@ function Invoke-TbAutoSync($Cfg) {
         Remove-Item -LiteralPath $lock -Force -ErrorAction SilentlyContinue
     }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 8615; T = 'Software-Kiosk: Programmkatalog und Rollen (winget-IDs)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Software-Kiosk: Programmkatalog und Rollen (winget-IDs)
 # Arp = Regex auf den Anzeigenamen in "Programme und Features" (Rückfall, falls winget das Programm nicht zuordnet)
 $KsCategories = @('Browser', 'Büro und PDF', 'Kommunikation', 'Werkzeuge', 'Medien', 'Grafik und Foto', 'Entwicklung', 'Spiele', 'Fernwartung', 'Admin und Netzwerk', 'Sicherheit')
@@ -8650,13 +8769,16 @@ $KsRoles = @(
     @{ Key = 'Admin'; Name = 'Admin / IT'; Glyph = 0xE7EF; Color = '#52627A'; Desc = 'Werkzeuge für Administratoren: Netzwerkanalyse, SSH/SFTP, Fernwartung, Terminal und PowerToys.'
        Apps = @('WiresharkFoundation.Wireshark', 'PuTTY.PuTTY', 'WinSCP.WinSCP', 'Insecure.Nmap', 'angryziber.AngryIPScanner', 'mRemoteNG.mRemoteNG', 'AnyDesk.AnyDesk', 'TeamViewer.TeamViewer', 'RustDesk.RustDesk', 'Microsoft.PowerShell', 'Microsoft.WindowsTerminal', 'Microsoft.PowerToys', 'Notepad++.Notepad++', '7zip.7zip', 'KeePassXCTeam.KeePassXC', 'voidtools.Everything', 'WinMerge.WinMerge') }
 )
+$Script:StartDetail.Add([pscustomobject]@{ Z = 8700; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  ZUSTANDS-SCORE (0-100) mit Verlauf  -  Get-ScHealthScore / Add-ScScoreHistory
 #  läuft in der Oberfläche (über Invoke-Bg) und im Engine-/Zeitplanmodus (Invoke-AfterRun)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 8703; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 # Bestandteile des Scores: Schlüssel, Anzeigename, Spaltenname in Score.csv (ohne Umlaute). Als Funktion, damit es auch in Invoke-Bg-Runspaces verfügbar ist.
 function Get-ScComponentDefs { @(@('Security', 'Sicherheit', 'Sicherheit'), @('Updates', 'Updates', 'Updates'), @('Space', 'Speicherplatz', 'Speicherplatz'), @('Disk', 'Datenträger', 'Datentraeger'), @('Battery', 'Akku', 'Akku'), @('Stability', 'Stabilität', 'Stabilitaet'), @('Boot', 'Startzeit', 'Startzeit'), @('Devices', 'Geräte', 'Geraete'), @('Temp', 'Temperatur', 'Temperatur')) }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 8707; T = '14.1: Treiber für Problemgeräte (Windows Update gezielt, dan'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- 14.1: Treiber für Problemgeräte (Windows Update gezielt, dann Hersteller-Paket)
 function Get-ProblemDevices {
     $ign = @(); try { $ign = @((Get-ItemProperty 'HKLM:\SOFTWARE\PCPflege' -Name DevIgnore -ErrorAction Stop).DevIgnore) } catch { }
@@ -8695,6 +8817,7 @@ function Install-ProblemDeviceDrivers([switch]$CheckOnly) {
     } catch { $log.Add('Windows-Update-Suche nicht möglich: ' + $_.Exception.Message) }
     return $log.ToArray()
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 8745; T = '15.2: Microsoft Update-Katalog als weitere Treiberquelle (nu'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- 15.2: Microsoft Update-Katalog als weitere Treiberquelle (nur von Microsoft signierte Pakete)
 function Find-CatalogDriver([string]$HwId) {
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
@@ -8849,6 +8972,7 @@ function Invoke-ProblemDriversStep([bool]$AllowPack = $true) {
     else { Write-PLog 'Alle Geräte haben jetzt einen funktionierenden Treiber.' 'OK' }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 8899; T = '14.7: Treiber-Optimierung mit einem Klick und "Alle Treiber '; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- 14.7: Treiber-Optimierung mit einem Klick und "Alle Treiber reparieren"
 # Welche Treiberquellen gibt es für diesen PC? (für Oberfläche und Protokoll)
 function Get-DriverCoverage {
@@ -9016,6 +9140,7 @@ function Invoke-DriverRepairJob {
     if ($left.Count -or $removed) { Write-PLog 'Bitte einmal neu starten - manche Geräte werden erst danach fertig eingerichtet (PC-Tools startet nicht von selbst neu).' 'WARN' }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 9066; T = '14.1: Startzeit-Analyse (Ereignisprotokoll Diagnostics-Perfo'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- 14.1: Startzeit-Analyse (Ereignisprotokoll Diagnostics-Performance)
 function Get-BootAnalysis([int]$Days = 60) {
     $since = (Get-Date).AddDays(-$Days)
@@ -9059,6 +9184,7 @@ function Set-ServiceDelayedStart([string]$Name) {
     if ($LASTEXITCODE -ne 0) { throw ([string]($r -join ' ')).Trim() }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 9109; T = '14.1: Automatisch beheben (nach geplanten Läufen, wenn der S'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- 14.1: Automatisch beheben (nach geplanten Läufen, wenn der Score unter die Grenze fällt)
 function Invoke-AutoFix {
     $cfg = Read-PflegeConfig
@@ -9348,8 +9474,10 @@ function Add-ScScoreHistory {
     [pscustomobject]@{ Score = $Result.Score; Avg7 = $avg; Drop = $drop; Notify = $notify; Text = $text; Result = $Result }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 9398; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  NOTFALL-STICK (Rs): bootfähiger Reparatur-Stick mit der Windows-Wiederherstellungsumgebung (WinRE)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 9400; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 # Boot-Tasten der gängigen Hersteller (für LIESMICH und die Seite Notfall-Stick)
 $RsBootKeys = @(
@@ -10116,6 +10244,7 @@ function Get-RsStickReport([string[]]$Roots) {
     return , $rows
 }
 function Get-RsEfiName { $arch = 0; try { $arch = [int](Get-CimInstance Win32_Processor -ErrorAction Stop | Select-Object -First 1).Architecture } catch { }; if ($arch -eq 12 -or $env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64') { 'bootaa64.efi' } else { 'bootx64.efi' } }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 10166; T = 'Notfall-Stick: neueste offizielle Windows-11-ISO (Fido, Rück'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Notfall-Stick: neueste offizielle Windows-11-ISO (Fido, Rückfall UUP dump) - zwischengespeichert im Datenordner\ISO
 function Get-RsLatestIso {
     $cache = Join-Path $DataDir 'ISO'
@@ -10190,6 +10319,7 @@ function Copy-RsWinSource([string]$Iso, [string]$Data) {
     } finally { if ($mounted) { Dismount-DiskImage -ImagePath $Iso -ErrorAction SilentlyContinue | Out-Null } }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 10240; T = 'Notfall-Stick: Partitionieren (diskpart + format.com - zuver'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Notfall-Stick: Partitionieren (diskpart + format.com - zuverlässiger als New-Partition/Format-Volume bei USB-Sticks)
 function Invoke-RsDiskpart([string[]]$Lines, [string]$What) {
     $dpFile = Join-Path $env:TEMP ('pct-dp-{0}-{1}.txt' -f $PID, (Get-Random))
@@ -10411,8 +10541,10 @@ function Invoke-RsStickJob {
     } finally { if ($shwRun) { Start-Service ShellHWDetection -ErrorAction SilentlyContinue } }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 10461; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  FERNHILFE (Fh): Hilfe anfordern, Fernwartungs-Programme, Anleitungen
+$Script:StartDetail.Add([pscustomobject]@{ Z = 10463; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $FhTools = @(
     [pscustomobject]@{ Key = 'Rd'; Title = 'RustDesk'; File = 'rustdesk.exe'; Url = ''; Api = 'https://api.github.com/repos/rustdesk/rustdesk/releases/latest'; AssetPattern = '^rustdesk-[\d\.]+(-\d+)?-x86_64\.exe$'; Signer = 'PURSLANE|Purslain|RustDesk'; Winget = 'RustDesk.RustDesk' }
@@ -10568,11 +10700,14 @@ function Get-FhTool($T, [string]$Dir, [bool]$Fresh = $false) {
     $fv = ''; try { $fv = [Diagnostics.FileVersionInfo]::GetVersionInfo($file).ProductVersion } catch { }
     [pscustomobject]@{ File = $file; Status = [string]$sg.Status; Signer = $cn; SignerOk = ([string]$sg.Status -eq 'Valid' -and $subj -match $T.Signer); HashOk = $hashOk; Version = $(if ($fv) { $fv } else { $ver }); Cached = [bool]$cached }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 10618; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  Netzwerk-Werkzeuge (Nt) und Geräte-Akte (Ak) - Datenteil
 #  Alle Funktionen hier sind ohne Oberfläche nutzbar (auch in Invoke-Bg, wenn in -Functions genannt)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 10621; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 10623; T = 'Herstellerkennung über die ersten 3 Byte der MAC-Adresse (OU'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Herstellerkennung über die ersten 3 Byte der MAC-Adresse (OUI). Format: Hersteller|OUI OUI ...
 $NtOuiData = @'
 AVM (FRITZ!)|00040E 246511 3CA62F 3810D5 7CFF4D 0896D7 C02506 E0286D 444E6D 2C3AFD 989BCB 5C4979 CCCE1E DC396F 3431C4 BC0543 E8DF70 1CED6F 74427F
@@ -10663,6 +10798,7 @@ function Get-NtVendor([string]$Mac, $Table) {
     return ''
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 10713; T = 'IPv4-Rechenhilfen (reine Berechnung, ohne Windows testbar)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- IPv4-Rechenhilfen (reine Berechnung, ohne Windows testbar)
 function ConvertTo-NtNum([string]$Ip) {
     $b = ([Net.IPAddress]::Parse($Ip)).GetAddressBytes()
@@ -10687,6 +10823,7 @@ function Get-NtSubnetHosts([string]$Ip, [int]$Prefix) {
 }
 function Get-NtIpSort([string]$Ip) { try { return ('{0:D12}' -f (ConvertTo-NtNum $Ip)) } catch { return $Ip } }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 10737; T = 'Aktiver Adapter (Standardroute mit der niedrigsten Metrik)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Aktiver Adapter (Standardroute mit der niedrigsten Metrik)
 function Get-NtActiveNet {
     $best = $null; $bestMetric = [int]::MaxValue
@@ -10715,6 +10852,7 @@ function Get-NtActiveNet {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 10765; T = 'Geräte im Netz: Ping-Suche, ARP, Namen, optional Anschlüsse.'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Geräte im Netz: Ping-Suche, ARP, Namen, optional Anschlüsse. $Sync (synchronisierte Hashtable) meldet den Fortschritt.
 $NtQuickPorts = @(80, 443, 22, 445, 3389, 8080, 554, 9100, 1883, 8123)
 function Invoke-NtSweep($Net, [bool]$CheckPorts, [int[]]$PortList, $Sync) {
@@ -10806,6 +10944,7 @@ function Save-NtDevStore([string]$File, $Store, $Rows, [string]$NetText) {
     return $out
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 10856; T = 'Wake-on-LAN'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Wake-on-LAN
 function ConvertTo-NtMacBytes([string]$Mac) {
     $h = ($Mac -replace '[^0-9A-Fa-f]', '')
@@ -10844,6 +10983,7 @@ function Read-NtWolList([string]$File) {
 }
 function Save-NtWolList([string]$File, $List) { ConvertTo-Json -InputObject @($List | Select-Object Name, Mac, Broadcast, Ip, Last) -Depth 3 | Set-Content -LiteralPath $File -Encoding UTF8 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 10894; T = 'Speedtest-Verlauf ($DataDir\speedtest.csv, Trennzeichen ;, Z'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Speedtest-Verlauf ($DataDir\speedtest.csv, Trennzeichen ;, Zahlen mit Punkt)
 function Add-NtSpeedHistory($Result, $Net = $null) {
     if (-not $Result) { return }
@@ -10875,6 +11015,7 @@ function Remove-NtSpeedEntry([string]$File, [string]$Raw) {
     Set-Content -LiteralPath $File -Value $keep -Encoding UTF8
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 10925; T = 'DNS-Vergleich'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- DNS-Vergleich
 $NtDnsDomains = @('google.de', 'youtube.com', 'amazon.de', 'wikipedia.org', 'microsoft.com', 'apple.com', 'web.de', 'spiegel.de', 'github.com', 'netflix.com')
 $NtDnsPairs = @{ '1.1.1.1' = '1.0.0.1'; '8.8.8.8' = '8.8.4.4'; '9.9.9.9' = '149.112.112.112'; '94.140.14.14' = '94.140.15.15'; '208.67.222.222' = '208.67.220.220' }
@@ -10915,6 +11056,7 @@ function Get-NtDnsRanking($Rows) {
     [pscustomobject]@{ Best = $best; Text = $txt; Ranked = $ranked }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 10965; T = 'WLAN: netsh wlan show networks mode=bssid (deutsch und engli'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- WLAN: netsh wlan show networks mode=bssid (deutsch und englisch) in einzelne Sender zerlegen
 function ConvertFrom-NtWlanText([string[]]$Lines) {
     $out = [System.Collections.Generic.List[object]]::new(); $ssid = $null; $auth = ''; $enc = ''; $cur = $null
@@ -10980,6 +11122,7 @@ function Get-NtChannelAdvice($Nets, [string]$OwnSsid) {
     [pscustomobject]@{ Best24 = $best24; Load24 = $load24; Best5Block = $best5; Best5 = $best5ch; Load5 = $load5; Count24 = $n24.Count; Count5 = $n5.Count }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 11030; T = 'Router-Check'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Router-Check
 $NtTlsCode = @'
 using System;
@@ -11123,8 +11266,10 @@ function Get-NtRouterChecklist($D, $Table) {
     return , $rows
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 11173; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  Geräte-Akte ($DataDir\geraeteakte.json - ein Datensatz je PC)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 11175; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $AkManualKeys = @('Kaufdatum', 'Preis', 'Haendler', 'Rechnungsnummer', 'Inventarnummer', 'Standort', 'Besitzer', 'Notizen')
 $AkLogTypes = @('Wartung', 'Reparatur', 'Aufrüstung', 'Reinigung', 'Akkutausch', 'Garantiefall', 'Software / Neuinstallation', 'Prüfung', 'Sonstiges')
@@ -11341,12 +11486,14 @@ function ConvertTo-AkHtml($H) {
     return ($L -join "`n")
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 11391; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  Windows-Reparatur (Version 9.1): Katalog aller Reparaturen, Prüf- und Reparaturfunktionen
 #  Engine-Teile: "WinRepair" (Invoke-WrRepairJob, Optionen $Script:JobOpts.Keys/Source/Index/RestorePoint/SvcAll)
 #                "WinRepairIpu" (Invoke-WrInPlaceJob, Optionen Source/DynUpdate/AutoReboot/RestorePoint)
 #  Textmodus:    PCPflege.ps1 -WinRepair (Invoke-WrConsole) - vom Stick: Windows-Reparatur.cmd
 #  Grundsatz:    nur Reparaturen - keine Kennwörter, Konten, Aktivierung/Lizenzen; nichts Sicherheitsrelevantes still abschalten
+$Script:StartDetail.Add([pscustomobject]@{ Z = 11397; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $WrCategories = @(
     @{ Key = 'Sys';  Glyph = '&#xE8F1;'; Color = '#2563EB'; Title = 'Systemdateien und Windows-Abbild'; Desc = 'Windows bringt ein eigenes Ersatzteillager mit (Komponentenspeicher, Ordner WinSxS). DISM prüft und repariert dieses Lager, SFC ersetzt danach beschädigte Systemdateien daraus. Reihenfolge immer: erst DISM, dann SFC.' }
@@ -11687,7 +11834,9 @@ $WrStdSddl = @{
     wuauserv = 'D:(A;;CCLCSWRPLORC;;;AU)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)'
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 11737; T = 'Nicht startende Dienste: Diagnose (warum?) und Reparatur (st'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Nicht startende Dienste: Diagnose (warum?) und Reparatur (standalone, laufen in Invoke-Bg)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 11738; T = 'WLAN optimieren (standalone, laufen in Invoke-Bg; nutzen Con'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- WLAN optimieren (standalone, laufen in Invoke-Bg; nutzen ConvertFrom-NtWlanText / Get-NtChannelAdvice / Format-NtMac)
 function Get-WlanAdapter {
     $all = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { [string]$_.NdisPhysicalMedium -eq '9' -or [string]$_.PhysicalMediaType -match '802\.11|Wireless' -or $_.InterfaceDescription -match 'Wi-?Fi|Wireless|WLAN|802\.11|AVASTAR|Centrino' })
@@ -11984,6 +12133,7 @@ function Reset-WlanConnection {
     $j = Get-WlanIfInfo
     return ('WLAN-Adapter neu gestartet. ' + $(if ($j.Bssid) { 'Wieder verbunden mit {0} ({1} %, {2}).' -f $j.Ssid, $j.Signal, $j.Band } else { 'Noch nicht wieder verbunden - ggf. im Netzwerksymbol verbinden.' }))
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 12034; T = 'Netzwerk dokumentieren: Erfassung (Invoke-Bg), Bewertung und'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Netzwerk dokumentieren: Erfassung (Invoke-Bg), Bewertung und PDF-Bericht
 $NdocPorts = @(21, 22, 23, 25, 53, 80, 81, 88, 110, 135, 139, 143, 389, 443, 445, 515, 548, 554, 631, 873, 1433, 1880, 1883, 2001, 2010, 2049, 2375, 3000, 3306, 3389, 5000, 5001, 5432, 4433, 5900, 6053, 6379, 6638, 7000, 8000, 8043, 8008, 8009, 8080, 8081, 8082, 8123, 8181, 8291, 8443, 8883, 9000, 9100, 9200, 9443, 10000, 10443, 27017, 32400)
 $NdocPortNames = @{ 21 = 'FTP'; 22 = 'SSH'; 23 = 'Telnet'; 25 = 'SMTP'; 53 = 'DNS'; 80 = 'Web (http)'; 81 = 'Web (http)'; 88 = 'Kerberos'; 110 = 'POP3'; 135 = 'Windows RPC'; 139 = 'NetBIOS'; 143 = 'IMAP'; 389 = 'LDAP'; 443 = 'Web (https)'; 445 = 'Dateifreigabe (SMB)'; 515 = 'Drucker (LPD)'; 548 = 'Apple-Freigabe (AFP)'; 554 = 'Kamera-Stream (RTSP)'; 631 = 'Drucker (IPP)'; 873 = 'rsync'; 1433 = 'SQL Server'; 1880 = 'Node-RED'; 1883 = 'MQTT'; 2001 = 'Homematic (BidCos)'; 2010 = 'Homematic IP'; 2049 = 'NFS'; 2375 = 'Docker-API (ungeschützt)'; 3000 = 'Web-App'; 3306 = 'MySQL/MariaDB'; 3389 = 'Remotedesktop'; 5000 = 'Synology/Web'; 5001 = 'Synology (https)'; 5432 = 'PostgreSQL'; 5900 = 'VNC-Fernsteuerung'; 6053 = 'ESPHome-API'; 6379 = 'Redis'; 6638 = 'Zigbee-Koordinator'; 7000 = 'AirPlay'; 8000 = 'Web-App'; 8008 = 'Chromecast'; 8009 = 'Chromecast'; 8080 = 'Web (alternativ)'; 8081 = 'Web (alternativ)/ioBroker'; 8082 = 'ioBroker'; 8123 = 'Home Assistant'; 8181 = 'Homematic (ReGa)'; 8291 = 'MikroTik Winbox'; 8043 = 'Omada-Controller'; 4433 = 'Firewall-Verwaltung'; 10443 = 'Firewall-Verwaltung'; 8443 = 'Web (https alt.)'; 8883 = 'MQTT (TLS)'; 9000 = 'Web-App/Portainer'; 9100 = 'Drucker (RAW)'; 9200 = 'Elasticsearch'; 9443 = 'Portainer (https)'; 10000 = 'Webmin'; 27017 = 'MongoDB'; 32400 = 'Plex' }
@@ -12086,6 +12236,7 @@ function Invoke-NdocCollect([bool]$Ports, [bool]$Web, [bool]$Smart, [int[]]$Port
     & $say 100 'Fertig.'
     [pscustomobject]@{ Time = (Get-Date); Net = $net; Devices = $dev; Web = $web; Router = $rt; Wlan = $wl; Pc = $pc; PublicIp = $pub; Smart = $sh; Infra = $inf; Fritz = $fb; FritzErr = $fbErr; Shodan = $sho; Ha = $ha; HaErr = $haErr }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 12136; T = 'Smart Home und Gebäudeautomation erkennen (KNXnet/IP, mDNS, '; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Smart Home und Gebäudeautomation erkennen (KNXnet/IP, mDNS, SSDP, Shelly, Tasmota, Hue, Node-RED, MQTT, Homematic)
 function Read-NdocDnsName([byte[]]$B, [int]$Off) {
     $parts = [System.Collections.Generic.List[string]]::new(); $o = $Off; $end = -1; $guard = 0
@@ -12331,6 +12482,7 @@ function Get-UpnpInfo {
     }
     [pscustomobject]@{ On = $true; Router = $name.Trim(); Maps = @($maps); Ext = $ext }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 12381; T = 'FRITZ!Box per TR-064 (Anmeldung nur für diesen Lauf, Zugangs'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- FRITZ!Box per TR-064 (Anmeldung nur für diesen Lauf, Zugangsdaten werden nie gespeichert)
 function Get-FbServices([string]$Base) {
     [xml]$x = (Invoke-WebRequest -Uri ($Base + '/tr64desc.xml') -UseBasicParsing -TimeoutSec 6 -ErrorAction Stop).Content
@@ -12404,6 +12556,7 @@ function Get-FbData([string]$Gw, [string]$User, $Pass) {
     $o.Link = & $call 'urn:dslforum-org:service:WANCommonInterfaceConfig:1' 'GetCommonLinkProperties'
     return [pscustomobject]$o
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 12454; T = 'Erreichbarkeit von außen: öffentliche IP bei Shodan Internet'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Erreichbarkeit von außen: öffentliche IP bei Shodan InternetDB nachschlagen (passiv, nur die eigene IP)
 function Get-NdocShodan([string]$Ip) {
     if ($Ip -notmatch '^\d+\.\d+\.\d+\.\d+$') { return $null }
@@ -12454,6 +12607,7 @@ function Get-NdocExposure($X, $Rows) {
     if ($X.Router -and $X.Router.Ipv6 -and @($X.Router.Ipv6.Global).Count) { & $add 'IPv6' 'öffentliche IPv6-Adressen' 'alle Geräte mit IPv6' 'IPv6-Freigaben' 5 'Mit IPv6 hat jedes Gerät eine weltweite Adresse. Die FRITZ!Box blockt eingehend standardmäßig - Freigaben unter Internet > Freigaben > Portfreigaben (IPv6) prüfen.' }
     return , @($list | Sort-Object SevNo)
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 12504; T = 'Home Assistant per langlebigem Zugriffstoken (nur lesend)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Home Assistant per langlebigem Zugriffstoken (nur lesend)
 function Get-NdocHomeAssistant([string]$Url, [string]$Token) {
     $Url = $Url.TrimEnd('/'); $h = @{ Authorization = 'Bearer ' + $Token }
@@ -12467,6 +12621,7 @@ function Get-NdocHomeAssistant([string]$Url, [string]$Token) {
     $bat = @($st | Where-Object { $_.attributes.device_class -eq 'battery' -and $_.attributes.unit_of_measurement -eq '%' } | ForEach-Object { $v = 0.0; if ([double]::TryParse([string]$_.state, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$v) -and $v -lt 20) { [pscustomobject]@{ Name = [string]$_.attributes.friendly_name; Value = $v } } })
     [pscustomobject]@{ Url = $Url; Version = [string]$cfg.version; Name = [string]$cfg.location_name; Components = @(@($cfg.components) | ForEach-Object { ($_ -split '\.')[0] } | Sort-Object -Unique); Entities = $st.Count; Domains = $dom; Updates = $upd; Unavailable = @($un | Select-Object -First 40 | ForEach-Object { if ($_.attributes.friendly_name) { [string]$_.attributes.friendly_name } else { [string]$_.entity_id } }); UnavailCount = $un.Count; LowBattery = $bat }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 12517; T = 'KNX-Busmonitor (passiv): lauscht am KNX-Routing-Multicast mi'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- KNX-Busmonitor (passiv): lauscht am KNX-Routing-Multicast mit, sendet nichts
 function Invoke-NdocKnxMonitor([string]$LocalIp, [int]$Sec = 60) {
     $u = New-Object Net.Sockets.UdpClient
@@ -12495,6 +12650,7 @@ function Invoke-NdocKnxMonitor([string]$LocalIp, [int]$Sec = 60) {
     } finally { try { $u.DropMulticastGroup([Net.IPAddress]::Parse('224.0.23.12')) } catch { }; $u.Close() }
     [pscustomobject]@{ Time = (Get-Date); Seconds = $Sec; Frames = $n; Groups = @($ga.Values | Sort-Object Count -Descending | ForEach-Object { [pscustomobject]@{ Ga = $_.Ga; Count = $_.Count; Write = $_.Write; Read = $_.Read; Resp = $_.Resp; Last = $_.Last; Sources = (@($_.Sources) -join ', ') } }); Devices = @($pa.Keys | Sort-Object { -[int]$pa[$_] } | ForEach-Object { [pscustomobject]@{ Pa = $_; Count = [int]$pa[$_] } }) }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 12545; T = 'Ablage: Einstellungen, Inventarfelder, Momentaufnahmen und V'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Ablage: Einstellungen, Inventarfelder, Momentaufnahmen und Vergleich ($DataDir\Netzdoku)
 function Get-NdocDir { $d = Join-Path $DataDir 'Netzdoku'; if (-not (Test-Path -LiteralPath $d)) { New-Item -Path $d -ItemType Directory -Force | Out-Null }; return $d }
 function Read-NdocJson([string]$Name, $Default) { try { $f = Join-Path (Get-NdocDir) $Name; if (Test-Path -LiteralPath $f) { return (Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json) } } catch { }; return $Default }
@@ -12531,6 +12687,7 @@ function Compare-NdocSnapshot($Prev, $Rows, $Find) {
     [pscustomobject]@{ PrevTime = [string]$Prev.Time; NewDev = $new; GoneDev = $gone; IpChanged = $ipc.ToArray(); PortsOpened = $po.ToArray(); PortsClosed = $pc.ToArray()
         NewFind = @($Find | Where-Object { $_.SevNo -le 4 -and -not $pf.ContainsKey($_.Device + '|' + $_.Title) }); FixedFind = @($pf.Values | Where-Object { [int]$_.SevNo -le 4 -and -not $cf.ContainsKey([string]$_.Key) }) }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 12581; T = 'FRITZ!Box-Geräteliste mit dem Scan zusammenführen (Namen, An'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- FRITZ!Box-Geräteliste mit dem Scan zusammenführen (Namen, Anschluss, ausgeschaltete Geräte)
 function Merge-NdocFritzHosts($Rows, $Fb, $Table) {
     $out = [System.Collections.Generic.List[object]]::new(); foreach ($r in @($Rows)) { $out.Add($r) }
@@ -12552,6 +12709,7 @@ function Merge-NdocFritzHosts($Rows, $Fb, $Table) {
     }
     return , $out.ToArray()
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 12602; T = 'WLAN-Rundgang: Empfang je Raum messen und speichern'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- WLAN-Rundgang: Empfang je Raum messen und speichern
 function Measure-WlanRoom([string]$Room, [int]$Sec = 10) {
     $a = Get-WlanAdapter; if (-not $a) { throw 'Kein WLAN-Adapter gefunden.' }
@@ -12567,6 +12725,7 @@ function Measure-WlanRoom([string]$Room, [int]$Sec = 10) {
     $s = [math]::Round(($sig | Measure-Object -Average).Average); $dbm = [int]($s / 2 - 100)
     [pscustomobject]@{ Room = $Room; Time = (Get-Date).ToString('dd.MM.yyyy HH:mm'); Signal = $s; Dbm = $dbm; Band = $last.Band; Channel = $last.Channel; Bssid = $last.Bssid; Ssid = $last.Ssid; Rx = [math]::Round(($rx | Measure-Object -Average).Average); Ping = $(if ($ms.Count) { [math]::Round(($ms | Measure-Object -Average).Average) } else { -1 }); Loss = $(if ($n) { [math]::Round(100.0 * $lost / $n) } else { 0 }); Rating = $(if ($dbm -ge -60) { 'sehr gut' } elseif ($dbm -ge -67) { 'gut' } elseif ($dbm -ge -75) { 'mittel' } else { 'schwach' }) }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 12617; T = 'Ergebnis aufbereiten (Oberfläche und automatische Erfassung)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Ergebnis aufbereiten (Oberfläche und automatische Erfassung)
 function Complete-NdocResult($X, [string]$DevFile) {
     $store = Read-NtDevStore $DevFile
@@ -12617,6 +12776,7 @@ function New-NdocPdf($Res, $Meta, [string]$OutDir, $KnxMon = $null) {
     $out = Join-Path $OutDir ('Netzwerk-Dokumentation_{0}_{1:yyyy-MM-dd_HHmm}.pdf' -f (($(if ($Meta.Site) { $Meta.Site } else { $env:COMPUTERNAME })) -replace '[\\/:*?"<>|\s]+', '-'), $Res.Data.Time)
     return [pscustomobject]@{ Html = $html; Out = $out }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 12667; T = 'Automatische Erfassung (geplante Aufgabe "PC-Tools Netzwerk-'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Automatische Erfassung (geplante Aufgabe "PC-Tools Netzwerk-Dokumentation", als SYSTEM, wöchentlich)
 function Invoke-NdocAuto {
     $log = Join-Path (Join-Path $DataDir 'Logs') 'Netzwerk-Dokumentation.log'; New-Item (Split-Path $log) -ItemType Directory -Force | Out-Null
@@ -12649,6 +12809,7 @@ function Register-NdocTask([bool]$On) {
     Register-ScheduledTask -TaskName $tn -Action $act -Trigger $trg -Principal $pr -Settings $set -Description 'PC-Tools: Netzwerk wöchentlich dokumentieren und bei neuen Geräten/Schwachstellen melden' -Force | Out-Null
     return 'Automatische Erfassung aktiv: jeden Montag (oder sobald der PC danach läuft).'
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 12699; T = 'Netzwerk-Infrastruktur erkennen: Router, Firewalls, Switches'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Netzwerk-Infrastruktur erkennen: Router, Firewalls, Switches, Access Points, WLAN-Controller, Repeater
 # SNMP v2c (nur lesend, Standard-Community "public") - BER-Kodierung ohne Fremdbibliothek
 function New-NdocSnmpGet([int]$ReqId, [string]$Community = 'public') {
@@ -12756,6 +12917,7 @@ function Get-NdocInfraRole($Row, $WebInfo, $Snmp, $Smart, $WlanNets) {
     $vendorTxt = if ($Snmp -and $Snmp.ObjectId -match '^1\.3\.6\.1\.4\.1\.(\d+)' -and $NdocEnterprise[$Matches[1]]) { $NdocEnterprise[$Matches[1]] } else { $v }
     [pscustomobject]@{ Role = $role; Why = $why; Model = $model; Vendor = $vendorTxt; Mgmt = ($mg -join ', '); Ssids = (@($ssids | Select-Object -Unique) -join '; '); Location = $(if ($Snmp) { $Snmp.Location } else { '' }); Contact = $(if ($Snmp) { $Snmp.Contact } else { '' }); SysName = $(if ($Snmp) { $Snmp.Name } else { '' }); Uptime = $(if ($Snmp -and $Snmp.Uptime) { '{0:N0} Tage' -f ([double]$Snmp.Uptime / 8640000) } else { '' }) }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 12806; T = 'Aufbereitung (UI-Thread, reine Datenverarbeitung)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Aufbereitung (UI-Thread, reine Datenverarbeitung)
 function Get-NdocSystemText($Row, $Sm) {
     if (-not $Sm) { return '' }
@@ -13181,6 +13343,7 @@ td { padding: 5px 7px; border-bottom: 1px solid #E8ECF3; vertical-align: top; } 
     $null = $h.Append('</body></html>')
     return $h.ToString()
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 13231; T = 'Geraete mit Problemen (Geraete-Manager) (standalone, laufen '; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Geraete mit Problemen (Geraete-Manager) (standalone, laufen in Invoke-Bg)
 # Verwaiste Software-Geraete (ROOT\..., Treiber geloescht, z.B. alter TAP-Adapter) werden entfernt.
 # Bluetooth-Dienste ohne Treiber (BTHENUM\{Dienst}..., "Andere Geraete") kommen nach dem Entfernen sofort wieder,
@@ -13327,6 +13490,7 @@ function Repair-DevIssues {
     else { $o.Add(''); $o.Add('Zum Kontrollieren erneut "Geraete pruefen" klicken.') }
     return [pscustomobject]@{ Text = ("== Geraete reparieren ==`r`n" + ($o -join "`r`n")); OpenCpl = $cpl }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 13377; T = 'Store-Apps, die nicht starten (standalone, laufen in Invoke-'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Store-Apps, die nicht starten (standalone, laufen in Invoke-Bg)
 # Typischer Fall nach grossen Windows-Updates: App ist als installiert eingetragen, ihr Programmordner fehlt
 # (InstallLocation leer) -> startet nicht, Zuruecksetzen hilft nicht, nur entfernen + neu installieren.
@@ -13515,6 +13679,7 @@ function Repair-StuckSvcText([object[]]$Core) {
     } else { $o.Add(''); $o.Add('Alle reparierbaren Dienste laufen jetzt.') }
     return ($o -join "`r`n")
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 13565; T = 'Windows-Reparatur: Auswertungen (ohne Windows testbar, laufe'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Windows-Reparatur: Auswertungen (ohne Windows testbar, laufen auch in Invoke-Bg)
 function ConvertFrom-WrBytes([byte[]]$Bytes) {
     # sfc.exe schreibt umgeleitet UTF-16LE, andere Programme die OEM-Codepage - hier automatisch erkennen
@@ -13979,6 +14144,7 @@ function Get-WrIpHint($Row) {
     return [pscustomobject]@{ Level = $lvl; Text = ($h -join '; ') }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 14029; T = 'Windows-Reparatur: Zustand lesen (nur lesend, laufen in Invo'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Windows-Reparatur: Zustand lesen (nur lesend, laufen in Invoke-Bg - alle Pfade per Argument)
 function Get-WrInstalledInfo {
     $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
@@ -14213,6 +14379,7 @@ function Invoke-WrDirect([string]$Key, [string]$Arg = '') {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 14263; T = 'Windows-Reparatur: Ausführung (Engine-Teil "WinRepair" und T'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Windows-Reparatur: Ausführung (Engine-Teil "WinRepair" und Textmodus - braucht Write-PLog, Set-PStatus, Test-PCancel aus $EngineText)
 function Get-WrDir {
     $b = if ($Script:DataDir) { $Script:DataDir } else { $DataDir }
@@ -14387,6 +14554,7 @@ function Invoke-WrSys([string]$Key) {
         }
     }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 14437; T = 'Windows-Update-Doktor: Funktionsupdate-Blocker finden (Erken'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Windows-Update-Doktor: Funktionsupdate-Blocker finden (Erkenntnisse aus Praxisfällen) - lesend, laufen im -Run-Kind und im Textmodus
 $WuVulnDrivers = @(
     @{ File = 'iqvw64e.sys'; Name = 'Intel Ethernet Diagnose-Treiber (NAL)'; Why = 'alter, angreifbarer Diagnosetreiber - das Netzwerk läuft ohne ihn' }
@@ -15103,6 +15271,7 @@ function Start-WrUninstall([string]$Cmd) {
     Start-Process -FilePath (Join-Path $env:windir 'System32\cmd.exe') -ArgumentList ('/c "{0}"' -f $Cmd)
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 15153; T = 'Komplett-Reparatur ohne Rückfragen (PCPflege.ps1 -FullRepair'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Komplett-Reparatur ohne Rückfragen (PCPflege.ps1 -FullRepair, im Ordner: "Komplett-Reparatur.cmd") - für PCs, auf denen Dienste/Setup nicht mehr starten (z.B. Surface)
 #      Läuft alle sicheren und Neustart-Reparaturen des Katalogs in richtiger Reihenfolge, setzt ALLE Dienste auf Windows-Standard,
 #      schreibt ein vollständiges Transcript und sammelt am Ende automatisch ein Fehlerdaten-Paket (ZIP), falls doch etwas offen bleibt.
@@ -15159,6 +15328,7 @@ function Invoke-WrFullRepair {
     else { Write-Host '  Neustart verschoben - bitte später manuell neu starten, damit alle Reparaturen abgeschlossen werden.' -ForegroundColor Yellow; Read-Host '  Enter zum Beenden' }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 15209; T = 'Code-Signierung des eigenen Skripts mit dem EIGENEN Zertifik'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Code-Signierung des eigenen Skripts mit dem EIGENEN Zertifikat (PCPflege.ps1 -Sign). Ändert NICHTS am Zertifikatsvertrauen des PCs.
 #      Zertifikat wählen: -SignOpts "pfx=C:\pfad\cert.pfx;pw=geheim"  ODER automatisch das erste Codesignatur-Zertifikat aus dem eigenen Speicher.
 function Invoke-PflegeSign([string]$Opts = '') {
@@ -15196,6 +15366,7 @@ function Invoke-PflegeSign([string]$Opts = '') {
     Read-Host '  Enter zum Beenden'
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 15246; T = 'Windows-Reparatur im Textfenster (PCPflege.ps1 -WinRepair, v'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Windows-Reparatur im Textfenster (PCPflege.ps1 -WinRepair, vom Stick: Windows-Reparatur.cmd) - wenn die Oberfläche nicht startet
 function Invoke-WrConsole {
     if (-not (Get-Command Write-PLog -ErrorAction SilentlyContinue)) { . ([scriptblock]::Create($EngineText)) }
@@ -15370,13 +15541,16 @@ function Invoke-WrConsole {
 
 
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 15420; T = 'PC-Tools 10.0'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ================================================================ PC-Tools 10.0
+$Script:StartDetail.Add([pscustomobject]@{ Z = 15421; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  KOMPLETTSICHERUNG (Fb): Systemabbild des ganzen PCs (wbadmin), Prüfung, Versionen, Zeitplan,
 #  Wiederherstellungspaket am Ziel und Notfall-Stick
 #  Engine-Teile: FullBackup (Invoke-FbImageJob), FullBackupPrune (Invoke-FbPruneJob),
 #                FullBackupPackage (Invoke-FbPackageJob), FullBackupVerify (Invoke-FbVerifyJob)
 #  Zeitplan: Aufgabe "PC-Tools Komplettsicherung" -> PCPflege.ps1 -FullBackup (als SYSTEM)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 15427; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $FbTaskName  = 'PC-Tools Komplettsicherung'
 $FbPkgFolder = 'PC-Tools-Wiederherstellung'
@@ -15450,6 +15624,7 @@ function ConvertTo-FbTarget([string]$Text) {
 function Get-FbIntervalDays([string]$Frequency) {
     switch ($Frequency) { 'Alle 2 Wochen' { return 14 } 'Monatlich' { return 31 } default { return 7 } }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 15500; T = 'Zugangsdaten für das NAS (verschlüsselt, an diesen PC gebund'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Zugangsdaten für das NAS (verschlüsselt, an diesen PC gebunden - lesbar für SYSTEM und Administratoren)
 function Save-FbCred([string]$File, [string]$User, [string]$Pwd) {
     Add-Type -AssemblyName System.Security
@@ -15487,6 +15662,7 @@ function Invoke-FbCmd([string]$Exe, [string]$ArgLine, [int]$Sec = 120) {
 }
 function Get-FbWbadminExe { $s = Join-Path $env:windir 'Sysnative\wbadmin.exe'; if (Test-Path -LiteralPath $s) { return $s }; return (Join-Path $env:windir 'System32\wbadmin.exe') }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 15537; T = 'wbadmin-Ausgabe verstehen (deutsch und englisch)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- wbadmin-Ausgabe verstehen (deutsch und englisch)
 function ConvertFrom-FbWbadminLine([string]$Line) {
     $x = ([string]$Line -replace "`0", '').Trim()
@@ -15658,6 +15834,7 @@ function Get-FbVersions([string]$Target, [string]$Machine, [string]$CredFile = '
     return [pscustomobject]$res
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 15708; T = 'Laufwerke: kritische Volumes (EFI, Windows, Wiederherstellun'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Laufwerke: kritische Volumes (EFI, Windows, Wiederherstellung) und Datenlaufwerke mit belegtem Platz
 function Get-FbVolumeUsage {
     $rows = [System.Collections.Generic.List[object]]::new()
@@ -15774,6 +15951,7 @@ function Get-FbTargetVerdict($Info, [int64]$Estimate, [bool]$NasVersions = $true
     return , $rows
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 15824; T = 'Zeitplan: Aufgaben-XML (Wochen-/Monatsplan, Wecken, nur am N'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Zeitplan: Aufgaben-XML (Wochen-/Monatsplan, Wecken, nur am Netzteil, Wiederholung, verpasste Läufe nachholen)
 function Get-FbTaskXml([hashtable]$O) {
     $days = @{ 'Montag' = 'Monday'; 'Dienstag' = 'Tuesday'; 'Mittwoch' = 'Wednesday'; 'Donnerstag' = 'Thursday'; 'Freitag' = 'Friday'; 'Samstag' = 'Saturday'; 'Sonntag' = 'Sunday' }
@@ -15832,6 +16010,7 @@ function Get-FbScheduleText($F) {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 15882; T = 'Verlauf ($DataDir\Komplettsicherung\history.json)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Verlauf ($DataDir\Komplettsicherung\history.json)
 function Get-FbHistory([string]$Dir) {
     $f = Join-Path $Dir 'history.json'
@@ -15896,6 +16075,7 @@ function Get-FbFleetInfo {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 15946; T = 'Notfall-Stick: Stempel prüfen und eingesteckte PCT-NOTFALL-S'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Notfall-Stick: Stempel prüfen und eingesteckte PCT-NOTFALL-Sticks finden
 # Ist der Stick älter als das installierte Windows? (Build des Reparatursystems - nur bei WinRE dieses PCs, eine ISO hat
 # naturgemäß oft einen kleineren Build - oder erstellt vor dem letzten Funktionsupdate). $MaxAgeDays = 0: Alter egal.
@@ -15939,6 +16119,7 @@ function Get-FbStickState {
     return , $rows
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 15989; T = 'Wiederherstellungspaket am Ziel: \PC-Tools-Wiederherstellung'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Wiederherstellungspaket am Ziel: \PC-Tools-Wiederherstellung\<PC>
 function Get-FbPackageRoot([string]$Target, [string]$Machine, [string]$PkgFolder = 'PC-Tools-Wiederherstellung') {
     $t = ConvertTo-FbTarget $Target
@@ -16157,6 +16338,7 @@ function Write-FbPackage([string]$PkgRoot, [string]$Source = 'WinRE', [string]$I
     return [pscustomobject]$info
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 16207; T = 'VHDX schreibgeschützt einbinden (Prüfung und einzelne Dateie'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- VHDX schreibgeschützt einbinden (Prüfung und einzelne Dateien)
 function Mount-FbVhd([string]$Path, [string]$MountDir = '') {
     $res = [ordered]@{ Path = $Path; DiskNumber = -1; Roots = @(); AccessPaths = @(); Error = '' }
@@ -16247,6 +16429,7 @@ function Test-FbBackup([string]$Target, [string]$Machine, [datetime]$Since = [da
     return [pscustomobject]@{ Ok = ($bad -eq 0); Warn = $warn; Rows = @($rows); Version = $ver; Bytes = $bytes; Vhdx = $vhdx; Text = $(if ($bad) { 'Prüfung fehlgeschlagen' } elseif ($warn) { 'geprüft mit Hinweisen' } elseif ($Deep) { 'gründlich geprüft' } else { 'geprüft' }) }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 16297; T = 'wbadmin ausführen: Zeilen live auswerten, Fortschritt anzeig'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- wbadmin ausführen: Zeilen live auswerten, Fortschritt anzeigen, Abbruch über "wbadmin stop job"
 function Invoke-FbWbadmin([string[]]$Arguments, [hashtable]$State, [int]$TimeoutMin = 720, [string]$Mask = '') {
     $exe = Get-FbWbadminExe
@@ -16310,6 +16493,7 @@ function Invoke-FbWbadmin([string[]]$Arguments, [hashtable]$State, [int]$Timeout
     return [pscustomobject]$res
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 16360; T = 'Alte Versionen entfernen'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Alte Versionen entfernen
 function Invoke-FbPrune([string]$Target, [int]$Keep, [string]$Machine, [string]$NasFolder = 'PC-Tools-Komplettsicherung') {
     $t = ConvertTo-FbTarget $Target
@@ -16376,6 +16560,7 @@ function Invoke-FbStickRefresh {
     return ($out -join ', ')
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 16426; T = 'Engine-Teil "FullBackup"'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Engine-Teil "FullBackup"
 function Invoke-FbImageJob {
     $F = $Script:Cfg.FullBackup
@@ -16542,6 +16727,7 @@ function Invoke-FbVerifyJob {
     try { $chk | Select-Object Ok, Warn, Text, Version, Bytes, Vhdx, @{ n = 'Time'; e = { (Get-Date).ToString('o') } }, @{ n = 'Deep'; e = { [bool]($o -and $o.Deep) } }, Rows | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $dir 'verify_last.json') -Encoding UTF8 } catch { }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 16592; T = 'Alles für die Statuskarte der Oberfläche in einem Rutsch (lä'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Alles für die Statuskarte der Oberfläche in einem Rutsch (läuft in Invoke-Bg - Funktionen siehe $FbBgFunctions)
 function Get-FbStatusData([hashtable]$P) {
     $r = [ordered]@{ Target = $null; Usage = @(); Estimate = $null; Verdict = @(); Versions = $null; Package = $null; Sticks = @(); History = @(); Summary = $null; Task = $null; Os = $null; Errors = @() }
@@ -16572,6 +16758,7 @@ function Get-FbStatusData([hashtable]$P) {
 $FbBgFunctions = @('Get-FbStatusData', 'Get-FbOsBuild', 'Get-FbVolumeUsage', 'Measure-FbEstimate', 'Get-FbTargetInfo', 'Get-FbTargetVerdict', 'ConvertTo-FbTarget', 'Connect-FbTarget', 'Get-FbCred',
     'Format-FbBytes', 'Get-FbVersions', 'Invoke-FbCmd', 'Get-FbWbadminExe', 'ConvertFrom-FbVersions', 'Get-FbImageFolders', 'Merge-FbVersionRows', 'Get-FbPackageRoot', 'Get-FbPackageState',
     'Get-FbStickState', 'Find-FbRescueSticks', 'Test-FbStickOutdated', 'Get-FbHistory', 'Get-FbSummary', 'ConvertTo-FbDate', 'Mount-FbVhd', 'Dismount-FbVhd', 'Test-FbBackup')
+$Script:StartDetail.Add([pscustomobject]@{ Z = 16622; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  PC-REINIGER (Cc): Benutzerdefinierte Reinigung (Windows, Browser, Anwendungen, Windows-Extras),
 #  Registry-Reinigung (nur verwaiste Einträge, immer mit .reg-Sicherung), Programme deinstallieren
@@ -16580,11 +16767,13 @@ $FbBgFunctions = @('Get-FbStatusData', 'Get-FbOsBuild', 'Get-FbVolumeUsage', 'Me
 #  Engine-Teile: CleanerRun (Invoke-CcCleanJob), CleanerWipe (Invoke-CcWipeJob)
 #  Alle Hilfsfunktionen laufen ohne Skript-Variablen und sind deshalb auch in Invoke-Bg nutzbar
 #  (Liste: $CcBgFunctions). Gespeicherte Kennwörter werden NIE gelesen oder gelöscht.
+$Script:StartDetail.Add([pscustomobject]@{ Z = 16630; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $CcStateFile     = Join-Path $DataDir 'pc-reiniger.json'
 $CcRegBackupRoot = Join-Path $DataDir 'Registry-Sicherung'
 $CcTaskBackupDir = Join-Path $DataDir 'Aufgaben-Sicherung'
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 16635; T = 'Browser (Chromium-Familie und Firefox); Pfad-Kürzel: L = App'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Browser (Chromium-Familie und Firefox); Pfad-Kürzel: L = AppData\Local, R = AppData\Roaming, LL = AppData\LocalLow, P = Benutzerordner
 function Get-CcBrowserDefs {
     @(
@@ -16598,6 +16787,7 @@ function Get-CcBrowserDefs {
     )
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 16648; T = 'Katalog aller Reinigungs-Elemente'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Katalog aller Reinigungs-Elemente
 #  Def = in "Sicher" (Standard) an, Deep = zusätzlich in "Gründlich", Priv = Datenschutz-relevant (nur im Profil "Datenschutz")
 #  Paths: 'Pfad|Filter|Rekursiv(1/0)', Kürzel L: R: LL: P: (je Benutzer), W: (Windows), PD: (ProgramData), STEAM: (Steam-Ordner), ALLDRIVES: (alle festen Laufwerke)
@@ -16764,6 +16954,7 @@ function ConvertTo-CcIdList($Value) {
     return , $o
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 16814; T = 'kleine Helfer'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- kleine Helfer
 function Format-CcSize([double]$Bytes) {
     if ($Bytes -ge 1TB) { return ('{0:N2} TB' -f ($Bytes / 1TB)) }
@@ -16923,6 +17114,7 @@ function Invoke-CcSpecs($It, $Profiles, $Ctx, [bool]$Delete, $R) {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 16973; T = 'Registry (Werte zählen bzw. löschen, Schlüssel bleiben beste'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Registry (Werte zählen bzw. löschen, Schlüssel bleiben bestehen)
 function Expand-CcRegWild($Base, [string]$Path) {
     $out = [System.Collections.Generic.List[string]]::new()
@@ -16970,6 +17162,7 @@ function Invoke-CcRegItem($It, $Profiles, [bool]$Delete, $R) {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 17020; T = 'SQLite (winsqlite3.dll ist Teil von Windows 10/11), Firefox-'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- SQLite (winsqlite3.dll ist Teil von Windows 10/11), Firefox-mozlz4 und indirekte Texte (@dll,-123)
 function Initialize-CcNative {
     if ('PCPflege.CcNative' -as [type]) { return }
@@ -17268,8 +17461,10 @@ function Set-CcState([string]$File, [string]$Name, $Value) {
     try { $s | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $File -Encoding UTF8 } catch { }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 17318; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  Registry-Reinigung (konservativ: nur verwaiste Einträge, deren Ziel sicher fehlt)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 17320; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 function Get-CcRegCatNames {
     [ordered]@{
@@ -17548,8 +17743,10 @@ function Restore-CcRegBackup([string]$Dir) {
     return [pscustomobject]@{ Ok = $ok; Bad = $bad }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 17598; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  Programme (Win32 aus HKLM/HKCU/WOW6432Node und Store-Apps)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 17600; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 function Split-CcCommand([string]$Cmd) {
     $c = [Environment]::ExpandEnvironmentVariables(([string]$Cmd).Trim())
@@ -17719,6 +17916,7 @@ function Remove-CcLeftovers($Rows, [string]$BackupDir) {
     return , $msgs
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 17769; T = 'Nicht genutzte Programme finden (Liste) und nach EINER Bestä'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Nicht genutzte Programme finden (Liste) und nach EINER Bestätigung still samt Resten entfernen
 # Nutzung aus drei Windows-Spuren: Prefetch (Programmstarts), BAM (alle Benutzer) und UserAssist (dieser Benutzer)
 function Get-ProgUsageMap {
@@ -17887,8 +18085,10 @@ function Invoke-UnusedUninstall($Items, [string]$BackupDir) {
     $log.Insert(0, ('{0} Programm(e) entfernt, {1} nicht. Ordner-Reste liegen im Papierkorb, Registry-Reste sind gesichert.' -f $ok, $fail))
     return ($log -join "`r`n")
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 17937; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  Browser-Erweiterungen und Startseite/Suchmaschine
+$Script:StartDetail.Add([pscustomobject]@{ Z = 17939; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 function Read-CcJsonFile([string]$File) {
     try {
@@ -18064,8 +18264,10 @@ function Remove-CcExtension($Row) {
     return $true
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 18114; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  Kontextmenü (Shell-Erweiterungen über die Blocked-Liste, Befehle über LegacyDisable - beides umkehrbar)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 18116; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 function Get-CcFileCompany([string]$File) {
     try { $f = [Environment]::ExpandEnvironmentVariables($File.Trim().Trim('"')); if ([IO.File]::Exists($f)) { return [string][Diagnostics.FileVersionInfo]::GetVersionInfo($f).CompanyName } } catch { }
@@ -18156,8 +18358,10 @@ function Set-CcContextItem($Row, [bool]$Enable) {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 18206; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  Geplante Aufgaben anderer Hersteller
+$Script:StartDetail.Add([pscustomobject]@{ Z = 18208; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 function ConvertTo-CcDuration([string]$Iso) {
     if (-not $Iso) { return '' }
@@ -18223,8 +18427,10 @@ function Get-CcTasks {
     return , $out
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 18273; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  Laufwerke (freien Speicher löschen / TRIM)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 18275; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 function Get-CcDrives {
     $out = [System.Collections.Generic.List[object]]::new()
@@ -18286,8 +18492,10 @@ $CcBgFunctions = @('Get-CcBrowserDefs', 'Get-CcCatalog', 'Get-CcProfileIds', 'Co
     'Read-CcJsonFile', 'Resolve-CcExtMsg', 'Get-CcProp', 'Get-CcExtensions', 'Test-CcKnownHost', 'Get-CcPolicyValues', 'Get-CcBrowserHome', 'Remove-CcExtension', 'Get-CcFileCompany', 'Get-CcContextItems',
     'Set-CcContextItem', 'ConvertTo-CcDuration', 'ConvertTo-CcTriggerText', 'Get-CcTasks', 'Get-CcDrives', 'Get-CcQuickCounts')
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 18336; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  Engine-Teile (laufen im Hintergrundprozess bzw. im Zeitplan; brauchen Write-PLog, Set-PStatus, Test-PCancel)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 18338; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 # CleanerRun: Elemente aus $Script:JobOpts.Items, sonst aus der Einstellung Cleaner.Items, sonst Profil "Sicher".
 # -AsStep: Aufruf als Schritt der normalen Aufräumen-Pflege (Rückgabe = Bytes, Summe macht Invoke-CleanStep)
@@ -18384,15 +18592,18 @@ function Invoke-CcWipeJob {
     if ($code -eq 0) { Write-PLog ('Freier Speicher auf {0} überschrieben (Dauer {1:hh\:mm\:ss}). Früher gelöschte Dateien lassen sich nicht mehr wiederherstellen.' -f $root, $sw.Elapsed) 'OK' }
     else { Write-PLog ('cipher beendet mit Code {0} (Dauer {1:hh\:mm\:ss}).' -f $code, $sw.Elapsed) 'WARN' }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 18434; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  PC-Tools 10 (Team D): Treiber- und BIOS-Sicherung vor Updates (Ds) und Ein-Klick-Optimierung (Ok)
 #  Läuft im Engine-Modus (-Run, -Auto, Fernaufträge). Die reinen Hilfsfunktionen (ohne Write-PLog)
 #  werden auch von der Oberfläche und in Invoke-Bg-Runspaces benutzt.
+$Script:StartDetail.Add([pscustomobject]@{ Z = 18438; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $Script:DsJobSet = $null          # Ordner der Treiber-Sicherung dieses Laufs ('-' = ausgeschaltet) -> nur einmal pro Lauf sichern
 $Script:DsJobReasons = @()        # Anlässe (welche Update-Schritte die Sicherung genutzt haben)
 $Script:DsLastChanges = @()       # Änderungen nach dem Lauf (für den Ein-Klick-Bericht)
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 18443; T = 'Ds: reine Logik (ohne Windows testbar)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Ds: reine Logik (ohne Windows testbar)
 function ConvertTo-DsSafeName([string]$Text) {
     $t = [string]$Text
@@ -18554,6 +18765,7 @@ function Get-DsBiosHint([string]$Vendor) {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 18604; T = 'Ds: Windows-Teil (Engine und Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Ds: Windows-Teil (Engine und Oberfläche)
 function Get-DsDriverRows {
     # alle aktiven Treiber aus zusätzlichen Paketen (oemNN.inf = nicht von Windows mitgeliefert) - genau die exportiert pnputil
@@ -18712,7 +18924,9 @@ function Complete-DsAfterUpdate {
     if ($pend) { Write-PLog '   BIOS- und Firmware-Updates werden oft erst beim Neustart eingespielt - die Seite Treiber vergleicht danach erneut.' }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 18762; T = 'Ok: reine Logik (ohne Windows testbar)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Ok: reine Logik (ohne Windows testbar)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 18763; T = '15.6: Arbeitsmaschine - maximale Leistung (Energieplan, CPU,'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- 15.6: Arbeitsmaschine - maximale Leistung (Energieplan, CPU, SSD/NVMe, PCIe, USB, WLAN, Gerätestromsparen, Lenovo-Thermik). Umkehrbar über Undo-UltraPerformance.
 function Get-UltraUndoFile { Join-Path $DataDir 'arbeitsmaschine-rueckgaengig.json' }
 function Invoke-UltraPerformance {
@@ -18861,6 +19075,7 @@ function New-OkReportHtml($R, [string]$Css = '') {
     $sb.ToString()
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 18911; T = 'Ok: Windows-Teil (Engine)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Ok: Windows-Teil (Engine)
 function Get-OkDir { $d = Join-Path $DataDir 'EinKlick'; New-Item $d -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null; return $d }
 function Get-OkOpt([string]$Key) {
@@ -19146,9 +19361,11 @@ function Invoke-OkJob {
         try { $null = Send-PflegeNotify 'Ein-Klick-Optimierung fertig' ('Zustands-Score {0} -> {1}, {2} frei, {3} Update(s){4}. Offen: {5}' -f $res.ScoreBefore.Score, $res.ScoreAfter.Score, $res.FreedText, $res.Updates, $(if ($res.RebootNeeded) { ', Neustart nötig' } else { '' }), $(if (@($res.Remaining).Count) { (@($res.Remaining | Select-Object -First 3 | ForEach-Object { $_.Text }) -join '; ') } else { 'nichts' })) $(if (@($res.Remaining | Where-Object { $_.Level -eq 'Red' }).Count) { 'Yellow' } else { 'Info' }) } catch { }
     }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 19196; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  Akku und Energie (10.0) - Daten, Parser, Energiepläne, Ladegrenze
 #  Alle Funktionen hier sind ohne Skript-Variablen lauffähig (auch in Invoke-Bg-Runspaces).
+$Script:StartDetail.Add([pscustomobject]@{ Z = 19199; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $EnBalancedGuid = '381b4222-f694-41f0-9685-ff5bb260df2e'
 # Windows-11-Energiemodus (Overlay über dem Plan "Ausbalanciert")
@@ -19261,6 +19478,7 @@ function Get-EnChemName([string]$Code) {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 19311; T = 'powercfg /batteryreport /xml'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- powercfg /batteryreport /xml
 function ConvertFrom-EnBatteryReportXml([string]$XmlText) {
     $x = New-Object System.Xml.XmlDocument
@@ -19336,6 +19554,7 @@ function Format-EnMonths([double]$M) {
     return ('ca. {0:N1} Jahren' -f ($M / 12))
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 19386; T = 'powercfg /srumutil /csv (Energieverbrauch je App)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- powercfg /srumutil /csv (Energieverbrauch je App)
 function Get-EnAppName([string]$AppId) {
     $a = ([string]$AppId).Trim().Trim('"')
@@ -19408,6 +19627,7 @@ function ConvertFrom-EnSrumCsv([string]$CsvText, [int]$Days = 7, [datetime]$Now 
     [pscustomobject]@{ Apps = $apps; Total = $total; Rows = $used; From = $minD; To = $maxD; Columns = $energy; Note = $(if (-not $energy.Count) { 'In der Datei wurden keine Energiespalten gefunden.' } else { '' }) }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 19458; T = 'powercfg /energy (HTML-Bericht auswerten)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- powercfg /energy (HTML-Bericht auswerten)
 function Get-EnEnergyCatalog {
     @(
@@ -19484,6 +19704,7 @@ function Invoke-EnEnergyTrace([string]$OutFile, [int]$Seconds = 60) {
     [pscustomobject]@{ Ok = $ok; File = $OutFile; Output = $out; Items = $items }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 19534; T = 'powercfg /a (verfügbare Standby-Arten)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- powercfg /a (verfügbare Standby-Arten)
 function ConvertFrom-EnPowerCfgA([string]$Text) {
     $avail = [System.Collections.Generic.List[object]]::new(); $not = [System.Collections.Generic.List[object]]::new()
@@ -19515,6 +19736,7 @@ function Get-EnSleepStateId([string]$Name) {
     return 'Other'
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 19565; T = 'powercfg /requests (was verhindert den Standby)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- powercfg /requests (was verhindert den Standby)
 function ConvertFrom-EnRequests([string]$Text) {
     $catDe = @{ DISPLAY = 'Bildschirm bleibt an'; SYSTEM = 'Standby wird verhindert'; AWAYMODE = 'Abwesenheitsmodus'; EXECUTION = 'Programm läuft weiter'; PERFBOOST = 'Leistungsschub'; ACTIVELOCKSCREEN = 'Sperrbildschirm aktiv' }
@@ -19542,6 +19764,7 @@ function Get-EnRequestName([string]$Type, [string]$Src) {
     if ($Type -eq 'DRIVER') { return ($Src -replace '\s*\([^\)]*\\[^\)]*\)\s*$', '').Trim() }
     return $Src
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 19592; T = 'powercfg /waketimers'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- powercfg /waketimers
 function ConvertFrom-EnWakeTimers([string]$Text) {
     $list = [System.Collections.Generic.List[object]]::new(); $cur = $null
@@ -19563,6 +19786,7 @@ function ConvertFrom-EnWakeTimers([string]$Text) {
     }
     $list.ToArray()
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 19613; T = 'powercfg /lastwake'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- powercfg /lastwake
 function ConvertFrom-EnLastWake([string]$Text) {
     $srcs = [System.Collections.Generic.List[object]]::new(); $cur = $null
@@ -19577,10 +19801,12 @@ function ConvertFrom-EnLastWake([string]$Text) {
         [pscustomobject]@{ Type = $s.Type; Name = $n; Desc = $s.Desc; Path = $s.Path; Text = $(if ($s.Type -and $n -ne $s.Type) { '{0} ({1})' -f $n, $s.Type } else { $n }) }
     }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 19627; T = 'powercfg /devicequery'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- powercfg /devicequery
 function ConvertFrom-EnDeviceList([string]$Text) {
     @(($Text -split "`r?`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^(?i)(NONE|KEINE?|AUCUN|NINGUNO|NESSUNO)\.?$' -and $_ -notmatch '^\(' })
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 19631; T = 'powercfg /list'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- powercfg /list
 function ConvertFrom-EnPlanList([string]$Text) {
     $b = Get-EnBuiltinPlans
@@ -19592,6 +19818,7 @@ function ConvertFrom-EnPlanList([string]$Text) {
         }
     }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 19642; T = 'powercfg /sleepstudy /xml (Modern Standby)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- powercfg /sleepstudy /xml (Modern Standby)
 function ConvertFrom-EnSleepStudyXml([string]$XmlText) {
     $x = New-Object System.Xml.XmlDocument; $x.XmlResolver = $null
@@ -19639,6 +19866,7 @@ function ConvertFrom-EnSleepStudyXml([string]$XmlText) {
         AvgDrips = $(if (@($sb | Where-Object { -not [double]::IsNaN($_.Drips) }).Count) { [math]::Round((@($sb | Where-Object { -not [double]::IsNaN($_.Drips) }) | Measure-Object Drips -Average).Average) } else { [double]::NaN }) }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 19689; T = 'Akku- und USV-Daten (WMI)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Akku- und USV-Daten (WMI)
 function Get-EnSysPower {
     try {
@@ -19835,6 +20063,7 @@ function New-EnPowerPlan([string]$Key, [bool]$Activate = $true) {
     [pscustomobject]@{ Guid = $g; Name = $pre.Name; Notes = $log.ToArray() }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 19885; T = 'Ladegrenze (Hersteller-Schnittstellen)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Ladegrenze (Hersteller-Schnittstellen)
 # Bekannte Werte -> Klartext. Unbekannte Werte werden unverändert angezeigt.
 function Get-EnChargeValueText([string]$Name, [string]$Value) {
@@ -19889,6 +20118,7 @@ function Get-EnChargeLimit {
     try { $b = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).CurrentBuild; if ($b -ge 26100) { $o.Extra += 'Windows 11: Unter Einstellungen > System > Energie und Akku gibt es auf unterstützten Geräten "Intelligentes Laden" (Smart Charging) - lädt bis 80 %, wenn der Laptop meist am Netzteil ist.' } } catch { }
     [pscustomobject]$o
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 19939; T = '15.8: Akku-Pflege mit einem Klick (Ladegrenze je Hersteller)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- 15.8: Akku-Pflege mit einem Klick (Ladegrenze je Hersteller) und Kalibrier-Assistent
 # Offiziell: Lenovo ThinkPad (ChargeThreshold.exe von Lenovo, wird bei Bedarf geladen und auf die Lenovo-Signatur geprüft),
 #            Dell und HP (BIOS-WMI, wie Seite BIOS-Einstellungen), Framework (framework_tool, falls installiert).
@@ -20053,6 +20283,7 @@ function Set-BatteryCare([int]$Stop, [string]$Pwd = '', [switch]$AllowExperiment
     return $msg
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20103; T = 'Expertenmodus ThinkPad: Ladeschwellen direkt über den Lenovo'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Expertenmodus ThinkPad: Ladeschwellen direkt über den Lenovo-Energietreiber (\\.\IBMPmDrv) - ohne ChargeThreshold.exe.
 # INOFFIZIELL (aus dem Projekt "LBM" nachvollzogen, von Lenovo nicht dokumentiert): IOCTL 0x22261C = Modus (0 = automatisch, 0x101 = Schwelle Akku 1),
 # 0x222630 = Start-, 0x222638 = Stopp-Schwelle, Nutzlast 0x100 + Prozent (0-99). Antwort mit gesetztem Bit 31 = abgelehnt.
@@ -20111,6 +20342,7 @@ function Set-TpThresholdIoctl([int]$Stop, [int]$Start) {
     try { Add-Content -LiteralPath (Join-Path $DataDir 'akku-expertenmodus.log') -Value ('{0:yyyy-MM-dd HH:mm} {1}' -f (Get-Date), ($log -join ' | ')) -Encoding UTF8 } catch { }
     return ($(if ($release) { 'ThinkPad (Expertenmodus, direkter Treiberzugriff): Ladeschwelle aus.' } else { 'ThinkPad (Expertenmodus, direkter Treiberzugriff): Start {0} %, Stopp {1} %.' -f $Start, $Stop }) + ' Protokoll: ' + ($log -join ', '))
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20161; T = 'Kalibrier-Assistent: korrigiert die Prozentanzeige (nicht di'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Kalibrier-Assistent: korrigiert die Prozentanzeige (nicht die Kapazität). Ablauf: auf 100 % laden und 1 Stunde halten -> im Akkubetrieb
 # bis ca. 5 % entladen -> ununterbrochen wieder auf 100 % laden. Ladegrenze und Energieeinstellungen werden vorher gesichert und danach wiederhergestellt.
 function Get-BcCalibFile { Join-Path $DataDir 'akku-kalibrierung.json' }
@@ -20197,6 +20429,7 @@ function Get-BcVendorCalibHint([string]$Vendor) {
         default { '' }
     }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20247; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  FERNWARTUNGS-DASHBOARD (Fd) - PC-Tools 10, Seite "Meine PCs"
 #  Gemeinsamer Ordner (Fleet.Dir):
@@ -20207,6 +20440,7 @@ function Get-BcVendorCalibHint([string]$Vendor) {
 #    Meldungen\<Schlüssel>.json  Sperrdatei: jede Problem-Meldung wird nur von EINEM PC verschickt
 #  Sicherheit: nur Aktionen aus $FleetActions, Aufträge höchstens 3 Tage alt, nur für diesen PC,
 #  optional HMAC-Signatur (Auftragsschlüssel) und strenge Ordnerrechte-Prüfung (Fleet.StrictAcl).
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20257; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $FleetActions['Neustart'] = 'Neu starten (mit Hinweis an den Benutzer, Wartezeit wählbar)'
 $FleetActions['Aus'] = 'Herunterfahren (mit Hinweis an den Benutzer, Wartezeit wählbar)'
@@ -20215,6 +20449,7 @@ $FleetActions['NotfallStick'] = 'Notfall-Stick-Status prüfen'
 $FleetActions['Komplettsicherung'] = 'Komplettsicherung starten (Systemabbild)'
 $FdKeyFile = Join-Path $DataDir 'fernauftrag.key'
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20265; T = 'Zeit und Anzeige (reine Aufbereitung, überall nutzbar)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Zeit und Anzeige (reine Aufbereitung, überall nutzbar)
 function Get-FdTime($Value) {
     if ($null -eq $Value) { return $null }
@@ -20240,6 +20475,7 @@ function Get-FdAgeText([double]$Min) {
 }
 function ConvertTo-FdSafeName([string]$Text) { (($Text -replace '[^A-Za-z0-9_\-\.]', '_') -replace '_{2,}', '_').Trim('_') }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20290; T = 'Online-Logik: zuletzt gesehen = jüngste Meldung aus Status, '; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Online-Logik: zuletzt gesehen = jüngste Meldung aus Status, Heartbeat und online.txt
 function Get-FdLastSeen([object[]]$Times) {
     $best = $null
@@ -20258,6 +20494,7 @@ function Get-FdOnlineState($LastSeen, [datetime]$Now, [int]$OnlineMin = 25, [boo
     [pscustomobject]@{ State = $st; AgeMin = [math]::Round($age, 1); Text = $tx; Online = ($st -eq 'online'); Sort = $so }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20308; T = 'Datensicherung: Zustand aus backup_last.json (Invoke-BackupJ'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Datensicherung: Zustand aus backup_last.json (Invoke-BackupJob)
 function Get-FdBackupState($Info, [string]$Target, [datetime]$Now, [int]$MaxDays = 14) {
     if (-not $Target) { return [pscustomobject]@{ State = 'aus'; Last = ''; Text = 'nicht eingerichtet'; AgeDays = -1 } }
@@ -20270,6 +20507,7 @@ function Get-FdBackupState($Info, [string]$Target, [datetime]$Now, [int]$MaxDays
     [pscustomobject]@{ State = $st; Last = $(if ($t) { $t.ToString('o') } else { '' }); Text = $tx; AgeDays = $age }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20320; T = 'Neustart-Pending (Registry, schnell)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Neustart-Pending (Registry, schnell)
 function Test-FdRebootPending {
     $p = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired')
@@ -20282,6 +20520,7 @@ function Test-FdRebootPending {
     return $false
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20332; T = 'Zwischenspeicher für teure Werte (Ereignisse, Windows-Update'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Zwischenspeicher für teure Werte (Ereignisse, Windows-Update-Zähler)
 function Get-FdCache {
     $h = @{}
@@ -20301,6 +20540,7 @@ function Get-FdWuPendingCount {
     return [int]$r.Updates.Count
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20351; T = 'Zustands-Score-Verlauf kompakt für den Status'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Zustands-Score-Verlauf kompakt für den Status
 function Get-FdScoreSeries($Rows, [int]$Last = 30) {
     @(@($Rows) | Where-Object { $_ -and [string]$_.Datum -match '^\d{4}-\d\d-\d\d$' -and [string]$_.Score -match '^\d+$' } | Sort-Object Datum | Select-Object -Last $Last | ForEach-Object { [pscustomobject]@{ D = [string]$_.Datum; S = [int]$_.Score } })
@@ -20318,6 +20558,7 @@ function Get-FdScoreDrop($Hist, [datetime]$Now) {
     [pscustomobject]@{ Date = [string]$lastRow.D; Score = [int]$lastRow.S; Avg = [math]::Round($avg, 1); Drop = [math]::Round($avg - [double]$lastRow.S, 1) }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20368; T = 'Zusatzfelder für den Status: reine Zusammenführung (testbar)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Zusatzfelder für den Status: reine Zusammenführung (testbar) + Erhebung (Windows)
 function Merge-FdStatus($Obj, $Facts) {
     if (-not $Obj -or -not $Facts) { return $Obj }
@@ -20391,6 +20632,7 @@ function Add-FdStatusFields($Obj, $Old, [string]$Dir, [int]$SecScore = -1) {
     return $Obj
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20441; T = 'Lebenszeichen (alle 10 Minuten aus der Fernaufträge-Aufgabe)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Lebenszeichen (alle 10 Minuten aus der Fernaufträge-Aufgabe)
 function New-FdHeartbeat([string]$Computer, [datetime]$Now, $Facts) {
     [pscustomobject]@{
@@ -20411,6 +20653,7 @@ function Write-FdHeartbeat([string]$Dir, $Cfg) {
     Move-Item -LiteralPath $tmp -Destination $f -Force -ErrorAction Stop
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20461; T = 'Protokoll-Auszug für das Dashboard'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Protokoll-Auszug für das Dashboard
 function Get-FdLogExcerpt([string]$LogDir, [int]$MainLines = 70, [int]$JobLines = 25, [int]$MaxChars = 60000) {
     $sb = New-Object Text.StringBuilder
@@ -20438,6 +20681,7 @@ function Save-FdLogExcerpt([string]$Dir) {
     Set-Content -LiteralPath (Join-Path $ld ('{0}.txt' -f $env:COMPUTERNAME)) -Value ($head + "`r`n`r`n" + $txt) -Encoding UTF8 -ErrorAction Stop
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20488; T = 'Auftragsschlüssel (HMAC-SHA256). Gespeichert: abgeleiteter S'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Auftragsschlüssel (HMAC-SHA256). Gespeichert: abgeleiteter Schlüssel, DPAPI (Computer), nur SYSTEM/Administratoren
 function ConvertTo-FdKeyBytes([string]$Pass) {
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -20483,6 +20727,7 @@ function Get-FdSig([byte[]]$Key, [string]$Canon) {
     try { return [Convert]::ToBase64String($h.ComputeHash([Text.Encoding]::UTF8.GetBytes($Canon))) } finally { $h.Dispose() }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20533; T = 'Aufträge senden (gleiches Format wie Send-FleetJob, plus Pc,'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Aufträge senden (gleiches Format wie Send-FleetJob, plus Pc, Params, Batch, Sig)
 function New-FdJob([string]$Pc, [string]$Action, [hashtable]$Params, [byte[]]$Key, [string]$Batch = '', [datetime]$Now = (Get-Date)) {
     $id = '{0:yyyyMMdd_HHmmss}_{1}' -f $Now, (Get-Random -Minimum 1000 -Maximum 99999)
@@ -20505,6 +20750,7 @@ function Send-FdJob([string]$Dir, [string]$Pc, [string]$Action, [hashtable]$Para
     return $j.Id
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20555; T = 'Ordnerrechte: wer darf Aufträge ablegen? (reine Bewertung + '; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Ordnerrechte: wer darf Aufträge ablegen? (reine Bewertung + Auslesen)
 function Get-FdAclRisk($Rules) {
     $bad = [System.Collections.Generic.List[string]]::new()
@@ -20527,6 +20773,7 @@ function Get-FdShareAclRisk([string]$Path) {
     Get-FdAclRisk $rules
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20577; T = 'Annahme-Prüfung eines Auftrags (zusätzlich zur Whitelist $Fl'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Annahme-Prüfung eines Auftrags (zusätzlich zur Whitelist $FleetActions und der 3-Tage-Grenze)
 function Test-FdJobAllowed($Job, [string]$Pc, [byte[]]$Key, [string]$KeyError = '', [string[]]$AclRisk = @(), [bool]$Strict = $false, [bool]$FbAvailable = $true, [datetime]$Now = (Get-Date)) {
     if (-not $FleetActions.Contains([string]$Job.Action)) { return 'unbekannte Aktion' }
@@ -20549,6 +20796,7 @@ function Test-FdJobAllowed($Job, [string]$Pc, [byte[]]$Key, [string]$KeyError = 
     return ''
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20599; T = 'Neustart / Herunterfahren mit Wartezeit und Nachricht (msg.e'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Neustart / Herunterfahren mit Wartezeit und Nachricht (msg.exe + shutdown.exe)
 function Get-FdShutdownPlan($Params, [string]$From, [string]$Kind = 'r') {
     $min = 5
@@ -20579,6 +20827,7 @@ function Invoke-FdShutdown($Job, [string]$Kind) {
     return ('Wird in {0} Min. {1} - {2}' -f $plan.Minutes, $plan.What, $msgInfo)
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20629; T = 'Selbsttest ohne Oberfläche (gleiche Prüfungen wie Einstellun'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Selbsttest ohne Oberfläche (gleiche Prüfungen wie Einstellungen > Selbsttest, plus Fernwartung)
 function Get-FdSelfTestRows([hashtable]$A) {
     $rows = [System.Collections.Generic.List[object]]::new()
@@ -20637,6 +20886,7 @@ function Invoke-FdSelfTestJob($Cfg) {
     [pscustomobject]@{ Message = $msg; Data = @($rows | ForEach-Object { [pscustomobject]@{ Area = [string]$_.Area; State = [string]$_.State; Detail = [string]$_.Detail; Level = [string]$_.Level } }) }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20687; T = 'Notfall-Stick-Status (eingesteckte Sticks + letzte Erstellun'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Notfall-Stick-Status (eingesteckte Sticks + letzte Erstellung laut Protokoll)
 function Get-FdStickVerdict($Stamp, [bool]$Bootable, [datetime]$Now) {
     $cr = Get-FdTime $(if ($Stamp) { $Stamp.Created } else { $null })
@@ -20677,6 +20927,7 @@ function Get-FdRescueStickStatus {
     [pscustomobject]@{ Message = $msg; Data = @($rows) }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20727; T = 'Daten aus dem gemeinsamen Ordner lesen (eigenständig: läuft '; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Daten aus dem gemeinsamen Ordner lesen (eigenständig: läuft auch in Invoke-Bg)
 function Read-FdFleetData([string]$Dir, [int]$MaxJobs = 40) {
     if (-not $Dir -or -not (Test-Path -LiteralPath $Dir)) { throw ('Der gemeinsame Ordner ist nicht erreichbar: {0}' -f $Dir) }
@@ -20712,6 +20963,7 @@ function Read-FdFleetData([string]$Dir, [int]$MaxJobs = 40) {
     [pscustomobject]@{ Status = $status.ToArray(); Beats = $beats; Seen = $seen; Jobs = $jobs.ToArray(); Help = $help; Time = (Get-Date) }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20762; T = 'Aufbereitung für Tabellen und Kacheln (rein, testbar)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Aufbereitung für Tabellen und Kacheln (rein, testbar)
 function Get-FdJobState($Job, [datetime]$Now) {
     $s = [string]$Job.State
@@ -20847,6 +21099,7 @@ function Get-FdChartPoints($Hist, [double]$Width, [double]$Height, [double]$Pad 
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20897; T = '"Benachrichtigung bei Problem": Regeln (rein) + Sperrdatei g'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- "Benachrichtigung bei Problem": Regeln (rein) + Sperrdatei gegen doppelte Meldungen
 function Get-FdRules($Cfg) {
     $f = if ($Cfg) { $Cfg.Fleet } else { $null }
@@ -20925,6 +21178,7 @@ function Invoke-FdWatch([string]$Dir, $Cfg, [int]$Max = 5) {
     return $sent
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20975; T = 'Zusätze bei jedem Lauf der Fernaufträge-Aufgabe (alle 10 Min'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Zusätze bei jedem Lauf der Fernaufträge-Aufgabe (alle 10 Minuten, als SYSTEM)
 function Invoke-FdPollExtras($Cfg, [string]$Dir) {
     $Script:FdInPoll = $true
@@ -20938,10 +21192,12 @@ function Invoke-FdPollExtras($Cfg, [string]$Dir) {
     } catch { try { Add-Content -LiteralPath $lg -Value ('{0:yyyy-MM-dd HH:mm} Status: {1}' -f (Get-Date), $_.Exception.Message) -Encoding UTF8 } catch { } }
     if ($Cfg.Fleet.Watch) { try { $null = Invoke-FdWatch $Dir $Cfg } catch { try { Add-Content -LiteralPath $lg -Value ('{0:yyyy-MM-dd HH:mm} Überwachung: {1}' -f (Get-Date), $_.Exception.Message) -Encoding UTF8 } catch { } } }
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20988; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  KI-ASSISTENT (Claude) - Version 10.0
 #  Anfrage-/Antwort-Logik, Schlüssel (DPAPI), Verbrauch, Markdown-light, Werkzeug-Whitelist.
 #  Alles hier ist ohne Oberfläche testbar; Netzwerkzugriffe nur in Invoke-AiHttp.
+$Script:StartDetail.Add([pscustomobject]@{ Z = 20992; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 # Modell-Liste (erster Eintrag = Standard). Hier ändern, wenn neue Modelle erscheinen.
 $AiModels = @('claude-haiku-4-5-20251001', 'claude-sonnet-5', 'claude-opus-5-5')
@@ -20980,6 +21236,7 @@ function ConvertFrom-AiModelMap([string]$Text) {
 function ConvertTo-AiModelMap([hashtable]$Map) { (@($Map.Keys | Sort-Object | Where-Object { $Map[$_] } | ForEach-Object { '{0}={1}' -f $_, $Map[$_] })) -join ';' }
 function Get-AiBaseUrl([string]$ChatUrl) { return ([string]$ChatUrl -replace '/chat/completions/?$', '' -replace '/messages/?$', '').TrimEnd('/') }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21030; T = 'OpenAI-kompatibel: Anfrage aus dem internen (Anthropic-)Verl'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- OpenAI-kompatibel: Anfrage aus dem internen (Anthropic-)Verlauf bauen
 function ConvertTo-AiOpenAiMessages([string]$System, [object[]]$Messages) {
     $out = [System.Collections.Generic.List[object]]::new()
@@ -21101,6 +21358,7 @@ $AiActionDefs = @(
         Desc = 'Liefert das Ergebnis der letzten Netzwerk-Dokumentation dieser Sitzung (Geräte, Bewertung, Befunde mit Maßnahmen, Erreichbarkeit von außen). Nur lesen.'; Params = [ordered]@{}; Required = @() }
 )
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21151; T = 'JSON (eigener, verlässlicher Serialisierer für PS 5.1 und 7)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- JSON (eigener, verlässlicher Serialisierer für PS 5.1 und 7)
 function ConvertTo-AiJsonString([string]$Text) {
     if ($null -eq $Text) { return '""' }
@@ -21137,6 +21395,7 @@ function ConvertTo-AiJson($Value) {
     return (ConvertTo-AiJsonString ([string]$Value))
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21187; T = 'Werkzeuge (tools) für die API'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Werkzeuge (tools) für die API
 function Get-AiToolDefs([string[]]$Pages, [object[]]$Profiles) {
     $aiTools = [System.Collections.Generic.List[object]]::new()
@@ -21166,6 +21425,7 @@ function Get-AiToolDefs([string[]]$Pages, [object[]]$Profiles) {
 }
 function Get-AiActionDef([string]$Name) { foreach ($d in $AiActionDefs) { if ($d.Name -eq $Name) { return $d } }; return $null }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21216; T = 'Anfrage bauen'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Anfrage bauen
 function New-AiRequestBody([string]$Model, [string]$System, [object[]]$Messages, [object[]]$Tools = @(), [int]$MaxTokens = 1024) {
     if ($MaxTokens -lt 64) { $MaxTokens = 64 }
@@ -21175,6 +21435,7 @@ function New-AiRequestBody([string]$Model, [string]$System, [object[]]$Messages,
 }
 function Get-AiRequestBytes([string]$Json) { return , ([Text.Encoding]::UTF8.GetBytes($Json)) }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21225; T = 'Antwort auswerten'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Antwort auswerten
 function ConvertFrom-AiResponse([string]$Json) {
     $o = $Json | ConvertFrom-Json
@@ -21217,6 +21478,7 @@ function New-AiToolResult([string]$Id, [string]$Text, [bool]$IsError = $false) {
     return $r
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21267; T = 'Verständliche Fehlermeldungen'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Verständliche Fehlermeldungen
 function Get-AiErrorText([int]$Status, [string]$Body, [string]$Message, [string]$Name = 'Anthropic') {
     $apiMsg = ''; $apiType = ''
@@ -21251,6 +21513,7 @@ function Get-AiErrorText([int]$Status, [string]$Body, [string]$Message, [string]
     return ('Unerwartete Antwort von {2} (HTTP {0}).{1}' -f $Status, $det, $Name)
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21301; T = 'HTTP (läuft in Invoke-Bg; UTF-8-Bytes, TLS 1.2, Windows-Prox'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- HTTP (läuft in Invoke-Bg; UTF-8-Bytes, TLS 1.2, Windows-Proxy)
 function Invoke-AiHttp([string]$Method, [string]$Url, [hashtable]$Headers, [byte[]]$Body, [int]$TimeoutSec = 120, [switch]$NoProxy) {
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
@@ -21322,6 +21585,7 @@ function Invoke-AiMessages([string]$Key, [byte[]]$Body, [string]$Url, [string]$V
     return $res
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21372; T = 'Ollama (kostenlose lokale KI) - alles im Hintergrund'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Ollama (kostenlose lokale KI) - alles im Hintergrund
 function Get-OllamaExe {
     foreach ($c in @((Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe'), (Join-Path $env:ProgramFiles 'Ollama\ollama.exe'))) { if ($c -and (Test-Path -LiteralPath $c)) { return $c } }
@@ -21374,6 +21638,7 @@ function Get-OllamaSuggestedModel {
     return 'qwen3:4b'
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21424; T = 'KI 13.9: Daten für die Lese-Werkzeuge (alles nur lesen)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- KI 13.9: Daten für die Lese-Werkzeuge (alles nur lesen)
 $AiBugChecks = @{
     0x0A = 'IRQL_NOT_LESS_OR_EQUAL (meist fehlerhafter Treiber)'; 0x1A = 'MEMORY_MANAGEMENT (Arbeitsspeicher oder Treiber)'; 0x1E = 'KMODE_EXCEPTION_NOT_HANDLED (Treiber)'
@@ -21511,6 +21776,7 @@ function ConvertTo-AiSpeechText([string]$Text) {
     return ($t -replace '\s+', ' ').Trim()
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21561; T = 'Verlauf kürzen (Werkzeug-Paare bleiben gültig)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Verlauf kürzen (Werkzeug-Paare bleiben gültig)
 function Test-AiPlainUser($Msg) {
     if (-not $Msg -or [string]$Msg.role -ne 'user') { return $false }
@@ -21537,6 +21803,7 @@ function Limit-AiHistory([object[]]$Messages, [int]$MaxChars = 48000) {
     return , $aiList
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21587; T = 'Verbrauch je Monat (Token aus dem usage-Feld)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Verbrauch je Monat (Token aus dem usage-Feld)
 function Get-AiUsageFile([string]$Dir) { Join-Path (Join-Path $Dir 'Assistant') 'usage.json' }
 function Get-AiUsage([string]$File, [string]$Month = '') {
@@ -21572,6 +21839,7 @@ function Test-AiLimitReached($Usage, [long]$Limit) {
     return (([double]$Usage.In + [double]$Usage.Out) -ge [double]$Limit)
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21622; T = 'API-Schlüssel (DPAPI, je PC eigene Datei - auch portabel auf'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- API-Schlüssel (DPAPI, je PC eigene Datei - auch portabel auf dem Stick)
 function Get-AiKeyFile([string]$Dir, [string]$Provider = 'anthropic') {
     $pc = $env:COMPUTERNAME; if (-not $pc) { $pc = [Environment]::MachineName }
@@ -21622,6 +21890,7 @@ function Remove-AiKey([string]$Dir, [string]$Provider = 'anthropic') {
     }
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21672; T = 'Datenschutz: offensichtliche Geheimnisse vor dem Senden unke'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Datenschutz: offensichtliche Geheimnisse vor dem Senden unkenntlich machen
 function Protect-AiText([string]$Text) {
     if (-not $Text) { return '' }
@@ -21640,6 +21909,7 @@ function Limit-AiText([string]$Text, [int]$Max = 6000) {
     return $Text.Substring(0, $half) + "`n[... gekürzt ...]`n" + $Text.Substring($Text.Length - $half)
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21690; T = 'Protokoll-Zusammenfassung (letzter Lauf)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Protokoll-Zusammenfassung (letzter Lauf)
 function Get-AiLogSummary([string]$LogDir, [int]$TailLines = 12, [int]$MaxIssues = 15) {
     if (-not $LogDir -or -not (Test-Path -LiteralPath $LogDir)) { return '' }
@@ -21658,6 +21928,7 @@ function Get-AiLogSummary([string]$LogDir, [int]$TailLines = 12, [int]$MaxIssues
     return (Protect-AiText $sb.ToString().TrimEnd())
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21708; T = 'System-Prompt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- System-Prompt
 function Get-AiFeatureText([string[]]$Pages, [object[]]$Chapters) {
     $sb = New-Object Text.StringBuilder
@@ -21744,6 +22015,7 @@ function New-AiClaudeAiText([string]$Question, [string]$ContextText, [object[]]$
     return $sb.ToString().TrimEnd()
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21794; T = 'Markdown-light (fett, kursiv, Inline-Code, Listen, Codeblöck'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Markdown-light (fett, kursiv, Inline-Code, Listen, Codeblöcke, Überschriften)
 function ConvertFrom-AiInline([string]$Text) {
     $runs = [System.Collections.Generic.List[object]]::new()
@@ -21867,6 +22139,7 @@ if ($Install) {
     return
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21917; T = 'Aufruf über Verknüpfung oder Anmelde-Aufgabe (ohne Oberfläch'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Aufruf über Verknüpfung oder Anmelde-Aufgabe (ohne Oberfläche, ohne Admin-Rechte)
 if ($Monitor -or $DeskArrange -or $Topology) {
     $cliLog = Join-Path $env:TEMP 'PCPflege_Monitor.log'
@@ -21894,6 +22167,7 @@ if ($Monitor -or $DeskArrange -or $Topology) {
 }
 
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21944; T = 'Geplante Komplettsicherung (Aufgabe "PC-Tools Komplettsicher'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Geplante Komplettsicherung (Aufgabe "PC-Tools Komplettsicherung", PCPflege.ps1 -FullBackup)
 if ($FullBackup) {
     $cfg = Read-PflegeConfig
@@ -21917,6 +22191,7 @@ if ($FullBackup) {
     if ([string]$Script:FbLastResult -eq 'Fehler') { exit 1 }
     exit 0
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 21967; T = 'Geplante Datensicherung (Aufgabe "PC-Tools Sicherung")'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Geplante Datensicherung (Aufgabe "PC-Tools Sicherung")
 if ($Backup) {
     $cfg = Read-PflegeConfig
@@ -21993,6 +22268,7 @@ if ($Run) {
     Remove-Item $Script:CancelFile -Force -ErrorAction SilentlyContinue
     return
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22043; T = 'Toolbox automatisch aktuell halten (von der Oberfläche als e'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Toolbox automatisch aktuell halten (von der Oberfläche als eigener Hintergrundprozess gestartet)
 if ($TbSync) {
     $cfg = $null; try { $cfg = Read-PflegeConfig } catch { }
@@ -22001,11 +22277,13 @@ if ($TbSync) {
     try { Invoke-TbAutoSync $cfg } catch { }
     return
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22051; T = 'Netzwerk-Dokumentation automatisch (Aufgabe als SYSTEM, wöch'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Netzwerk-Dokumentation automatisch (Aufgabe als SYSTEM, wöchentlich)
 if ($NetDoc) {
     try { Invoke-NdocAuto } catch { }
     return
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22056; T = 'Fernaufträge von "Meine PCs" (Aufgabe als SYSTEM alle 10 Min'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Fernaufträge von "Meine PCs" (Aufgabe als SYSTEM alle 10 Minuten)
 if ($FleetPoll) {
     try { Invoke-HaJobPoll } catch { try { Add-Content (Join-Path (Join-Path $DataDir 'Logs') 'Fernauftraege.log') ('{0:yyyy-MM-dd HH:mm} Home Assistant: {1}' -f (Get-Date), $_.Exception.Message) -Encoding UTF8 } catch { } }
@@ -22013,35 +22291,41 @@ if ($FleetPoll) {
     try { Send-Integrations | Out-Null } catch { }
     return
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22063; T = 'Netzwerk-Notfall im Textfenster (vom USB-Stick: Netzwerk-Not'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Netzwerk-Notfall im Textfenster (vom USB-Stick: Netzwerk-Notfall.cmd)
 if ($NetDiag) {
     if (-not (Test-IsAdmin)) { try { Start-Process powershell.exe -Verb RunAs -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -NetDiag' -f $PSCommandPath) } catch { Write-Host 'Bitte als Administrator starten (Rechtsklick > Als Administrator ausführen).' -ForegroundColor Red; Read-Host 'Enter' }; return }
     try { Invoke-NetDiagConsole } catch { Write-Host ('Fehler: ' + $_.Exception.Message) -ForegroundColor Red; Read-Host 'Enter zum Beenden' }
     return
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22069; T = 'Windows-Reparatur im Textfenster (vom USB-Stick: Windows-Rep'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Windows-Reparatur im Textfenster (vom USB-Stick: Windows-Reparatur.cmd, oder PCPflege.ps1 -WinRepair)
 if ($WinRepair) {
     if (-not (Test-IsAdmin)) { try { Start-Process powershell.exe -Verb RunAs -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -WinRepair' -f $PSCommandPath) } catch { Write-Host 'Bitte als Administrator starten (Rechtsklick > Als Administrator ausführen).' -ForegroundColor Red; Read-Host 'Enter' }; return }
     try { Invoke-WrConsole } catch { Write-Host ('Fehler: ' + $_.Exception.Message) -ForegroundColor Red; Read-Host 'Enter zum Beenden' }
     return
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22075; T = 'Komplett-Reparatur (Komplett-Reparatur.cmd): tiefgreifend, o'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Komplett-Reparatur (Komplett-Reparatur.cmd): tiefgreifend, ohne Rückfragen, mit Super-Log und Neustart - z.B. Surface, auf dem Dienste/Setup nicht mehr starten
 if ($FullRepair) {
     if (-not (Test-IsAdmin)) { try { Start-Process powershell.exe -Verb RunAs -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -FullRepair' -f $PSCommandPath) } catch { Write-Host 'Bitte als Administrator starten (Rechtsklick > Als Administrator ausführen).' -ForegroundColor Red; Read-Host 'Enter' }; return }
     try { Invoke-WrFullRepair } catch { Write-Host ('Fehler: ' + $_.Exception.Message) -ForegroundColor Red; Read-Host 'Enter zum Beenden' }
     return
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22081; T = 'Skript mit eigenem Zertifikat signieren (PCPflege.ps1 -Sign)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Skript mit eigenem Zertifikat signieren (PCPflege.ps1 -Sign) - verändert NICHT das Vertrauen des PCs
 if ($Sign) {
     try { Invoke-PflegeSign $SignOpts } catch { Write-Host ('Fehler: ' + $_.Exception.Message) -ForegroundColor Red; Read-Host 'Enter zum Beenden' }
     return
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22086; T = 'Netzwerk-Tiefenanalyse (Netzwerk-Tiefenanalyse.cmd): alle Da'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Netzwerk-Tiefenanalyse (Netzwerk-Tiefenanalyse.cmd): alle Daten in eine ZIP-Datei
 if ($NetDeep) {
     if (-not (Test-IsAdmin)) { try { Start-Process powershell.exe -Verb RunAs -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -NetDeep{1}' -f $PSCommandPath, $(if ($DeepOpts) { ' -DeepOpts "' + $DeepOpts + '"' } else { '' })) } catch { Write-Host 'Bitte als Administrator starten.' -ForegroundColor Red; Read-Host 'Enter' }; return }
     try { Invoke-NetDeepConsole $DeepOpts } catch { Write-Host ('Fehler: ' + $_.Exception.Message) -ForegroundColor Red; Read-Host 'Enter zum Beenden' }
     return
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22092; T = 'Erster Start nach vollautomatischer Windows-Installation (vo'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Erster Start nach vollautomatischer Windows-Installation (vom USB-Stick)
 if ($FirstLogon) {
     if (-not (Test-IsAdmin)) { try { $null = Start-HiddenPS $PSCommandPath @('-FirstLogon', ('"{0}"' -f $FirstLogon)) -Elevate } catch { }; return }
@@ -22049,14 +22333,17 @@ if ($FirstLogon) {
     return
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22099; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 #  GUI
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22101; T = 'Abschnitt'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # =====================================================================
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
     try { $null = Start-HiddenPS $PSCommandPath -Elevate } catch { }
     return
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22107; T = 'Startschutz (9.3): startet eine neue Version zweimal hintere'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Startschutz (9.3): startet eine neue Version zweimal hintereinander nicht, automatisch zurück auf die Vorversion
 $StartFile = Join-Path $DataDir 'start.json'
 $stPrev = $null; try { $stPrev = Get-Content -LiteralPath $StartFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
@@ -22078,19 +22365,20 @@ try { [ordered]@{ Version = $AppVersion; Fails = $startFails; Ok = $false; Time 
 if (-not $Script:IsPortable -and $PSScriptRoot -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'lite.txt')) -and -not (Test-Path -LiteralPath (Join-Path $DataDir 'lite.txt'))) { try { Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'lite.txt') -Destination (Join-Path $DataDir 'lite.txt') -Force } catch { } }
 
 try {
-    Add-Type -Name ConWin -Namespace PCPflege -MemberDefinition '[DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int n);'
+    Add-CachedType -Name ConWin -Namespace PCPflege -MemberDefinition '[DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int n);'
     [PCPflege.ConWin]::ShowWindow([PCPflege.ConWin]::GetConsoleWindow(), 0) | Out-Null
 } catch { }
 
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 # Eigene App-Kennung: Windows zeigt dann in der Taskleiste das PC-Tools-Logo statt des PowerShell-Symbols
 try {
-    Add-Type -Name AppId -Namespace PCPflege -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);'
+    Add-CachedType -Name AppId -Namespace PCPflege -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);'
     [void][PCPflege.AppId]::SetCurrentProcessExplicitAppUserModelID('RHEDV.PCPflege')
 } catch { }
 
 function Esc([string]$s) { [Security.SecurityElement]::Escape($s) }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22141; T = 'Hell / Dunkel (wie Windows oder fest eingestellt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Hell / Dunkel (wie Windows oder fest eingestellt)
 function Get-ThemeDark {
     $pref = ''; try { $pref = [string](Read-PflegeConfig).Settings.Theme } catch { }
@@ -22173,7 +22461,7 @@ function Convert-ThemeXaml([string]$X) {
     $i = $X.IndexOf('</Window.Resources>'); if ($i -gt 0) { $X = $X.Insert($i, $dark) }
     return $X
 }
-Add-Type -Name Dwm -Namespace PCPflege -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(System.IntPtr h, int attr, ref int val, int size);' -ErrorAction SilentlyContinue
+Add-CachedType -Name Dwm -Namespace PCPflege -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(System.IntPtr h, int attr, ref int val, int size);' -ErrorAction SilentlyContinue
 
 
 function New-CheckRow([string]$Name, [string]$Title, [string]$Desc, [string]$NumName = '', [string]$Pre = 'älter als', [string]$Post = 'Tage') {
@@ -22304,6 +22592,7 @@ function New-TabHeader([string]$Glyph, [string]$Text) {
 "@
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22354; T = 'Ninite-Katalog (Kategorie|/select-Name|Beschreibung)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Ninite-Katalog (Kategorie|/select-Name|Beschreibung)
 $NiniteCatalog = @'
 Browser|Brave|Privacy Browser
@@ -22579,6 +22868,7 @@ Laufzeiten: Java|JDK (Amazon Corretto) x64 21|Amazon Corretto JDK 21, 64-bit
 '@
 
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22629; T = 'Geräteprofile (n: = Ninite, w: = winget-ID|Anzeigename, führ'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Geräteprofile (n: = Ninite, w: = winget-ID|Anzeigename, führendes - = nicht vorausgewählt)
 $DeviceProfiles = @(
     [ordered]@{ Key = 'Basis'; Name = 'Basis-PC'; Glyph = 0xE80F; Color = '#64748B'; Desc = 'Das Nötigste für jeden Rechner: Browser, PDF, Entpacken, Videos.'
@@ -22645,8 +22935,10 @@ $DeviceProfiles = @(
                  '-w:Microsoft.RemoteDesktopClient|Remotedesktop-Client', '-w:Microsoft.PowerShell|PowerShell 7', '-w:Microsoft.WindowsTerminal|Windows Terminal') }
 )
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22695; T = 'Seiten'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Seiten
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22697; T = 'Tabellen (DataGrid) - Spalten: Überschrift|Bindung|Breite[|'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Tabellen (DataGrid) - Spalten: 'Überschrift|Bindung|Breite[|Sortierfeld]'
 function New-DataGrid([string]$Name, [string[]]$Cols, [string]$Extra = '') {
     $c = foreach ($col in $Cols) {
@@ -22676,6 +22968,7 @@ function New-White([string]$Inner, [string]$Extra = '') {
     '<Border Background="White" CornerRadius="10" BorderBrush="#E2E7F0" BorderThickness="1" Padding="4" {0}>{1}</Border>' -f $Extra, $Inner
 }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22726; T = 'Übersicht: zusätzliche Karten'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Übersicht: zusätzliche Karten
 $pageOverviewHw = (New-Card 'Auslastung' @(
         (New-InfoRow 'Jetzt' 'InfoLoad'))) +
@@ -22697,6 +22990,7 @@ $pageOverviewHw = (New-Card 'Auslastung' @(
         (New-InfoRow 'Installiert am' 'InfoInstalled'),
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnInfoCopy" Content="Alle Infos kopieren" Style="{StaticResource Sec}"/><Button x:Name="BtnInfoRefresh" Content="Neu einlesen" Style="{StaticResource Sec}"/></WrapPanel>'))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22747; T = 'Task-Manager'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Task-Manager
 function New-Tile([string]$Key, [string]$Title, [string]$Color) {
 @"
@@ -22728,6 +23022,7 @@ $pageTm = @"
 </Grid>
 "@
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22778; T = 'Fehlerdaten'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Fehlerdaten
 Add-StartMark 'Grundlagen geladen'
 $pageDiag = New-Page 'Fehlerdaten' 'Zeigt, was auf diesem PC zuletzt schiefging (Bluescreens, Abstürze, Hardware- und Datenträgerfehler), und sammelt auf Knopfdruck alle wichtigen Protokolle in einer ZIP-Datei - zum Auswerten oder Weitergeben.' ((New-Card 'Letzte Probleme' @(
@@ -22759,6 +23054,7 @@ $pageDiag = New-Page 'Fehlerdaten' 'Zeigt, was auf diesem PC zuletzt schiefging 
         (New-TextRow 'Diag_Target' 'Speicherort der ZIP-Datei' 'Leer lassen = Desktop' 'BtnDiagBrowse'),
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnDiagRun" Content="Fehlerdaten jetzt sammeln"/><Button x:Name="BtnDiagOpen" Content="Letzte ZIP-Datei zeigen" Style="{StaticResource Sec}"/></WrapPanel>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22809; T = 'Computerverwaltung'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Computerverwaltung
 $subTabStyle = @'
 <TabControl.Resources>
@@ -22915,6 +23211,7 @@ $pageAdmin = @"
 "@
 
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22965; T = 'Treiber'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Treiber
 $pageDrv = New-Page 'Treiber' 'Zeigt alle Treiber dieses PCs mit Version, Datum und Zustand und bringt sie auf den neuesten Stand - Grafik direkt bei NVIDIA und Intel, alles andere über Windows Update (inkl. optionaler Treiber) und das Hersteller-Tool (HP, Dell, Lenovo).' ((New-Card 'Treiber-Optimierung mit einem Klick' @(
         '<TextBlock Text="Ein Klick, keine Rückfragen - PC-Tools erledigt alles selbst: Wiederherstellungspunkt, Treiber sichern, alte unbenutzte Treiberpakete entfernen, alle Treiber aus Windows Update, Hersteller-Tool (Dell, HP, Lenovo, Fujitsu - wird bei Bedarf automatisch installiert) mit BIOS und Firmware, Grafik direkt von NVIDIA und Intel, Intel WLAN und Bluetooth, Treiber für Geräte mit Problem, Hardware neu erkennen. Der PC wird nie von selbst neu gestartet." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>',
@@ -22947,6 +23244,7 @@ $pageDrv = New-Page 'Treiber' 'Zeigt alle Treiber dieses PCs mit Version, Datum 
         '<TextBlock x:Name="DrvDetail" Text="" Foreground="#475569" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>',
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnDrvReload" Content="Neu einlesen" Style="{StaticResource Sec}"/><Button x:Name="BtnDrvWeb" Content="Treiber im Web suchen" Style="{StaticResource Sec}"/><Button x:Name="BtnDrvCopyId" Content="Hardware-ID kopieren" Style="{StaticResource Sec}"/><Button x:Name="BtnDrvCsv" Content="Liste speichern (CSV)" Style="{StaticResource Sec}"/><Button x:Name="BtnDrvBackup" Content="Alle Treiber sichern" Style="{StaticResource Sec}"/><Button x:Name="BtnDrvAddFolder" Content="Treiber aus Ordner installieren ..." Style="{StaticResource Sec}"/><Button x:Name="BtnDrvScanHw" Content="Nach geänderter Hardware suchen" Style="{StaticResource Sec}"/></WrapPanel>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 22997; T = 'Windows und Office'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Windows und Office
 $pageMedia = New-Page 'Windows und Office' 'Aktuelles Windows 11 (auch Insider) als ISO holen oder direkt als Upgrade installieren, Office installieren oder als Offline-Paket laden - und alles zusammen auf einen USB-Stick packen.' ((New-Card 'Windows 11 als ISO' @(
         '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>' +
@@ -22977,6 +23275,7 @@ $pageMedia = New-Page 'Windows und Office' 'Aktuelles Windows 11 (auch Insider) 
         '<CheckBox x:Name="UsbToken" Content="Mit Update-Zugang (Nur-Lesen-Token) - Stick dann nicht aus der Hand geben" Margin="21,2,0,8"/>',
         '<WrapPanel><Button x:Name="BtnUsbBuild" Content="Stick neu erstellen (löscht den Stick!)"/><Button x:Name="BtnUsbPortable" Content="Nur PC-Tools portabel auf den Stick kopieren" Style="{StaticResource Sec}"/></WrapPanel>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 23027; T = 'Neustart, Herunterfahren, BIOS'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Neustart, Herunterfahren, BIOS
 $pagePower = New-Page 'Neustart und BIOS' 'Neu starten, herunterfahren, ins UEFI/BIOS, in die erweiterten Startoptionen oder den abgesicherten Modus - und einmalig von USB-Stick, Netzwerk oder einem anderen System starten. Vor jeder Aktion kommt eine Rückfrage.' ((New-Card 'Zustand' @(
         (New-InfoRow 'Startmodus' 'PwrMode'),
@@ -22992,6 +23291,7 @@ $pagePower = New-Page 'Neustart und BIOS' 'Neu starten, herunterfahren, ins UEFI
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnBootOnce" Content="Einmal davon starten (Neustart)"/><Button x:Name="BtnBootRefresh" Content="Einträge neu einlesen" Style="{StaticResource Sec}"/><Button x:Name="BtnBootMsconfig" Content="Systemkonfiguration (msconfig)" Style="{StaticResource Sec}"/></WrapPanel>')))
 
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 23042; T = 'Fehlersuche und Reparatur'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Fehlersuche und Reparatur
 $pageRepair = New-Page 'Fehlersuche und Reparatur' 'Erst suchen, dann gezielt reparieren: Die Fehlersuche prüft Windows, Datenträger, Updates, Netzwerk, Dienste, Geräte und Sicherheit und schlägt die passenden Reparaturen vor. Alles läuft im Hintergrund und steht im Protokoll.' ((New-Card '1. Fehlersuche' @(
         '<TextBlock Text="Dauert etwa eine Minute und ändert nichts am PC." Foreground="#6B7890" FontSize="12" Margin="0,0,0,8"/>',
@@ -23031,6 +23331,7 @@ $pageRepair = New-Page 'Fehlersuche und Reparatur' 'Erst suchen, dann gezielt re
         '<TextBlock Text="Wenn nichts mehr hilft: Windows über Windows Update neu aufspielen oder mit einer ISO reparieren - Programme und Dateien bleiben erhalten." Foreground="#6B7890" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>',
         '<WrapPanel x:Name="RepTools"/>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 23081; T = 'Individualisieren'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Individualisieren
 function New-TagCombo([string]$Name, [string[]]$Items, [int]$Width = 200, [string]$Extra = '') {
     '<ComboBox x:Name="{0}" Width="{1}" Margin="0,0,10,6" VerticalContentAlignment="Center" {3}>{2}</ComboBox>' -f $Name, $Width, (($Items | ForEach-Object { $p = $_ -split '\|', 2; '<ComboBoxItem Content="{0}" Tag="{1}"/>' -f (Esc $p[0]), (Esc $p[1]) }) -join ''), $Extra
@@ -23103,6 +23404,7 @@ $pageCustom = New-Page 'Laptop / PC individualisieren' 'Alles, was man an einem 
         '<StackPanel x:Name="CuBiosList"/>',
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnBiosApply" Content="Geänderte Einstellungen übernehmen" IsEnabled="False"/></WrapPanel>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 23153; T = 'Sicherheit'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Sicherheit
 $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf einen Blick - prüfen, einzeln ein- und ausschalten und bei Bedarf einen anderen Virenschutz installieren.' ((New-Card 'Sicherheitsstatus' @(
         '<Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>',
@@ -23157,9 +23459,10 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
         '<TextBlock Text="Kostenpflichtig (Testversion oder Kauf beim Hersteller)" FontWeight="SemiBold" FontSize="14" Margin="0,10,0,4"/>',
         '<WrapPanel x:Name="AvPaid"/>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
-    'Version 15.9: Neu auf der Seite Tuning: Hersteller-Werkzeuge - PC-Tools erkennt Dell Command | Update, HP CMSL, Lenovo System Update und Lenovo Vantage, fragt einmal, ob sie für bessere Optimierung installiert werden sollen, und holt darüber Treiber, Firmware und BIOS direkt vom Hersteller (ohne automatischen Neustart, BitLocker wird beim BIOS-Update ausgesetzt). Legion-Leistungsmodus (Leise/Ausgewogen/Leistung, experimentell). Neu: Temperatur- und Drosselungs-Wächter - erkennt, ob der Prozessor wegen Hitze oder Netzteil gebremst wird, zählt Firmware-Drosselungen der letzten 7 Tage, zeigt Mainboard- und SSD-Temperaturen und stellt die Kühlung im BIOS auf Leistung. "Startzeit messen" zeigt jetzt den Verlauf der letzten 15 Starts mit Trend und den Programmen, die den Start bremsen.',
+    'Version 15.9: Neu auf der Seite Tuning: Hersteller-Werkzeuge - PC-Tools erkennt Dell Command | Update, HP CMSL, Lenovo System Update und Lenovo Vantage, fragt einmal, ob sie für bessere Optimierung installiert werden sollen, und holt darüber Treiber, Firmware und BIOS direkt vom Hersteller (ohne automatischen Neustart, BitLocker wird beim BIOS-Update ausgesetzt). Legion-Leistungsmodus (Leise/Ausgewogen/Leistung, experimentell). Neu: Temperatur- und Drosselungs-Wächter - erkennt, ob der Prozessor wegen Hitze oder Netzteil gebremst wird, zählt Firmware-Drosselungen der letzten 7 Tage, zeigt Mainboard- und SSD-Temperaturen und stellt die Kühlung im BIOS auf Leistung. "Startzeit messen" zeigt jetzt den Verlauf der letzten 15 Starts mit Trend und den Programmen, die den Start bremsen. PC-Tools startet schneller: Die eingebauten C#-Hilfsteile werden nur noch beim ersten Start übersetzt und danach aus einem geschützten Zwischenspeicher geladen (nur Administratoren dürfen dort schreiben).'
     'Version 15.8: Neu: Akku-Pflege mit einem Klick (Seite Akku und Energie): Ladegrenze 80 %, 60 % oder 100 % direkt über die Schnittstelle des Herstellers - ThinkPad über Lenovos offizielles Werkzeug (geladen von lenovo.com, nur mit gültiger Lenovo-Signatur), Dell und HP über das BIOS, Framework über framework_tool; ASUS und Acer experimentell nach Rückfrage. Expertenmodus ThinkPad: Ladeschwellen direkt über den Lenovo-Energietreiber (inoffiziell, mit Warnhinweisen). Neu: Akku-Kalibrier-Assistent - führt durch Laden, Entladen und Wiederladen, merkt sich den Stand auch über Neustarts, stellt Ladegrenze und Energieoptionen danach zurück und zeigt die Kapazität vorher/nachher. Neu: "BIOS/UEFI optimieren" (Seite BIOS-Einstellungen, Lenovo/HP/Dell): Vorschläge passend zum Gerät für schnellen Start, volle Leistung, Virtualisierung und Sicherheit, dazu Experten-Einstellungen (C-States, ASPM, XMP, Resizable BAR, Lüfter) mit Warnhinweisen - alles mit Vorschau, BitLocker-Schutz und Rückgängig. Neu für Experten: Embedded Controller (EC) auslesen und schreiben - erst nach doppelter Freischaltung mit Warnhinweisen, über den signierten Open-Source-Treiber PawnIO (den du selbst installierst; bewusst nicht WinRing0, das als HackTool gemeldet wird), jede Änderung protokolliert und rückgängig machbar.',
     'Version 15.7.2: Neu: Mit dem Finger scrollen - auf Touchscreens (z.B. ThinkPad T490, Surface) lassen sich jetzt alle Seiten, Listen, Tabellen und Fenster von PC-Tools per Wischen verschieben, mit Schwung und ohne dass das Fenster am Listenende wackelt. Schieberegler, Bildlaufleisten und Eingabefelder bleiben per Finger normal bedienbar.',
     'Version 15.7.1: Behoben: Der Zustands-Score meldete bei manchen Laptops (z.B. ThinkPad T490) "kein Akku (Desktop-PC)", obwohl ein Akku verbaut ist. PC-Tools fragt den Akku jetzt über drei Wege ab (Windows-Akkudaten mit längerer Wartezeit, Win32_Battery und den Windows-Akkubericht) und zeigt die Kapazität in Wh. Laptops werden nie mehr als Desktop-PC bezeichnet.',
@@ -23516,6 +23819,7 @@ function New-ManualXaml {
 }
 $pageManual = New-Page 'Handbuch' ('Alle Funktionen von PC-Tools {0} verständlich erklärt - mit Tipps aus der Praxis. Das Handbuch wird mit jeder neuen Version ergänzt.' -f $AppVersion) ('<StackPanel x:Name="ManRoot">' + (New-ManualXaml) + '</StackPanel>')
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 23566; T = 'Meine PCs, Änderungen, Gerätezustand'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Meine PCs, Änderungen, Gerätezustand
 $pageFleet = New-Page 'Meine PCs' 'Alle PCs mit PC-Tools auf einen Blick: Jeder PC legt nach jeder Pflege (und beim Öffnen von PC-Tools) seinen Zustand in einem gemeinsamen Ordner ab - z.B. auf dem NAS. Dazu Benachrichtigungen aufs Handy, wenn etwas rot wird.' ((New-Card 'Übersicht aller PCs' @(
         '<TextBlock x:Name="FleetInfo" Text="" FontWeight="SemiBold" Foreground="#1F2A44" Margin="0,0,0,8" TextWrapping="Wrap"/>',
@@ -23554,6 +23858,7 @@ $pageHealth = New-Page 'Gerätezustand und Startzeit' 'Wie sich Akku, SSD, Speic
         (New-White (New-DataGrid 'BootSlow' @('Art|Kind|110', 'Name|Name|*', 'Bremst im Schnitt|AvgText|150|Avg', 'Wie oft|Count|80', 'Zuletzt|Last|100') 'Height="230"')),
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnBootDelay" Content="Gewählten Dienst verzögert starten" Style="{StaticResource Sec}"/><Button x:Name="BtnBootAutostart" Content="Autostart aufräumen" Style="{StaticResource Sec}"/><Button x:Name="BtnBootFast" Content="Schnellstart-Einstellung" Style="{StaticResource Sec}"/><Button x:Name="BtnBootTimeRefresh" Content="Neu einlesen" Style="{StaticResource Sec}"/></WrapPanel>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 23604; T = 'Apps entfernen, Datenschutz, Netzwerk, Speicherplatz'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Apps entfernen, Datenschutz, Netzwerk, Speicherplatz
 $pageDebloat = New-Page 'Apps entfernen' 'Vorinstallierte Werbe-Apps, Spiele, Probeversionen und Microsoft-Extras mit einem Klick loswerden. Neue Benutzerkonten bekommen sie auf Wunsch auch nicht mehr. Nützliche Hersteller-Apps (Vantage, Support Assistant) sind nie vorausgewählt.' ((New-Card 'Schnellwahl' @(
         '<WrapPanel><Button x:Name="BtnBloat1" Content="Vorsichtig: Werbung und Spiele" Style="{StaticResource Sec}"/><Button x:Name="BtnBloat2" Content="Empfohlen: + Microsoft-Extras"/><Button x:Name="BtnBloat3" Content="Radikal: + Xbox, Smartphone-Link, Outlook neu ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBloatNone" Content="Auswahl leeren" Style="{StaticResource Sec}"/></WrapPanel>',
@@ -23664,6 +23969,7 @@ $pageLic = New-Page 'Lizenzen' 'Alle Lizenzen dieses PCs an einem Ort: Windows-S
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnLicVAdd" Content="Hinzufügen"/><Button x:Name="BtnLicVShow" Content="Schlüssel anzeigen" Style="{StaticResource Sec}"/><Button x:Name="BtnLicVCopy" Content="Kopieren" Style="{StaticResource Sec}"/><Button x:Name="BtnLicVSaveFile" Content="Datei speichern unter ..." Style="{StaticResource Sec}"/><Button x:Name="BtnLicVDel" Content="Entfernen" Style="{StaticResource Sec}"/></WrapPanel>',
         '<WrapPanel Margin="0,4,0,0"><TextBlock Text="Kennwort für Export/Import:" VerticalAlignment="Center" Margin="0,0,8,8"/><PasswordBox x:Name="LicVPwd" Width="200" Padding="4,3" Margin="0,0,10,8"/><Button x:Name="BtnLicVExport" Content="Für Umzug exportieren ..." Style="{StaticResource Sec}"/><Button x:Name="BtnLicVImport" Content="Import ..." Style="{StaticResource Sec}"/><Button x:Name="BtnLicReport" Content="Lizenzübersicht als Textdatei" Style="{StaticResource Sec}"/></WrapPanel>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 23714; T = 'Datensicherung'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Datensicherung
 $pageBackup = New-Page 'Datensicherung' 'Eigene Dateien regelmäßig auf eine externe Festplatte oder ein NAS sichern, ein komplettes Systemabbild des PCs erstellen und alles wieder zurückholen. Die Sicherung läuft im Hintergrund, auch automatisch nach Zeitplan.' ((New-Card 'Was wird gesichert' @(
         '<TextBlock Text="Ordner, die gesichert werden. Liegen Ordner schon auf dem NAS (umgeleitete Benutzerordner), sichert man sie besser auf eine externe Festplatte." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>',
@@ -23702,6 +24008,7 @@ $pageBackup = New-Page 'Datensicherung' 'Eigene Dateien regelmäßig auf eine ex
         '<StackPanel Orientation="Horizontal" Margin="0,6,0,0"><CheckBox x:Name="BkRestoreOther" Content="In anderen Ordner wiederherstellen:" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBox x:Name="BkRestoreTarget" Width="360" Padding="4,3"/><Button x:Name="BtnBkRestoreTarget" Content="..." Style="{StaticResource Sec}" Padding="10,3" Margin="6,0,0,0"/></StackPanel>',
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnBkRestore" Content="Ausgewählte wiederherstellen" IsEnabled="False"/></WrapPanel>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 23752; T = 'PC-Umzug'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- PC-Umzug
 $migSettingsXaml = ($MigSettingDefs.Keys | ForEach-Object { '<CheckBox Content="{0}" Tag="{1}" IsChecked="True" Width="330" Margin="0,3"/>' -f (Esc $MigSettingDefs[$_]), $_ }) -join ''
 $pageMigrate = New-Page 'PC-Umzug' 'Vom alten auf den neuen PC: Daten, Einstellungen und die Liste der installierten Programme in ein Umzugspaket packen (externe Festplatte, USB-Stick oder NAS) und auf dem neuen PC mit einem Klick zurückspielen - die Programme werden dabei automatisch neu installiert.' ((New-Card '1. Alter PC: Umzugspaket erstellen' @(
@@ -24297,6 +24604,7 @@ $pageSched = New-Page 'Zeitplan' 'Automatische Pflege als geplante Aufgabe (läu
     '<WrapPanel><Button x:Name="BtnSchedule" Content="Zeitplan übernehmen"/></WrapPanel>')
 
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24347; T = 'Version 7: neue Seiten'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Version 7: neue Seiten
 function Add-PageCards([string]$Page, [string]$Cards) { $i = $Page.LastIndexOf('</StackPanel>'); return $Page.Insert($i, $Cards) }
 function New-StepHead([string]$No, [string]$Title, [string]$Name, [string]$Color = '#2D7FF9', [bool]$On = $true) {
@@ -24320,6 +24628,7 @@ function New-Hint([string]$Text) { '<TextBlock Text="{0}" Foreground="#6B7890" F
 function New-StatTile([string]$Name, [string]$Label, [string]$Color) { '<Border Width="200" Margin="0,0,12,12" Padding="16,12" CornerRadius="12" Background="{2}"><StackPanel><TextBlock x:Name="{0}" Text="-" FontSize="30" FontWeight="Bold" Foreground="#FFFFFF"/><TextBlock Text="{1}" Foreground="#FFFFFF" Opacity="0.92" TextWrapping="Wrap"/></StackPanel></Border>' -f $Name, (Esc $Label), $Color }
 $comboMin = { param($n, $vals, $sel) '<ComboBox x:Name="{0}" Width="140" HorizontalAlignment="Left" SelectedIndex="{2}">{1}</ComboBox>' -f $n, (($vals | ForEach-Object { '<ComboBoxItem Content="{0}"/>' -f (Esc $_) }) -join ''), $sel }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24370; T = 'Einrichtungs-Assistent'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Einrichtungs-Assistent
 $pageWizard = New-Page 'Einrichtungs-Assistent' 'Einen neuen oder frisch installierten PC in einem Durchgang komplett einrichten: Name, Region, Energie, Datenschutz, Apps entfernen, Programme, Treiber, Updates (mit automatischen Neustarts), Konten, Netzlaufwerke, Drucker, Einstellungen vom alten PC, BitLocker und Sorgenfrei-Modus. Jeden Schritt einzeln an- oder abwählen - am Ende gibt es ein Einrichtungsprotokoll als PDF.' (
     ('<Border CornerRadius="16" Padding="22,16" Margin="0,0,4,16" Background="{StaticResource HeroGrad}"><StackPanel><TextBlock Text="So funktioniert es" Foreground="#FFFFFF" FontSize="17" FontWeight="SemiBold"/>' +
@@ -24406,6 +24715,7 @@ $pageWizard = New-Page 'Einrichtungs-Assistent' 'Einen neuen oder frisch install
         '<TextBlock x:Name="WizSummary" TextWrapping="Wrap" Foreground="#1F2A44" Margin="0,0,0,10"/>',
         '<WrapPanel><Button x:Name="BtnWizStart" Content="Alles einrichten"/><Button x:Name="BtnWizSave" Content="Als Vorlage speichern ..." Style="{StaticResource Sec}"/><Button x:Name="BtnWizLoad" Content="Vorlage laden ..." Style="{StaticResource Sec}"/><Button x:Name="BtnWizStick" Content="Für automatische Windows-Installation verwenden" Style="{StaticResource Sec}"/><Button x:Name="BtnWizCheck" Content="Danach: Neugerät-Check" Style="{StaticResource Sec}"/></WrapPanel>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24456; T = 'Neugerät-Check'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Neugerät-Check
 $pageCheck = New-Page 'Neugerät-Check' 'Neuen (oder gebrauchten) PC in den ersten Tagen gründlich prüfen - solange Rückgabe und Umtausch noch einfach sind: Bildschirm, Tastatur, Kamera, Mikrofon, Lautsprecher, Anschlüsse, WLAN und Bluetooth, Akku, SSD, Arbeitsspeicher und ein Belastungstest mit Temperaturen. Am Ende gibt es einen Prüfbericht.' (
     ('<Border CornerRadius="16" Padding="22,16" Margin="0,0,4,16" Background="{StaticResource HeroGrad}"><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>' +
@@ -24418,6 +24728,7 @@ $pageCheck = New-Page 'Neugerät-Check' 'Neuen (oder gebrauchten) PC in den erst
         '<TextBox x:Name="ChkLog" Height="220" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Padding="8"/>',
         '<WrapPanel Margin="0,10,0,0"><Button x:Name="BtnChkReport" Content="Prüfbericht als PDF ..."/><Button x:Name="BtnChkAuto" Content="Alle automatischen Tests starten" Style="{StaticResource Sec}"/><Button x:Name="BtnChkReset" Content="Neu beginnen" Style="{StaticResource Sec}"/><Button x:Name="BtnChkWarranty" Content="Garantie prüfen" Style="{StaticResource Sec}"/></WrapPanel>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24468; T = 'Automatische Windows-Installation (Antwortdatei)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Automatische Windows-Installation (Antwortdatei)
 $pageUnattend = New-Page 'Automatische Installation' 'Einen Windows-USB-Stick so vorbereiten, dass die Installation ohne Fragen durchläuft: deutsche Sprache und Tastatur, lokales Konto ohne Zwang zum Microsoft-Konto, keine Werbe-Apps, Datenschutz-Fragen übersprungen. Nach der ersten Anmeldung richtet sich PC-Tools selbst ein und führt den Einrichtungs-Assistenten mit deinen Einstellungen aus.' (
     (New-Card '1. Windows-Installation' @(
@@ -24444,6 +24755,7 @@ $pageUnattend = New-Page 'Automatische Installation' 'Einen Windows-USB-Stick so
         '<WrapPanel><ComboBox x:Name="UaDrive" Width="360" Margin="0,0,10,8"/><Button x:Name="BtnUaRefresh" Content="Laufwerke neu suchen" Style="{StaticResource Sec}"/><Button x:Name="BtnUaWrite" Content="Auf Stick schreiben"/><Button x:Name="BtnUaSave" Content="Nur autounattend.xml speichern ..." Style="{StaticResource Sec}"/><Button x:Name="BtnUaMedia" Content="Windows-Stick erstellen" Style="{StaticResource Sec}"/></WrapPanel>',
         '<TextBlock x:Name="UaInfo" TextWrapping="Wrap" Foreground="#1F2A44" Margin="0,6,0,0"/>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24494; T = 'Einstellungen übertragen'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Einstellungen übertragen
 $pageWinSet = New-Page 'Einstellungen übertragen' 'Windows so einrichten wie auf dem alten PC: Taskleiste, Startmenü, Explorer, Design und Hintergrund, Maus und Tastatur, Region, Energieplan, WLAN-Profile, Drucker, Netzlaufwerke, Schriftarten, Outlook-Signaturen, Standard-Apps und mehr. Ergänzt den PC-Umzug (der die Dateien und Programme übernimmt).' (
     (New-Card 'Was soll übertragen werden?' @('<WrapPanel x:Name="WsItems"/>', '<WrapPanel Margin="0,6,0,0"><Button x:Name="BtnWsAll" Content="Alle" Style="{StaticResource Sec}"/><Button x:Name="BtnWsNone" Content="Keine" Style="{StaticResource Sec}"/></WrapPanel>')) +
@@ -24456,6 +24768,7 @@ $pageWinSet = New-Page 'Einstellungen übertragen' 'Windows so einrichten wie au
         (New-Hint 'Der Explorer startet danach kurz neu. Standard-Apps kann Windows nur von Hand festlegen - PC-Tools zeigt die Liste und öffnet die passende Einstellung.'))) +
     (New-Card 'Ergebnis' @('<TextBox x:Name="WsLog" Height="160" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Padding="8"/>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24506; T = 'Konten, Laufwerke, Drucker'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Konten, Laufwerke, Drucker
 $pageAccounts = New-Page 'Konten und Netzwerk' 'Benutzerkonten verwalten, Netzlaufwerke (z.B. vom NAS) verbinden, BitLocker einschalten und den Schlüssel sicher ablegen.' (
     (New-Card 'Benutzerkonten' @(
@@ -24473,6 +24786,7 @@ $pageAccounts = New-Page 'Konten und Netzwerk' 'Benutzerkonten verwalten, Netzla
         (New-FieldRow 'Schlüssel zusätzlich speichern in' '<Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox x:Name="AccKeyDir" Padding="4,3"/><Button x:Name="BtnAccKeyDir" Grid.Column="1" Content="..." Style="{StaticResource Sec}" Margin="8,0,0,0"/></Grid>'),
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnAccBlOn" Content="BitLocker einschalten und Schlüssel sichern"/><Button x:Name="BtnAccBlVault" Content="Schlüssel in den Lizenz-Tresor" Style="{StaticResource Sec}"/><Button x:Name="BtnAccBlPage" Content="Alle Laufwerke (Seite Sicherheit)" Style="{StaticResource Sec}"/></WrapPanel>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24523; T = 'Update-Steuerung'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Update-Steuerung
 $pageUpdCtl = New-Page 'Update-Steuerung' 'Selbst bestimmen, wann und welche Windows-Updates kommen: pausieren, Funktionsupdates zurückstellen oder auf einer Windows-Version bleiben, Treiber aus Windows Update ausschließen, Nutzungszeit festlegen, einzelne Updates ausblenden und fehlerhafte Updates wieder entfernen.' (
     (New-Card 'Stand' @((New-InfoRow 'Windows' 'UcBuild'), (New-InfoRow 'Insider-Programm' 'UcInsider'), (New-InfoRow 'Pause' 'UcPause'), (New-InfoRow 'Regeln' 'UcRules'))) +
@@ -24502,6 +24816,7 @@ $pageUpdCtl = New-Page 'Update-Steuerung' 'Selbst bestimmen, wann und welche Win
         '<WrapPanel><Button x:Name="BtnUcHist" Content="Verlauf laden" Style="{StaticResource Sec}"/><Button x:Name="BtnUcUninst" Content="Gewähltes Update deinstallieren ..." Style="{StaticResource Sec}"/><Button x:Name="BtnUcRepair" Content="Windows Update reparieren" Style="{StaticResource Sec}"/></WrapPanel>',
         (New-White (New-DataGrid 'UcHistGrid' @('Datum|Date|130', 'Update|Title|*', 'KB|KB|100', 'Vorgang|Op|110', 'Ergebnis|Result|110', 'Fehlercode|Code|100') 'Height="240"')))))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24552; T = 'Sicherheitslücken'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Sicherheitslücken
 $vulnGrid = '<DataGrid x:Name="VulnGrid" Height="420" SelectionMode="Extended"><DataGrid.RowStyle><Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Style.Triggers>' +
     '<DataTrigger Binding="{Binding Level}" Value="0"><Setter Property="Foreground" Value="#C81E1E"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger>' +
@@ -24517,6 +24832,7 @@ $pageVuln = New-Page 'Sicherheitslücken' 'Findet Programme mit bekannten Sicher
         '<WrapPanel Margin="0,10,0,0"><Button x:Name="BtnVulnFixAll" Content="Alle kritischen und Sicherheitsupdates installieren"/><Button x:Name="BtnVulnUpdate" Content="Gewählte aktualisieren" Style="{StaticResource Sec}"/><Button x:Name="BtnVulnRemove" Content="Gewählte deinstallieren ..." Style="{StaticResource Sec}"/><Button x:Name="BtnVulnWeb" Content="Lücken im Web nachschlagen" Style="{StaticResource Sec}"/></WrapPanel>',
         (New-Hint 'Die Liste bekannter Lücken wird mit jeder Version von PC-Tools erweitert. "Sicherheitsupdate" heißt: Programm mit Internetkontakt (Browser, PDF, Fernwartung, Messenger ...), für das eine neue Version bereitsteht - solche Updates schließen fast immer Lücken.'))))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24567; T = 'Meine PCs: Fernaufträge und Anbindung'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Meine PCs: Fernaufträge und Anbindung
 $fleetExtra = (New-Card 'Fernaufträge an andere PCs' @(
         '<CheckBox x:Name="Fleet_Remote" Content="Dieser PC nimmt Aufträge aus dem gemeinsamen Ordner an (prüft alle 10 Minuten)"/>',
@@ -24537,12 +24853,14 @@ $fleetExtra = (New-Card 'Fernaufträge an andere PCs' @(
         '<TextBlock x:Name="IntInfo" TextWrapping="Wrap" Foreground="#1F2A44" Margin="0,6,0,0"/>'))
 $pageFleet = Add-PageCards $pageFleet $fleetExtra
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24587; T = 'BIOS-Seite: Garantie'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- BIOS-Seite: Garantie
 $pageBios = Add-PageCards $pageBios (New-Card 'Garantie' @(
         (New-InfoRow 'Garantie bis' 'WarEnd'), (New-InfoRow 'Details' 'WarDetails'),
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnWarCheck" Content="Online prüfen (Lenovo)"/><Button x:Name="BtnWarOpen" Content="Garantieseite des Herstellers" Style="{StaticResource Sec}"/><TextBlock Text="Selbst eintragen:" VerticalAlignment="Center" Margin="8,0,6,8"/><DatePicker x:Name="WarDate" Width="140" Margin="0,0,8,8"/><Button x:Name="BtnWarSave" Content="Speichern" Style="{StaticResource Sec}"/></WrapPanel>',
         (New-Hint 'Lenovo lässt sich direkt abfragen. Bei HP, Dell und anderen öffnet sich die Garantieseite (Seriennummer ist schon kopiert) - das Enddatum dann hier eintragen. Die Ampel warnt 60 Tage vor Ablauf, und "Meine PCs" zeigt das Datum für alle PCs.')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24593; T = 'Treiber-Seite: Hersteller-Treiberpaket'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Treiber-Seite: Hersteller-Treiberpaket
 $pageDrv = Add-PageCards $pageDrv (New-Card 'Komplettes Treiberpaket des Herstellers' @(
         (New-Hint 'Ideal direkt nach einer frischen Windows-Installation: Lenovo (SCCM-Paket), HP (Driver Pack) und Dell (Driver Pack) bieten für jedes Firmenmodell ein komplettes Treiberpaket. PC-Tools sucht das passende Paket im offiziellen Katalog, prüft Prüfsumme und Signatur und installiert alle Treiber in einem Schritt - nur passende und neuere werden wirklich übernommen.'),
@@ -24550,6 +24868,7 @@ $pageDrv = Add-PageCards $pageDrv (New-Card 'Komplettes Treiberpaket des Herstel
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnOemPackFind" Content="Passendes Paket suchen" Style="{StaticResource Sec}"/><Button x:Name="BtnOemPackInstall" Content="Treiberpaket installieren"/></WrapPanel>'))
 
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24600; T = 'Drucker und Scanner'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Drucker und Scanner
 $prnGridX = '<DataGrid x:Name="PrnGrid" Height="190"><DataGrid.RowStyle><Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Style.Triggers><DataTrigger Binding="{Binding Bad}" Value="True"><Setter Property="Foreground" Value="#C81E1E"/></DataTrigger></Style.Triggers></Style></DataGrid.RowStyle><DataGrid.Columns>' +
     '<DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="220"/><DataGridTextColumn Header="Zustand" Binding="{Binding State}" Width="130"/><DataGridTextColumn Header="Standard" Binding="{Binding Default}" Width="70"/><DataGridTextColumn Header="Aufträge" Binding="{Binding Jobs}" Width="70"/>' +
@@ -24581,6 +24900,7 @@ $pagePrinter = New-Page 'Drucker und Scanner' 'Drucker und Multifunktionsgeräte
         '<TextBlock x:Name="PrnScanInfo" TextWrapping="Wrap" Foreground="#1F2A44" Text="-"/>',
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnPrnScanApp" Content="Scannen (Windows-Scan-App)" Style="{StaticResource Sec}"/><Button x:Name="BtnPrnWfs" Content="Windows-Fax und -Scan" Style="{StaticResource Sec}"/><Button x:Name="BtnPrnWia" Content="Scanner-Dienst neu starten" Style="{StaticResource Sec}"/></WrapPanel>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24631; T = 'Netzwerk-Sicherheit'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Netzwerk-Sicherheit
 $nsGrid = '<DataGrid x:Name="NsGrid" Height="330" SelectionMode="Extended"><DataGrid.RowStyle><Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Style.Triggers>' +
     '<DataTrigger Binding="{Binding Rank}" Value="0"><Setter Property="Foreground" Value="#C81E1E"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger><DataTrigger Binding="{Binding Rank}" Value="1"><Setter Property="Foreground" Value="#B45309"/></DataTrigger><DataTrigger Binding="{Binding Rank}" Value="3"><Setter Property="Foreground" Value="#15803D"/></DataTrigger>' +
@@ -24604,6 +24924,7 @@ $pageNetSec = New-Page 'Netzwerk-Sicherheit' 'Findet Schwachstellen in deinem He
         (New-Hint 'Diese Anschlüsse sind aus dem Internet erreichbar, weil ein Gerät oder Programm sie über UPnP selbst im Router geöffnet hat. Unbekannte Einträge im Router löschen und UPnP dort am besten ausschalten.'))))
 
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24654; T = 'Treiber- und Update-Seite: Erweiterungen (7.2)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Treiber- und Update-Seite: Erweiterungen (7.2)
 function Add-PageTop([string]$Page, [string]$Xaml) { $i = $Page.IndexOf("    </Grid>`n"); if ($i -lt 0) { $i = $Page.IndexOf("    </Grid>`r`n") }; $j = $Page.IndexOf("`n", $i) + 1; return $Page.Insert($j, $Xaml + "`n") }
 $ucGrid = { param($n, $h) '<DataGrid x:Name="{0}" Height="{1}" SelectionMode="Extended"><DataGrid.RowStyle><Style TargetType="DataGridRow" BasedOn="{{StaticResource {{x:Type DataGridRow}}}}"><Style.Triggers><DataTrigger Binding="{{Binding Hot}}" Value="True"><Setter Property="Foreground" Value="#B45309"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger></Style.Triggers></Style></DataGrid.RowStyle><DataGrid.Columns>' -f $n, $h }
@@ -24650,6 +24971,7 @@ $updTop = ('<WrapPanel Margin="0,0,0,6">' + (New-StatTile 'UpS0' 'Windows-Update
     '<TextBlock Text="Einstellungen für die automatische Pflege" FontSize="18" FontWeight="SemiBold" Foreground="#1F2A44" Margin="0,10,0,10"/>'
 $pageUpd = Add-PageTop $pageUpd $updTop
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24700; T = 'Netzwerk-Diagnose'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Netzwerk-Diagnose
 $ndGridX = '<DataGrid x:Name="NdFindGrid" Height="330"><DataGrid.RowStyle><Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Style.Triggers>' +
     '<DataTrigger Binding="{Binding Rank}" Value="0"><Setter Property="Foreground" Value="#C81E1E"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger><DataTrigger Binding="{Binding Rank}" Value="1"><Setter Property="Foreground" Value="#B45309"/></DataTrigger><DataTrigger Binding="{Binding Rank}" Value="3"><Setter Property="Foreground" Value="#15803D"/></DataTrigger>' +
@@ -24695,6 +25017,7 @@ $pageNetDiag = New-Page 'Netzwerk-Diagnose' 'Tiefe Fehlersuche, wenn ein PC kein
         (New-Hint 'Kopiert PC-Tools portabel auf einen USB-Stick oder in einen Ordner - mit "Netzwerk-Notfall.cmd": auf dem kaputten PC doppelklicken, dann läuft die Diagnose im Textfenster (auch wenn die Oberfläche nicht startet) und der Bericht landet auf dem Stick. Für ein Surface kann gleich das passende Treiberpaket mit auf den Stick (Seite Microsoft Surface).'),
         '<WrapPanel><Button x:Name="BtnNdStick" Content="Portable PC-Tools auf Stick / in Ordner ..."/><Button x:Name="BtnNdConsole" Content="Textmodus hier starten" Style="{StaticResource Sec}"/><Button x:Name="BtnNdSurface" Content="Zur Seite Microsoft Surface" Style="{StaticResource Sec}"/><Button x:Name="BtnNdRescue" Content="Bootfähiger Notfall-Stick ..." Style="{StaticResource Sec}"/></WrapPanel>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24745; T = 'Microsoft Surface'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Microsoft Surface
 $sfKnown = '<DataGrid x:Name="SfKnownGrid" Height="250" HeadersVisibility="Column"><DataGrid.Columns><DataGridTextColumn Header="Problem" Binding="{Binding P}" Width="230"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontWeight" Value="SemiBold"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>' +
     '<DataGridTextColumn Header="Betrifft" Binding="{Binding M}" Width="170"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>' +
@@ -24735,6 +25058,7 @@ $pageSurface = New-Page 'Microsoft Surface' 'Alles für Surface Pro, Laptop, Boo
         (New-Hint 'Surface-App: Akku, Stift-Druck, Tastenbelegung, Garantie und Updates. Surface Diagnostic Toolkit: offizieller Hardwaretest von Microsoft (Akku, Display, Touch, WLAN, Tasten ...).'))) +
     (New-Card 'Bekannte Surface-Probleme und Lösungen' @((New-White $sfKnown))))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24785; T = 'Toolbox und Software-Kiosk (Seiten-XAML)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Toolbox und Software-Kiosk (Seiten-XAML)
 $pageToolbox = New-Page 'Toolbox' 'Bewährte kostenlose Admin- und Diagnose-Werkzeuge - fest eingebaut: PC-Tools lädt sie beim Start automatisch im Hintergrund und hält sie aktuell, direkt vom Hersteller und mit Prüfung der digitalen Signatur. Auf Wunsch auch auf dem USB-Stick für jeden PC dabei.' ((@(
     ('<WrapPanel Margin="0,0,0,4">{0}{1}{2}{3}</WrapPanel>' -f (New-StatTile 'TbStatLoaded' 'Werkzeuge geladen' '#2D7FF9'), (New-StatTile 'TbStatUpd' 'Updates verfügbar' '#EA580C'), (New-StatTile 'TbStatSize' 'Speicherplatz der Toolbox' '#0891B2'), (New-StatTile 'TbStatWg' 'Programme per winget installiert' '#7C3AED')),
@@ -24805,6 +25129,7 @@ $pageKiosk = New-Page 'Software-Kiosk' 'Geräte nach Rolle einrichten: Büro, Re
         '<WrapPanel x:Name="KsCatPanel"/>'
     ))
 )) -join "`n")
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24855; T = 'Übersicht: Karte "Zustands-Score" (mit Ring, Trend, Verlauf '; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Übersicht: Karte "Zustands-Score" (mit Ring, Trend, Verlauf und Bestandteilen)
 $pageScoreCard = @'
 <Border Background="White" CornerRadius="12" Padding="20,16" Margin="0,0,4,16" BorderBrush="#E2E7F0" BorderThickness="1">
@@ -24845,6 +25170,7 @@ $pageScoreCard = @'
 # Karte automatisch unter der Ampel einfügen (die Übersicht wird weiter oben gebaut; $pageAmpel steckt unverändert darin)
 if ($pageOverview -and $pageAmpel -and $pageOverview -notmatch 'x:Name="ScRing"') { $pageOverview = $pageOverview.Replace($pageAmpel, $pageAmpel + $pageScoreCard) }
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24895; T = 'Hardware-Test (Testzentrum mit Prüfprotokoll)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Hardware-Test (Testzentrum mit Prüfprotokoll)
 function New-HwCard([string]$Key, [string]$Glyph, [string]$Color, [string]$Title, [string]$Desc, [string]$Buttons, [string]$Extra = '', [int]$Width = 0, [switch]$NoProgress) {
     $wAttr = if ($Width -gt 0) { ' Width="{0}"' -f $Width } else { '' }
@@ -24949,6 +25275,7 @@ $pageHwTest = New-Page 'Hardware-Test' 'Das Testzentrum prüft Arbeitsspeicher, 
     '</WrapPanel>' +
     (New-Hint 'Tipp für den Gebrauchtkauf: erst den Schnelltest des Datenträgers und den Arbeitsspeicher prüfen (je 2-5 Minuten), dann 5 Minuten Prozessor-Belastung, Akku, Bildschirm, Tastatur und Touch. Am Ende "Prüfprotokoll als PDF" - fertig ist der Nachweis für beide Seiten.'))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 24999; T = 'Notfall-Stick'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Notfall-Stick
 function New-RsStepBadge([string]$No, [string]$Title, [string]$Text) {
     '<Border Background="#26FFFFFF" CornerRadius="12" Padding="14,10" Margin="0,0,12,0" Width="300"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions><Border Width="34" Height="34" CornerRadius="17" Background="#FFFFFF" VerticalAlignment="Top" Margin="0,0,12,0"><TextBlock Text="{0}" FontSize="16" FontWeight="Bold" Foreground="#6D4AE8" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><StackPanel Grid.Column="1"><TextBlock Text="{1}" Foreground="#FFFFFF" FontWeight="SemiBold" FontSize="14"/><TextBlock Text="{2}" Foreground="#FFFFFF" Opacity="0.9" TextWrapping="Wrap" FontSize="12" Margin="0,2,0,0"/></StackPanel></Grid></Border>' -f (Esc $No), (Esc $Title), (Esc $Text)
@@ -25021,6 +25348,7 @@ $pageRescue = New-Page 'Notfall-Stick' 'Ein bootfähiger Reparatur-Stick für de
         (New-White $rsKeysX),
         (New-Hint 'Secure Boot darf an bleiben: Der Stick nutzt den von Microsoft signierten Start-Manager dieses PCs. Meldet ein anderer PC "Secure Boot violation", hat er eine andere Zertifikatsgeneration (Windows UEFI CA 2023 statt PCA 2011) - dann den Stick auf einem aktuellen PC neu erstellen. BitLocker: Im Reparatursystem ist das Windows-Laufwerk gesperrt - den 48-stelligen Wiederherstellungsschlüssel bereithalten (aka.ms/myrecoverykey oder die Schlüssel-Datei von PC-Tools), Menüpunkt B.'))))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 25071; T = 'Fernhilfe'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Fernhilfe
 $FhCategories = @('Internet / WLAN geht nicht', 'Drucker / Scanner', 'PC ist langsam oder hängt', 'Fehlermeldung / Absturz / Bluescreen', 'E-Mail / Outlook', 'Programm installieren oder Update', 'Verdacht auf Virus oder Betrug (Anruf, Pop-up)', 'Passwort / Anmeldung', 'Sonstiges')
 function New-FhTile([string]$Key, [string]$Glyph, [string]$Color, [string]$Title, [string]$Text, [string]$Btn) {
@@ -25072,6 +25400,7 @@ $pageRemote = New-Page 'Fernhilfe' 'Hilfe holen und Hilfe geben: Mit einem Klick
         (New-FieldRow 'Bevorzugtes Programm' (New-Combo 'FhTool' @('Schnellhilfe', 'RustDesk', 'TeamViewer', 'AnyDesk') 200)),
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnFhSave" Content="Speichern"/><Button x:Name="BtnFhNotify" Content="Handy-Benachrichtigung einrichten" Style="{StaticResource Sec}"/><Button x:Name="BtnFhDir" Content="Ordner mit Hilfe-Paketen" Style="{StaticResource Sec}"/></WrapPanel>',
         (New-Hint 'Die Nachricht bei "Hilfe anfordern" geht über die Kanäle aus Meine PCs > Handy-Benachrichtigungen (ntfy, Home Assistant, Chat-Webhook) - auch wenn die automatischen Benachrichtigungen dort ausgeschaltet sind. Ist in Meine PCs ein gemeinsamer Ordner (NAS) eingetragen, landet das Hilfe-Paket zusätzlich dort im Unterordner "Hilfe". Gespeichert in fernhilfe.json im Datenordner.'))))
+$Script:StartDetail.Add([pscustomobject]@{ Z = 25122; T = 'Netzwerk-Werkzeuge und Geräte-Akte (Seiten)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Netzwerk-Werkzeuge und Geräte-Akte (Seiten)
 function New-NtProgress([string]$Bar, [string]$Label) {
     '<StackPanel Margin="0,2,0,8"><ProgressBar x:Name="{0}" Height="6" Minimum="0" Maximum="100" Visibility="Collapsed" Foreground="{{StaticResource AccentGrad}}" Background="#E3E8F2" BorderThickness="0"/><TextBlock x:Name="{1}" Text="" Foreground="#6B7890" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/></StackPanel>' -f $Bar, $Label
@@ -25158,6 +25487,7 @@ $pageNetTools = New-Page 'Netzwerk-Werkzeuge' 'Werkzeuge für das eigene Heim- o
         '<TextBlock Text="UPnP-Portfreigaben (vom Router gemeldet)" FontWeight="SemiBold" Foreground="#1F2A44" Margin="0,8,0,4"/>',
         (New-White (New-DataGrid 'NtRtUpnpGrid' @('Extern|Ext|70', 'Protokoll|Proto|80', 'Ziel im Heimnetz|Int|180', 'Beschreibung|Desc|*', 'Aktiv|On|60') 'Height="150"')))))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 25208; T = 'Geräte-Akte'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Geräte-Akte
 function New-AkField([string]$Label, [string]$Control) {
     '<Grid Margin="0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{0}" Foreground="#475569" VerticalAlignment="Center"/><ContentControl Grid.Column="1">{1}</ContentControl></Grid>' -f (Esc $Label), $Control
@@ -25215,6 +25545,7 @@ $akHist = New-Card 'Verlauf des Gerätezustands' @(
     (New-NtChartBox 'AkHistCanvas' 220))
 $pageDevFile = New-Page 'Geräte-Akte' 'Alles über diesen PC an einem Ort: Hardware, Seriennummer, Windows und Aktivierung, Garantie, Akku und Zustandsverlauf - automatisch ausgelesen. Dazu Kaufdaten, Inventarnummer, Standort und Besitzer, ein Wartungs- und Reparaturbuch sowie Rechnungen und Fotos. Als PDF z.B. für die Versicherung, den Verkauf, die Werkstatt oder die Inventur.' ($akHero + $akHw + $akBuy + $akLog + $akFiles + $akHist)
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 25265; T = 'Windows-Reparatur (Seite, Version 9.1) - braucht $WrCategori'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Windows-Reparatur (Seite, Version 9.1) - braucht $WrCategories, $WrCatalog, $WrProfiles aus dem Hauptteil
 function New-WrStat([string]$Key, [string]$Glyph, [string]$Label) {
     '<Border Width="266" MinHeight="116" Margin="0,0,12,12" Padding="14,12" CornerRadius="14" Background="White" BorderBrush="#E2E7F0" BorderThickness="1"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>' +
@@ -25380,6 +25711,7 @@ $pageWinRepair = New-Page 'Windows-Reparatur' 'Alle Reparaturen, die Windows sel
 
 
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 25430; T = 'Komplettsicherung (Seite)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Komplettsicherung (Seite)
 # kleine Bausteine nur für diese Seite
 function New-FbKpi([string]$Name, [string]$Label, [string]$Glyph, [string]$Color) {
@@ -25511,6 +25843,7 @@ $fbToolsCard = New-Card 'Backup-Programme auf diesem PC' @(
     (New-Hint 'Wer trotzdem ein zusätzliches, kostenloses Backup-Programm möchte (z.B. für einzelne Ordner-Versionierung oder Cloud): empfehlenswert und gratis sind AOMEI Backupper Standard, Veeam Agent für Windows (Free) und Hasleo Backup Suite Free - alle mit Komplett-Abbild, bootfähigem Rettungsmedium und Versionen. Für reine Datei-Versionierung in die Cloud/aufs NAS ist Duplicati (Open Source) gut.'),
     '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnFbToolsScan" Content="Backup-Programme erkennen" Style="{StaticResource Sec}"/><Button x:Name="BtnFbGetAomei" Content="AOMEI Backupper (gratis)" Style="{StaticResource Sec}"/><Button x:Name="BtnFbGetVeeam" Content="Veeam Agent (gratis)" Style="{StaticResource Sec}"/><Button x:Name="BtnFbGetHasleo" Content="Hasleo (gratis)" Style="{StaticResource Sec}"/><Button x:Name="BtnFbGetDuplicati" Content="Duplicati (Open Source)" Style="{StaticResource Sec}"/></WrapPanel>')
 $pageFullBackup = New-Page 'Komplettsicherung' 'Ein vollständiges Abbild des ganzen PCs - Windows, Programme, Einstellungen und Dateien - regelmäßig auf eine externe Festplatte oder ein NAS. Nach einem Festplattenschaden, Schadsoftware oder einem kaputten Windows ist der PC damit in einer Stunde wieder genau so wie vorher. Dazu: Prüfung jeder Sicherung, Versionen, Zeitplan und ein Wiederherstellungsmedium.' ($fbHero + $fbGlance + $fbTargetCard + $fbWhatCard + $fbKeepCard + $fbSchedCard + $fbMediaCard + $fbRestoreCard + $fbToolsCard + $fbHistCard)
+$Script:StartDetail.Add([pscustomobject]@{ Z = 25561; T = 'PC-Reiniger (Seiten-XAML)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- PC-Reiniger (Seiten-XAML)
 function New-CcTile([string]$Name, [string]$Label, [string]$Color, [string]$Glyph, [string]$Tip) {
 @"
@@ -25593,6 +25926,7 @@ $ccNav = '<Border Background="White" CornerRadius="12" Padding="5" BorderBrush="
     (New-CcSeg 'CcNavExt' '&#xEA86;' 'Browser-Erweiterungen') + (New-CcSeg 'CcNavCtx' '&#xE8FD;' 'Kontextmenü') + (New-CcSeg 'CcNavTask' '&#xE787;' 'Geplante Aufgaben') +
     (New-CcSeg 'CcNavWipe' '&#xE7F8;' 'Laufwerk säubern') + '</WrapPanel></Border>'
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 25643; T = 'Bereich Reinigung'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Bereich Reinigung
 $ccClean = @"
 <StackPanel x:Name="CcSecClean">
@@ -25650,6 +25984,7 @@ $(New-Card 'Ergebnis im Detail' @(
 </StackPanel>
 "@
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 25700; T = 'Bereich Registry'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Bereich Registry
 $ccReg = @"
 <StackPanel x:Name="CcSecReg" Visibility="Collapsed">
@@ -25677,6 +26012,7 @@ $(New-Card 'Sicherungen' @(
 </StackPanel>
 "@
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 25727; T = 'Bereich Programme'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Bereich Programme
 $ccPrg = @"
 <StackPanel x:Name="CcSecPrg" Visibility="Collapsed">
@@ -25716,6 +26052,7 @@ $(New-White (New-DataGrid 'CcPrgGrid' @('Name|Name|*', 'Herausgeber|Publisher|19
 </StackPanel>
 "@
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 25766; T = 'Bereich Browser-Erweiterungen'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Bereich Browser-Erweiterungen
 $ccExt = @"
 <StackPanel x:Name="CcSecExt" Visibility="Collapsed">
@@ -25729,6 +26066,7 @@ $(New-Card 'Startseite und Suchmaschine (Entführungs-Prüfung)' @(
 </StackPanel>
 "@
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 25779; T = 'Bereich Kontextmenü'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Bereich Kontextmenü
 $ccCtx = @"
 <StackPanel x:Name="CcSecCtx" Visibility="Collapsed">
@@ -25743,6 +26081,7 @@ $(New-White (New-DataGrid 'CcCtxGrid' @('Eintrag|Name|*', 'Wo|Where|160', 'Art|K
 </StackPanel>
 "@
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 25793; T = 'Bereich Geplante Aufgaben'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Bereich Geplante Aufgaben
 $ccTask = @"
 <StackPanel x:Name="CcSecTask" Visibility="Collapsed">
@@ -25753,6 +26092,7 @@ $(New-White (New-DataGrid 'CcTaskGrid' @('Aufgabe|Name|*', 'Hersteller / Autor|A
 </StackPanel>
 "@
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 25803; T = 'Bereich Laufwerk säubern'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- Bereich Laufwerk säubern
 $ccWipe = @"
 <StackPanel x:Name="CcSecWipe" Visibility="Collapsed">
@@ -25770,6 +26110,7 @@ $(New-Card 'Gut zu wissen' @(
 
 $pageCleaner = New-Page 'PC-Reiniger' 'Gründliche Reinigung wie bei CCleaner Professional - aber nachvollziehbar und vorsichtig: Browser aller Profile, über 20 Programme, Windows-Spuren, verwaiste Registry-Einträge (immer mit Sicherung), Programme samt Resten deinstallieren, Browser-Erweiterungen und Startseiten prüfen, Kontextmenü und fremde geplante Aufgaben aufräumen sowie freien Speicher sicher löschen. Erst analysieren, dann reinigen - gespeicherte Kennwörter werden nie angefasst.' (
     '<StackPanel>' + $ccResources + $ccTiles + $ccNav + $ccClean + $ccReg + $ccPrg + $ccExt + $ccCtx + $ccTask + $ccWipe + '</StackPanel>')
+$Script:StartDetail.Add([pscustomobject]@{ Z = 25820; T = 'PC-Tools 10 (Team D): Ein-Klick-Optimierung (Übersicht) und '; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- PC-Tools 10 (Team D): Ein-Klick-Optimierung (Übersicht) und Treiber-Sicherungen vor Updates (Treiber-Seite)
 # Übersicht: große Ein-Klick-Karte direkt unter dem Begrüßungsbereich, vor der Ampel (die Zustands-Score-Karte bleibt unter der Ampel).
 $okHeroCard = @'
@@ -25866,6 +26207,7 @@ $dsSetCard = New-Card 'Treiber-Sicherungen vor Updates' @(
     (New-White ((& $ucGrid 'DsChgGrid' 240) + '<DataGridTextColumn Header="Gerät" Binding="{Binding Device}" Width="*"/><DataGridTextColumn Header="Art" Binding="{Binding Kind}" Width="75"/><DataGridTextColumn Header="Klasse" Binding="{Binding Class}" Width="110"/><DataGridTextColumn Header="Gesichert" Binding="{Binding Before}" Width="130"/><DataGridTextColumn Header="Jetzt" Binding="{Binding After}" Width="130"/><DataGridTextColumn Header="Änderung" Binding="{Binding Change}" Width="130"/><DataGridTextColumn Header="Zurückspielen" Binding="{Binding RestoreText}" Width="120"/></DataGrid.Columns></DataGrid>')),
     (New-Hint 'Zurückspielen je Gerät: Das gesicherte Paket wird mit pnputil in den Treiberspeicher gelegt und installiert. Behält Windows trotzdem den neueren Treiber (er hat eine bessere Einstufung), bietet PC-Tools an, das neuere Paket von dem Gerät zu entfernen - oder öffnet die Geräte-Eigenschaften (Vorheriger Treiber). Firmware und BIOS werden nie automatisch zurückgespielt: "BIOS: Rückweg" zeigt den Weg des Herstellers.'))
 if ($pageDrv -and $pageDrv -notmatch 'x:Name="DsSetGrid"') { $pageDrv = Add-PageCards $pageDrv $dsSetCard }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 25916; T = 'Akku und Energie (Seiten-XAML, 10.0)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Akku und Energie (Seiten-XAML, 10.0)
 function New-EnRing([string]$Name, [string]$Label, [int]$Size = 150) {
     ('<Grid Width="{1}" Height="{1}" Margin="0,0,22,6"><Canvas x:Name="{0}" Width="{1}" Height="{1}"/>' +
@@ -26014,6 +26356,7 @@ $pageEnergy = New-Page 'Akku und Energie' 'Alles rund um Strom: Zustand und Vers
     )),
     '</StackPanel>'
 ) -join "`n"))
+$Script:StartDetail.Add([pscustomobject]@{ Z = 26064; T = 'PC-Tools 10: Fernwartungs-Dashboard (Fd) oben auf der Seite '; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- PC-Tools 10: Fernwartungs-Dashboard (Fd) oben auf der Seite "Meine PCs"
 function New-FdJobButton([string]$Name, [string]$Text, [string]$Tag, [string]$Glyph, [string]$Tip, [switch]$Primary) {
     $st = if ($Primary) { '' } else { ' Style="{StaticResource Sec}"' }
@@ -26086,6 +26429,7 @@ if ($fdAt -gt 0) {
 } else {
     $pageFleet = Add-PageCards $pageFleet $fdLive
 }
+$Script:StartDetail.Add([pscustomobject]@{ Z = 26136; T = 'KI-Assistent (Seiten-XAML, Version 10.0) - braucht $AiModels'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- KI-Assistent (Seiten-XAML, Version 10.0) - braucht $AiModels aus dem Hauptteil
 $aiG = if ($PageGlyphs.ContainsKey('KI-Assistent')) { $PageGlyphs['KI-Assistent'] } else { @('&#xE99A;', '#D97757') }
 $aiProvItems = @($AiProviders | ForEach-Object { '<ComboBoxItem Content="{0}" Tag="{1}"/>' -f (Esc $_.Label), (Esc $_.Id) }) -join ''
@@ -26220,6 +26564,7 @@ $pageAssistant = @"
 </Grid>
 "@
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 26270; T = 'Server-Tools (nur auf Windows Server sichtbar)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Server-Tools (nur auf Windows Server sichtbar)
 $pageServer = New-Page 'Server-Tools' 'Speziell für Windows Server: Rollen, Active Directory, Azure/Entra und Server-Wartung. PC-Tools schaltet diesen Bereich auf Windows Server automatisch frei. Die Prüfungen sind lesend; Aktionen, die etwas ändern, fragen vorher nach.' (
     (New-Card 'Server und Rollen' @(
@@ -26242,6 +26587,7 @@ $pageServer = New-Page 'Server-Tools' 'Speziell für Windows Server: Rollen, Act
         '<TextBox x:Name="SrvOut" IsReadOnly="True" FontFamily="Consolas" FontSize="12" Height="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" Background="#0F131A" Foreground="#D6DEEA" BorderBrush="#3A4150"/>',
         '<WrapPanel Margin="0,8,0,0"><Button x:Name="BtnSrvCopy" Content="Ausgabe kopieren" Style="{StaticResource Sec}"/><Button x:Name="BtnSrvClear" Content="Leeren" Style="{StaticResource Sec}"/></WrapPanel>')))
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 26292; T = 'Seiten: WLAN optimieren, Netzwerk dokumentieren'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Seiten: WLAN optimieren, Netzwerk dokumentieren
 $wlOutBox = { param($n, $h) '<Border Background="#EDF1F7" BorderBrush="#C7D0DE" BorderThickness="1" CornerRadius="6" Padding="2" Margin="0,0,0,8"><TextBox x:Name="' + $n + '" IsReadOnly="True" FontFamily="Consolas" FontSize="13" Height="' + $h + '" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" Background="#EDF1F7" Foreground="#17202E" BorderThickness="0" Padding="8,6"/></Border>' }
 $pageWlan = New-Page 'WLAN optimieren' 'Alles für ein schnelles und stabiles WLAN: Verbindung und Signal im Detail, Band und Kanal, Funkstandard, Sicherheit, Störungen durch Nachbarnetze, Energiesparen des Adapters, die versteckten Treiber-Einstellungen (Roaming, bevorzugtes Band, Sendeleistung, MIMO), Stabilitätstest mit Ping und Reparatur. Jede Änderung wird gesichert und lässt sich zurücknehmen.' (
@@ -26294,6 +26640,7 @@ $pageNetDoc = New-Page 'Netzwerk dokumentieren' 'Erstellt eine vollständige Dok
         '<TextBlock Text="Schwachstellen und Hinweise" FontWeight="SemiBold" Margin="0,12,0,4"/>',
         (New-White (New-DataGrid 'NdocFindGrid' @('Stufe|Sev|80|SevNo', 'Gerät|Device|200', 'Befund|Title|*', 'Maßnahme|Fix|*') 'Height="300"')),
         (New-Hint 'Gerätenamen, die in den Netzwerk-Werkzeugen vergeben wurden, werden übernommen. Neue Geräte seit der letzten Erfassung sind markiert. Der Bericht enthält keine Kennwörter.'))))
+$Script:StartDetail.Add([pscustomobject]@{ Z = 26344; T = '14.8: neue Karten (Treiber offline, Leistungstest, Leere Ord'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- 14.8: neue Karten (Treiber offline, Leistungstest, Leere Ordner, Kindersicherung, Windows 10, Fehlerbericht, Bedienungshilfen)
 $pageDrv = Add-PageCards $pageDrv (New-Card 'Treiber ohne Internet / Selbstbau-PC (Snappy Driver Installer Origin)' @(
     (New-Hint 'Für Selbstbau-PCs, sehr alte Geräte oder PCs ohne Internet: Snappy Driver Installer Origin (SDIO, kostenlos, Open Source) bringt riesige Treiber-Sammlungen mit, die sich einmal laden (z.B. auf einen USB-Stick) und danach offline nutzen lassen. Wichtig: Diese Treiber sind nicht immer von Microsoft geprüft - darum ist SDIO nur ein zusätzliches Werkzeug und nicht Teil der Ein-Klick-Optimierung. PC-Tools legt vor dem Start einen Wiederherstellungspunkt an. In SDIO nur Treiber für Geräte mit Problem oder deutlich veraltete Treiber anhaken.'),
@@ -26651,6 +26998,7 @@ $xaml = @"
 </Window>
 "@
 
+$Script:StartDetail.Add([pscustomobject]@{ Z = 26701; T = '15.7.2: Touch-Bedienung - mit dem Finger scrollen (Touchscre'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- 15.7.2: Touch-Bedienung - mit dem Finger scrollen (Touchscreen, z.B. ThinkPad T490)
 # WPF scrollt per Finger nur, wenn PanningMode gesetzt ist (Standard: aus). Das wird hier für ALLE Bildlaufbereiche
 # in allen Fenstern nachgerüstet - auch in Listen, Tabellen und Dialogen. Schieberegler und Bildlaufleisten bleiben per Finger bedienbar.
@@ -26719,16 +27067,8 @@ namespace PcTools {
 }
 '@
 function Initialize-TouchScroll {
-    if ('PcTools.TouchScroll' -as [type]) { [PcTools.TouchScroll]::Install(); return }
-    # einmal übersetzen und zwischenspeichern - spart bei jedem weiteren Start die Übersetzungszeit
-    $h = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($TouchCs))).Replace('-', '').Substring(0, 12)
-    $dll = Join-Path (Join-Path $DataDir 'Cache') ('PcToolsTouch-{0}.dll' -f $h)
-    $refs = @('PresentationFramework', 'PresentationCore', 'WindowsBase', 'System.Xaml', 'System')
-    try { if (Test-Path -LiteralPath $dll) { Add-Type -Path $dll -ErrorAction Stop } } catch { }
-    if (-not ('PcTools.TouchScroll' -as [type])) {
-        try { $null = New-Item (Split-Path $dll) -ItemType Directory -Force -ErrorAction Stop; Add-Type -TypeDefinition $TouchCs -ReferencedAssemblies $refs -OutputAssembly $dll -ErrorAction Stop; Add-Type -Path $dll -ErrorAction Stop }
-        catch { if (-not ('PcTools.TouchScroll' -as [type])) { Add-Type -TypeDefinition $TouchCs -ReferencedAssemblies $refs -ErrorAction Stop } }
-    }
+    if (-not ('PcTools.TouchScroll' -as [type])) { Add-CachedType -TypeDefinition $TouchCs -ReferencedAssemblies @('PresentationFramework', 'PresentationCore', 'WindowsBase', 'System.Xaml', 'System') }
+    if (-not ('PcTools.TouchScroll' -as [type])) { throw 'Touch-Hilfsklasse nicht übersetzt' }
     [PcTools.TouchScroll]::Install()
 }
 Add-StartMark 'Seiten zusammengesetzt'
@@ -29016,7 +29356,7 @@ $PowerActions = @(
     @{ Key = 'MemTest';   Glyph = 0xE964; Color = '#BE123C'; Title = 'Speicherdiagnose';          Desc = 'Arbeitsspeicher beim Neustart testen' }
     @{ Key = 'ChkDsk';    Glyph = 0xEDA2; Color = '#BE123C'; Title = 'Datenträgerprüfung';        Desc = 'Laufwerk C: beim nächsten Start prüfen und reparieren' }
 )
-Add-Type -Name Power -Namespace PCPflege -MemberDefinition '[DllImport("powrprof.dll")] public static extern bool SetSuspendState(bool hibernate, bool force, bool wakeupEventsDisabled);' -ErrorAction SilentlyContinue
+Add-CachedType -Name Power -Namespace PCPflege -MemberDefinition '[DllImport("powrprof.dll")] public static extern bool SetSuspendState(bool hibernate, bool force, bool wakeupEventsDisabled);' -ErrorAction SilentlyContinue
 $BcdExe = if (Test-Path (Join-Path $env:windir 'Sysnative\bcdedit.exe')) { Join-Path $env:windir 'Sysnative\bcdedit.exe' } else { Join-Path $env:windir 'System32\bcdedit.exe' }
 function Test-Uefi { Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State' }
 function Update-PowerInfo {
@@ -29555,7 +29895,7 @@ function Set-PwrValue([string]$Sub, [string]$Set, [int]$Ac, [int]$Dc) {
     if ($Dc -ge 0) { $null = & powercfg.exe /setdcvalueindex SCHEME_CURRENT $Sub $Set $Dc 2>&1 }
 }
 $TouchKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad'
-Add-Type -Name Spi -Namespace PCPflege -MemberDefinition @'
+Add-CachedType -Name Spi -Namespace PCPflege -MemberDefinition @'
 [DllImport("user32.dll", SetLastError=true)] public static extern bool SystemParametersInfo(uint a, uint u, IntPtr p, uint f);
 [DllImport("user32.dll", SetLastError=true)] public static extern bool SystemParametersInfo(uint a, uint u, int[] p, uint f);
 [DllImport("user32.dll", SetLastError=true)] public static extern bool SystemParametersInfo(uint a, uint u, ref uint p, uint f);
@@ -32499,7 +32839,7 @@ if ($icoPath) {
     # Taskleiste: Symbol in allen Größen direkt setzen und für angeheftete Einträge hinterlegen (sonst zeigt Windows teils ein leeres/falsches Symbol)
     try {
         if (-not ('PCPflege.TaskbarIcon' -as [type])) {
-            Add-Type -TypeDefinition @'
+            Add-CachedType -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 namespace PCPflege {
@@ -34363,7 +34703,7 @@ function Show-KeyboardTest {
     elseif (Confirm-Ui ("{0} Haupttaste(n) wurden nicht erkannt. Liegt das nur daran, dass du sie nicht gedrückt hast bzw. die Tastatur sie nicht hat (z.B. kein Druck/Einfg)?`n`nJa = Tastatur in Ordnung, Nein = Tasten defekt" -f $miss)) { Set-ChkResult 'Keyboard' 'ok' ('{0} von {1} Tasten erkannt, Rest nicht vorhanden' -f $script:KbMain, $total) }
     else { Set-ChkResult 'Keyboard' 'bad' ('{0} Taste(n) reagieren nicht' -f $miss) }
 }
-if (-not ('PCPflege.Mci' -as [type])) { try { Add-Type -Namespace PCPflege -Name Mci -MemberDefinition '[DllImport("winmm.dll", CharSet = CharSet.Unicode)] public static extern int mciSendString(string cmd, System.Text.StringBuilder ret, int len, IntPtr cb);' } catch { } }
+if (-not ('PCPflege.Mci' -as [type])) { try { Add-CachedType -Namespace PCPflege -Name Mci -MemberDefinition '[DllImport("winmm.dll", CharSet = CharSet.Unicode)] public static extern int mciSendString(string cmd, System.Text.StringBuilder ret, int len, IntPtr cb);' } catch { } }
 function Start-MicTest {
     $f = Join-Path $env:TEMP 'pcpflege-mikrofon.wav'; Remove-Item $f -Force -ErrorAction SilentlyContinue; $script:MicFile = $f
     $m = { param($c) [PCPflege.Mci]::mciSendString($c, $null, 0, [IntPtr]::Zero) }
@@ -41122,7 +41462,7 @@ Add-SearchEntry 'Wiederherstellungspaket am Sicherungsziel' 'Komplettsicherung' 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 40979; T = 'PC-Reiniger (Oberfläche)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- PC-Reiniger (Oberfläche)
 # Zeilen-Klasse für Tabellen mit Ankreuz-Spalte (Zwei-Wege-Bindung an Sel)
-Add-Type -TypeDefinition 'namespace PCPflege { public class CcRow { public bool Sel { get; set; } public string Cat { get; set; } public string Problem { get; set; } public string Key { get; set; } public string Data { get; set; } public string Size { get; set; } public string Level { get; set; } public object Tag { get; set; } } }' -ErrorAction SilentlyContinue
+Add-CachedType -TypeDefinition 'namespace PCPflege { public class CcRow { public bool Sel { get; set; } public string Cat { get; set; } public string Problem { get; set; } public string Key { get; set; } public string Data { get; set; } public string Size { get; set; } public string Level { get; set; } public object Tag { get; set; } } }' -ErrorAction SilentlyContinue
 $script:CcCat = @(Get-CcCatalog | ForEach-Object { $_ })
 $script:CcById = @{}; foreach ($x in $script:CcCat) { $script:CcById[$x.Id] = $x }
 $script:CcChecks = @{}; $script:CcSizeLbl = @{}; $script:CcRunBadge = @{}; $script:CcPresent = @{}
