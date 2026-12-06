@@ -1,90 +1,90 @@
 ﻿{
     "Version":  "15.8",
-    "Zeit":  "2026-12-06T00:20:57",
-    "SichtbarMs":  9774,
-    "GesamtMs":  18648,
+    "Zeit":  "2026-12-06T00:27:16",
+    "SichtbarMs":  10927,
+    "GesamtMs":  20286,
     "Schritte":  [
                      {
                          "Schritt":  "Skript eingelesen (PowerShell gestartet und Programmdatei übersetzt)",
-                         "Ms":  1573
+                         "Ms":  1717
                      },
                      {
                          "Schritt":  "Vorbereitung (Rechte, Einstellungen)",
-                         "Ms":  3135
+                         "Ms":  3464
                      },
                      {
                          "Schritt":  "Startbild angezeigt",
-                         "Ms":  3136
+                         "Ms":  3465
                      },
                      {
                          "Schritt":  "Grundlagen geladen",
-                         "Ms":  3219
+                         "Ms":  3551
                      },
                      {
                          "Schritt":  "Seiten zusammengesetzt",
-                         "Ms":  3891
+                         "Ms":  4342
                      },
                      {
                          "Schritt":  "Sprache geladen",
-                         "Ms":  4477
+                         "Ms":  4914
                      },
                      {
                          "Schritt":  "Oberfläche erzeugt (XAML)",
-                         "Ms":  5663
+                         "Ms":  6187
                      },
                      {
                          "Schritt":  "Knöpfe verbunden und Daten geladen",
-                         "Ms":  9121
+                         "Ms":  10214
                      },
                      {
                          "Schritt":  "Fenster sichtbar",
-                         "Ms":  9774
+                         "Ms":  10927
                      },
                      {
                          "Schritt":  "Alles im Hintergrund geladen",
-                         "Ms":  18648
+                         "Ms":  20286
                      }
                  ],
     "Nachladen":  [
                       {
                           "Schritt":  "Seite: BitLockerZustand",
-                          "Ms":  51
+                          "Ms":  36
                       },
                       {
                           "Schritt":  "Seite: NetzDoku",
-                          "Ms":  1582
+                          "Ms":  1801
                       },
                       {
                           "Schritt":  "Virenschutz-Status",
-                          "Ms":  1082
+                          "Ms":  876
                       },
                       {
                           "Schritt":  "Seite: Programme",
-                          "Ms":  708
+                          "Ms":  795
                       },
                       {
                           "Schritt":  "Seite: Tuning",
-                          "Ms":  764
+                          "Ms":  841
                       },
                       {
                           "Schritt":  "Erste Einrichtung speichern",
-                          "Ms":  1621
+                          "Ms":  1733
                       },
                       {
                           "Schritt":  "Übersicht",
-                          "Ms":  284
+                          "Ms":  365
                       },
                       {
                           "Schritt":  "Sicherheit",
-                          "Ms":  81
+                          "Ms":  25
                       },
                       {
                           "Schritt":  "Ampel",
-                          "Ms":  536
+                          "Ms":  629
                       },
                       {
                           "Schritt":  "Bedienungshilfen",
-                          "Ms":  16
+                          "Ms":  14
                       }
                   ]
 }
