@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['PCPflege.ps1', 'lang/**', '.github/workflows/ui-test.yml']
+    paths: ['PCPflege.ps1', 'lang/**', '.github/workflows/ui-test.yml', 'build/Build-Optimized.ps1']
 
 permissions:
   contents: write
@@ -17,6 +17,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Schnelle Release-Fassung erzeugen (getestet wird, was veröffentlicht wird)
+        shell: powershell
+        run: |
+          & .\build\Build-Optimized.ps1 -Source (Join-Path $PWD 'PCPflege.ps1')
       - name: PC-Tools starten und alle Seiten öffnen
         shell: powershell
         run: |

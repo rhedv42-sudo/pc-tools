@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.9.4'
+$AppVersion = '16.0'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -23475,6 +23475,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 16.0: Deutlich schnellerer Start. Die veröffentlichte Programmdatei lädt nur noch, was beim Start gebraucht wird; die übrigen rund 1.400 Funktionen liegen komprimiert bereit und werden erst beim ersten Aufruf geladen (Windows muss beim Start nur noch ein Viertel des Programmcodes einlesen). Dazu: Knöpfe der Seiten werden direkt nach dem Anzeigen verbunden, Handbuch und weitere Teile laden im Hintergrund, C#-Hilfsteile und große Seiten kommen aus einem geschützten Zwischenspeicher.',
     'Version 15.9.4: Noch schnellerer Start: Systeminfo, Auslastung und Windows-10-Hinweis kommen direkt nach dem Anzeigen, die Seite Windows-Reparatur wird pro Version zwischengespeichert, weitere C#-Hilfsteile werden nicht mehr bei jedem Start übersetzt.',
     'Version 15.9.3: Das Fenster erscheint noch schneller: Die rund 950 Knöpfe der einzelnen Seiten werden erst direkt nach dem Anzeigen verbunden (dauert danach nur noch etwa zwei Sekunden im Hintergrund).',
     'Version 15.9.2: Das Fenster erscheint schneller: Handbuch, KI-Anbieter, Monitor-Seite, zwischengespeicherter Zustands-Score und Server-Modus werden erst nach dem Anzeigen bzw. beim ersten Öffnen geladen.',
@@ -28148,12 +28149,14 @@ $script:BgJobs = New-Object System.Collections.ArrayList
 # (vorher fehlte leicht eine in der Liste -> Abbruch im Hintergrund)
 $script:BgFnDeps = @{}; $script:BgFnAll = $null
 function Get-BgFnClosure([string[]]$Roots) {
-    if (-not $script:BgFnAll) { $script:BgFnAll = @{}; foreach ($f in @(Get-ChildItem function:)) { try { if ($f.ScriptBlock.File -and $f.ScriptBlock.File -eq $PSCommandPath) { $script:BgFnAll[$f.Name] = $f } } catch { } } }
+    if (-not $script:BgFnAll) { $script:BgFnAll = @{}; foreach ($f in @(Get-ChildItem function:)) { try { if (($f.ScriptBlock.File -and $f.ScriptBlock.File -eq $PSCommandPath) -or ($script:LazyMap -and $script:LazyMap.ContainsKey($f.Name))) { $script:BgFnAll[$f.Name] = $f } } catch { } } }
     $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase); $q = [System.Collections.Generic.Queue[string]]::new()
     foreach ($r in @($Roots)) { if ($r) { $q.Enqueue([string]$r) } }
     while ($q.Count) {
         $n = $q.Dequeue(); if (-not $seen.Add($n)) { continue }; if (-not $script:BgFnAll.ContainsKey($n)) { continue }
-        if (-not $script:BgFnDeps.ContainsKey($n)) { $script:BgFnDeps[$n] = @([regex]::Matches($script:BgFnAll[$n].ScriptBlock.ToString(), '(?<![\w$\-])[A-Z][A-Za-z0-9]*-[A-Za-z0-9]+') | ForEach-Object { $_.Value } | Where-Object { $script:BgFnAll.ContainsKey($_) } | Select-Object -Unique) }
+        # 16.0: nachladbare Funktionen (Release-Fassung) vor dem Weitergeben an den Hintergrund-Thread laden
+        if ($script:LazyMap -and $script:LazyMap.ContainsKey($n)) { Import-LazyGroup $script:LazyMap[$n] }
+        if (-not $script:BgFnDeps.ContainsKey($n)) { $script:BgFnDeps[$n] = @([regex]::Matches((Get-Item "function:$n").ScriptBlock.ToString(), '(?<![\w$\-])[A-Z][A-Za-z0-9]*-[A-Za-z0-9]+') | ForEach-Object { $_.Value } | Where-Object { $script:BgFnAll.ContainsKey($_) } | Select-Object -Unique) }
         foreach ($d in $script:BgFnDeps[$n]) { if (-not $seen.Contains($d)) { $q.Enqueue($d) } }
     }
     return @($seen | Where-Object { $script:BgFnAll.ContainsKey($_) })

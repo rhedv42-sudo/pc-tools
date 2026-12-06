@@ -25,6 +25,14 @@ jobs:
           if ('${{ github.ref_type }}' -eq 'tag' -and '${{ github.ref_name }}'.TrimStart('v') -ne $av) { throw "Tag passt nicht zu `$AppVersion $av." }
           "version=$av" >> $env:GITHUB_OUTPUT
 
+      # ---- 16.0: schnelle Release-Fassung (Funktionen, die beim Start nicht gebraucht werden, laden erst bei Bedarf)
+      - name: Schnelle Release-Fassung erzeugen
+        shell: powershell
+        run: |
+          & .\build\Build-Optimized.ps1 -Source (Join-Path $PWD 'PCPflege.ps1')
+          $e = $null; [void][Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'PCPflege.ps1'), [ref]$null, [ref]$e)
+          if ($e.Count) { throw 'Optimierte Fassung hat Syntaxfehler' }
+
       # ---- Signatur über SignPath (nur wenn eingerichtet: Variable SIGNPATH_ORGANIZATION_ID + Secret SIGNPATH_API_TOKEN)
       - name: Unsigniertes Skript bereitstellen
         if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
