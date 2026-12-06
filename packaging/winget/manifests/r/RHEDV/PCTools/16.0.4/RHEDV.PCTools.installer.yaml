@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: RHEDV.PCTools
+PackageVersion: 16.0.4
+InstallerType: inno
+Scope: machine
+ElevationRequirement: elevatesSelf
+UpgradeBehavior: install
+ProductCode: '{6F1C2B3A-5D4E-4F70-9A1B-0C7005A10000}_is1'
+ReleaseDate: 2026-12-06
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/rhedv42-sudo/pc-tools/releases/download/v16.0.4/PC-Tools-Setup-16.0.4.exe
+  InstallerSha256: B68D15C813FDFC3969AC4C7D034F42727250BB36191F9F3D5E818834799D2F31
+ManifestType: installer
+ManifestVersion: 1.9.0
