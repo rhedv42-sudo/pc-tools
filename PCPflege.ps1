@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '16.0'
+$AppVersion = '16.0.1'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -19487,6 +19487,7 @@ function Get-EnChemName([string]$Code) {
         '^(?i)(NICD|NiCd|4)$' { return 'Nickel-Cadmium (NiCd)' }
         '^(?i)(LIFE|LFP|LiFePO4)$' { return 'Lithium-Eisenphosphat (LiFePO4)' }
         '^$' { return 'unbekannt' }
+        '^(1|2|7)$' { return 'vom Akku nicht gemeldet' }
         default { return $c }
     }
 }
@@ -19900,6 +19901,42 @@ public static class Pwr {
     try { $a = [PCPflegeEn.Pwr]::Get(); if ($a) { return [pscustomobject]@{ Ac = $a[0]; Flag = $a[1]; Pct = $a[2]; Saver = ($a[3] -eq 1); LifeSec = $a[4]; FullSec = $a[5]; NoBattery = (($a[1] -band 128) -ne 0) } } } catch { }
     return $null
 }
+# 16.0.1: Akkudaten direkt vom Windows-Energiemanager (CallNtPowerInformation) - funktioniert auch, wenn die WMI-Akkuklassen
+# (root\wmi BatteryStaticData/BatteryStatus) auf einem Gerät nichts liefern (z.B. ThinkPad T490)
+function Get-EnSysBattery {
+    try {
+        if (-not ('PCPflegeEn.Bat' -as [type])) {
+            Add-Type -ErrorAction Stop -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+namespace PCPflegeEn {
+public static class Bat {
+  [StructLayout(LayoutKind.Sequential)] public struct SBS { public byte AcOnLine, BatteryPresent, Charging, Discharging, S1, S2, S3, Tag; public uint MaxCapacity, RemainingCapacity; public int Rate; public uint EstimatedTime, Alert1, Alert2; }
+  [DllImport("powrprof.dll")] static extern uint CallNtPowerInformation(int level, IntPtr inBuf, uint inLen, out SBS outBuf, uint outLen);
+  public static long[] Get() { SBS s; uint r = CallNtPowerInformation(5, IntPtr.Zero, 0, out s, (uint)Marshal.SizeOf(typeof(SBS))); if (r != 0) return null;
+    return new long[] { s.AcOnLine, s.BatteryPresent, s.Charging, s.Discharging, s.MaxCapacity, s.RemainingCapacity, s.Rate, s.EstimatedTime }; }
+}}
+'@
+        }
+        $a = [PCPflegeEn.Bat]::Get(); if (-not $a) { return $null }
+        return [pscustomobject]@{ Ac = ($a[0] -ne 0); Present = ($a[1] -ne 0); Charging = ($a[2] -ne 0); Discharging = ($a[3] -ne 0); Full = [double]$a[4]; Remaining = [double]$a[5]
+            Rate = [double]$a[6]; EstSec = $(if ($a[7] -gt 0 -and $a[7] -lt 0xFFFFFFFF) { [double]$a[7] } else { -1.0 }) }
+    } catch { return $null }
+}
+# Windows-Akkubericht (powercfg) für Kapazität im Neuzustand, Zyklen, Hersteller - höchstens alle 30 Minuten neu erstellt
+function Get-EnReportBatteries {
+    $dir = Join-Path $DataDir 'Akku'; $cache = Join-Path $dir 'akku-stammdaten.json'
+    try { if ((Test-Path -LiteralPath $cache) -and ((Get-Date) - (Get-Item -LiteralPath $cache).LastWriteTime).TotalMinutes -lt 30) { return @((Get-Content -LiteralPath $cache -Raw -Encoding UTF8 | ConvertFrom-Json) | ForEach-Object { $_ }) } } catch { }
+    try {
+        $null = New-Item $dir -ItemType Directory -Force -ErrorAction SilentlyContinue
+        $f = Join-Path $dir 'akku-stammdaten.xml'; Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
+        $null = Invoke-NdCmd 'powercfg.exe' ('/batteryreport /xml /output "{0}"' -f $f) 60
+        if (-not (Test-Path -LiteralPath $f)) { return @() }
+        $r = ConvertFrom-EnBatteryReportXml ([IO.File]::ReadAllText($f))
+        $b = @($r.Batteries | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Manufacturer = $_.Manufacturer; Serial = $_.Serial; Chemistry = $_.Chemistry; ManufactureDate = $_.ManufactureDate; Design = $_.Design; Full = $_.Full; Cycles = $_.Cycles } })
+        ConvertTo-Json -InputObject @($b) -Depth 3 | Set-Content -LiteralPath $cache -Encoding UTF8
+        return $b
+    } catch { return @() }
+}
 function Get-EnBatteryInfo {
     $o = [ordered]@{ Present = $false; Batteries = @(); Ups = @(); Design = 0.0; Full = 0.0; Remaining = 0.0; Rate = 0.0; ChargeRate = 0.0; Voltage = 0.0; Online = $true; Charging = $false
                      Percent = -1; Cycles = -1; Health = [double]::NaN; EstMin = [double]::NaN; FullMin = [double]::NaN; ToFullMin = [double]::NaN; Saver = $false; Chemistry = ''; Maker = ''; Name = ''; Serial = ''
@@ -19950,6 +19987,39 @@ function Get-EnBatteryInfo {
         foreach ($b in @($wb | Where-Object { $upsIds -notcontains [string]$_.DeviceID })) {
             $list.Add([pscustomobject]@{ Instance = [string]$b.DeviceID; Name = ([string]$b.Name).Trim(); Maker = ''; Serial = ''; Chemistry = (Get-EnChemName ([string]$b.Chemistry)); ManufactureDate = ''
                 Design = [double]$b.DesignCapacity; Full = [double]$b.FullChargeCapacity; Health = [double]::NaN; Cycles = -1; Remaining = 0.0; Rate = 0.0; ChargeRate = 0.0; Voltage = 0.0; Online = ([int]$b.BatteryStatus -ne 1); Charging = ([int]$b.BatteryStatus -in 6, 7, 8, 9) })
+        }
+    }
+    # 16.0.1: fehlende Werte aus dem Windows-Energiemanager und dem Windows-Akkubericht ergänzen
+    $sb = $null; if (-not $skipAll) { $sb = Get-EnSysBattery }
+    if (-not $list.Count -and $sb -and $sb.Present -and $o.IsLaptop) {
+        $list.Add([pscustomobject]@{ Instance = 'Akku'; Name = 'Akku'; Maker = ''; Serial = ''; Chemistry = 'vom Akku nicht gemeldet'; ManufactureDate = ''; Design = 0.0; Full = 0.0; Health = [double]::NaN; Cycles = -1
+            Remaining = 0.0; Rate = 0.0; ChargeRate = 0.0; Voltage = 0.0; Online = $sb.Ac; Charging = $sb.Charging })
+    }
+    if ($list.Count -and -not $skipAll) {
+        $needRep = @($list | Where-Object { -not ($_.Design -gt 0) -or -not ($_.Full -gt 0) -or $_.Cycles -lt 0 -or -not $_.Maker }).Count
+        $rep = @(); if ($needRep) { $rep = @(Get-EnReportBatteries) }
+        for ($i = 0; $i -lt $list.Count; $i++) {
+            $b = $list[$i]; $r = $(if ($i -lt $rep.Count) { $rep[$i] } else { $null })
+            if ($r) {
+                if (-not ($b.Design -gt 0) -and [double]$r.Design -gt 0) { $b.Design = [double]$r.Design }
+                if (-not ($b.Full -gt 0) -and [double]$r.Full -gt 0) { $b.Full = [double]$r.Full }
+                if ($b.Cycles -lt 0 -and [double]$r.Cycles -gt 0) { $b.Cycles = [int]$r.Cycles }
+                if (-not $b.Maker -and $r.Manufacturer) { $b.Maker = [string]$r.Manufacturer }
+                if (-not $b.Serial -and $r.Serial) { $b.Serial = [string]$r.Serial }
+                if ((-not $b.ManufactureDate) -and $r.ManufactureDate) { $b.ManufactureDate = [string]$r.ManufactureDate }
+                if ($b.Chemistry -in '', 'unbekannt', 'vom Akku nicht gemeldet' -and $r.Chemistry) { $b.Chemistry = Get-EnChemName ([string]$r.Chemistry) }
+                if ($b.Name -in '', 'Akku' -and $r.Id) { $b.Name = [string]$r.Id }
+            }
+            if ($b.Design -gt 0 -and $b.Full -gt 0) { $b.Health = [math]::Round([math]::Min(100.0, $b.Full * 100 / $b.Design), 1) }
+        }
+        # Live-Werte (Ladestand in mWh, Leistung) bei nur einem Akku direkt vom Energiemanager
+        if ($sb -and $sb.Present -and $list.Count -eq 1) {
+            $b = $list[0]
+            if (-not ($b.Remaining -gt 0) -and $sb.Remaining -gt 0) { $b.Remaining = $sb.Remaining }
+            if (-not ($b.Full -gt 0) -and $sb.Full -gt 0) { $b.Full = $sb.Full; if ($b.Design -gt 0) { $b.Health = [math]::Round([math]::Min(100.0, $b.Full * 100 / $b.Design), 1) } }
+            if (-not ($b.Rate -gt 0) -and $sb.Rate -lt 0 -and $sb.Rate -gt -500000) { $b.Rate = [math]::Abs($sb.Rate) }
+            if (-not ($b.ChargeRate -gt 0) -and $sb.Rate -gt 0 -and $sb.Rate -lt 500000) { $b.ChargeRate = $sb.Rate }
+            $b.Online = $sb.Ac; $b.Charging = $sb.Charging
         }
     }
     $o.Batteries = $list.ToArray()
@@ -23475,6 +23545,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 16.0.1: Behoben: Auf manchen Laptops (z.B. ThinkPad T490) zeigte die Seite Akku und Energie keine Kapazität, Gesundheit, Zyklen und Leistung, weil die WMI-Akkudaten von Windows leer bleiben. PC-Tools holt die Werte jetzt zusätzlich direkt vom Windows-Energiemanager (Ladestand, volle Kapazität, Leistungsaufnahme) und aus dem Windows-Akkubericht (Kapazität im Neuzustand, Ladezyklen, Hersteller, Seriennummer, Herstellungsdatum). Auch die Seite Hardware-Test nutzt den Akkubericht als Ersatz. Zellchemie "2" wird nicht mehr als Zahl angezeigt.',
     'Version 16.0: Deutlich schnellerer Start. Die veröffentlichte Programmdatei lädt nur noch, was beim Start gebraucht wird; die übrigen rund 1.400 Funktionen liegen komprimiert bereit und werden erst beim ersten Aufruf geladen (Windows muss beim Start nur noch ein Viertel des Programmcodes einlesen). Dazu: Knöpfe der Seiten werden direkt nach dem Anzeigen verbunden, Handbuch und weitere Teile laden im Hintergrund, C#-Hilfsteile und große Seiten kommen aus einem geschützten Zwischenspeicher.',
     'Version 15.9.4: Noch schnellerer Start: Systeminfo, Auslastung und Windows-10-Hinweis kommen direkt nach dem Anzeigen, die Seite Windows-Reparatur wird pro Version zwischengespeichert, weitere C#-Hilfsteile werden nicht mehr bei jedem Start übersetzt.',
     'Version 15.9.3: Das Fenster erscheint noch schneller: Die rund 950 Knöpfe der einzelnen Seiten werden erst direkt nach dem Anzeigen verbunden (dauert danach nur noch etwa zwei Sekunden im Hintergrund).',
@@ -37784,10 +37855,12 @@ function Update-HwDevice {
         $o.BatDesign = 0; $o.BatFull = 0; $o.BatCycles = -1; $o.BatName = ''
         try { $o.BatDesign = [double](@(Get-CimInstance -Namespace root\wmi -ClassName BatteryStaticData -ErrorAction Stop) | Measure-Object DesignedCapacity -Sum).Sum; $o.BatFull = [double](@(Get-CimInstance -Namespace root\wmi -ClassName BatteryFullChargedCapacity -ErrorAction Stop) | Measure-Object FullChargedCapacity -Sum).Sum } catch { }
         try { $o.BatCycles = [int]@(Get-CimInstance -Namespace root\wmi -ClassName BatteryCycleCount -ErrorAction Stop)[0].CycleCount } catch { }
+        # 16.0.1: Fallback Windows-Akkubericht, wenn die WMI-Akkuklassen nichts liefern (z.B. ThinkPad T490)
+        if (-not ($o.BatDesign -gt 0 -and $o.BatFull -gt 0) -and @(Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue).Count) { try { $rb = @(Get-EnReportBatteries); if ($rb.Count) { $o.BatDesign = [double]($rb | Measure-Object Design -Sum).Sum; $o.BatFull = [double]($rb | Measure-Object Full -Sum).Sum; if ($o.BatCycles -le 0) { $o.BatCycles = [int]($rb | Measure-Object Cycles -Maximum).Maximum } } } catch { } }
         try { $b = @(Get-CimInstance Win32_Battery -ErrorAction Stop)[0]; if ($b) { $o.BatName = '{0}{1}' -f ([string]$b.Name).Trim(), $(switch ([int]$b.Chemistry) { 6 { ' (Lithium-Ionen)' } 8 { ' (Lithium-Polymer)' } default { '' } }) } } catch { }
         $o.Time = (Get-Date).ToString('o')
         [pscustomobject]$o
-    } -Done {
+    } -Functions @('Get-EnReportBatteries') -Done {
         param($r, $err)
         if ($err) { $ui.HwInfoModel.Text = 'Gerätedaten nicht lesbar: ' + $err.Message; return }
         $d = @($r | Where-Object { $_ -and $_.Model -ne $null })[0]; if (-not $d) { return }
