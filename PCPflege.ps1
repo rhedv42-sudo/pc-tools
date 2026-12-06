@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '16.0.4'
+$AppVersion = '16.0.5'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -23679,6 +23679,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 16.0.5: Seite Treiber: Die Kachel "Geräte mit Problem" und die Karte "Treiber-Problem beheben" sind jetzt grün, wenn kein Gerät ein Problem hat - rot nur noch, wenn wirklich etwas zu tun ist.',
     'Version 16.0.4: Akku im Detail zeigt zusätzlich Nennspannung, Smart-Battery-Version, die Energie jetzt im Akku (Wh, mit Zeit bis voll bzw. bis leer) und die Kapazitäten auch in mAh (zum Vergleich mit Ersatzakkus); die Kachel "Leistungsaufnahme" zeigt am Netzteil 0 W statt "-", Warnstufen mit einer Nachkommastelle.',
     'Version 16.0.3: Seite Akku und Energie > Akku im Detail > "Alle Rohdaten vom Akku und von Hersteller-Werkzeugen": liest alles aus, was Windows und installierte Hersteller-Werkzeuge (Lenovo, Dell Command | Monitor, HP u.a.) über den Akku bereitstellen - die Klassen werden auf dem Gerät gesucht, nicht geraten. Mit Knopf zum Kopieren.',
     'Version 16.0.2: Seite Akku und Energie zeigt jetzt alles, was der Akku selbst meldet - direkt über die Windows-Akkuschnittstelle (dieselbe Quelle wie der Windows-Akkubericht): Temperatur, Spannung, Lade- bzw. Entladeleistung in Watt, Zustand laut Akku (am Netz/lädt/entlädt/kritisch), Akku-Kennung, Warnstufen für niedrigen und kritischen Ladestand, Herstellungsdatum (falls gemeldet) und eine Prognose, nach wie vielen Ladezyklen 80 % bzw. 60 % Kapazität erreicht sind.',
@@ -25155,7 +25156,7 @@ $Script:StartDetail.Add([pscustomobject]@{ Z = 24654; T = 'Treiber- und Update-S
 function Add-PageTop([string]$Page, [string]$Xaml) { $i = $Page.IndexOf("    </Grid>`n"); if ($i -lt 0) { $i = $Page.IndexOf("    </Grid>`r`n") }; $j = $Page.IndexOf("`n", $i) + 1; return $Page.Insert($j, $Xaml + "`n") }
 $ucGrid = { param($n, $h) '<DataGrid x:Name="{0}" Height="{1}" SelectionMode="Extended"><DataGrid.RowStyle><Style TargetType="DataGridRow" BasedOn="{{StaticResource {{x:Type DataGridRow}}}}"><Style.Triggers><DataTrigger Binding="{{Binding Hot}}" Value="True"><Setter Property="Foreground" Value="#B45309"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger></Style.Triggers></Style></DataGrid.RowStyle><DataGrid.Columns>' -f $n, $h }
 $drvTop = ('<WrapPanel Margin="0,0,0,6">' + (New-StatTile 'DrvS0' 'Treiber installiert' '#2D7FF9') + (New-StatTile 'DrvS1' 'Geräte mit Problem' '#DC2626') + (New-StatTile 'DrvS2' 'Hersteller-Treiber älter als 3 Jahre' '#EA580C') + (New-StatTile 'DrvS3' 'Updates verfügbar' '#7C3AED') + (New-StatTile 'DrvS4' 'letzte Treibersicherung' '#0F766E') + '</WrapPanel>') +
-    '<Border Background="#FEF2F2" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="12" Padding="16,12" Margin="0,0,4,14"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="Treiber-Problem beheben" FontSize="15" FontWeight="SemiBold" Foreground="#991B1B"/><TextBlock Text="Repariert alle Geräte mit Fehler bis zum Ende, ohne Rückfragen: Gerät neu starten, neu einrichten, passenden Treiber aus Windows Update, vom Hersteller-Paket und zusätzlich aus dem Microsoft Update-Katalog (nur von Microsoft signiert) installieren, Hardware neu erkennen. Bleibt etwas übrig, steht im Protokoll genau, was das Gerät ist und wo es den Treiber gibt." Foreground="#475569" FontSize="12" TextWrapping="Wrap" Margin="0,4,12,0"/><TextBlock x:Name="DrvFixState" Text="" Foreground="#991B1B" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,12,0"/></StackPanel><Button x:Name="BtnDrvFixAll" Grid.Column="1" Content="Treiber-Problem beheben" VerticalAlignment="Center" Padding="18,10"/></Grid></Border>' +
+    '<Border x:Name="DrvFixCard" Background="#FEF2F2" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="12" Padding="16,12" Margin="0,0,4,14"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock x:Name="DrvFixTitle" Text="Treiber-Problem beheben" FontSize="15" FontWeight="SemiBold" Foreground="#991B1B"/><TextBlock Text="Repariert alle Geräte mit Fehler bis zum Ende, ohne Rückfragen: Gerät neu starten, neu einrichten, passenden Treiber aus Windows Update, vom Hersteller-Paket und zusätzlich aus dem Microsoft Update-Katalog (nur von Microsoft signiert) installieren, Hardware neu erkennen. Bleibt etwas übrig, steht im Protokoll genau, was das Gerät ist und wo es den Treiber gibt." Foreground="#475569" FontSize="12" TextWrapping="Wrap" Margin="0,4,12,0"/><TextBlock x:Name="DrvFixState" Text="" Foreground="#991B1B" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,12,0"/></StackPanel><Button x:Name="BtnDrvFixAll" Grid.Column="1" Content="Treiber-Problem beheben" VerticalAlignment="Center" Padding="18,10"/></Grid></Border>' +
     (New-Card 'Update-Center: alle verfügbaren Treiber-Updates' @(
         (New-Hint 'Sammelt in einem Durchgang alles, was es für diesen PC an neueren Treibern gibt: Grafik direkt bei NVIDIA und Intel, Intel WLAN und Bluetooth direkt bei Intel und alle (auch optionalen) Treiber aus Windows Update - mit installierter und neuer Version. Markieren und installieren.'),
         '<WrapPanel><Button x:Name="BtnUcDrvScan" Content="Nach Treiber-Updates suchen"/><Button x:Name="BtnUcDrvInstall" Content="Markierte installieren" Style="{StaticResource Sec}"/><Button x:Name="BtnUcDrvAll" Content="Alle installieren" Style="{StaticResource Sec}"/><CheckBox x:Name="UcDrvBackup" Content="Vorher alle Treiber sichern" IsChecked="True" VerticalAlignment="Center" Margin="8,0,0,8"/></WrapPanel>',
@@ -35982,9 +35983,26 @@ $ui.Tabs.Add_SelectionChanged({ param($s, $e) if ($e.OriginalSource -eq $s -and 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 35313; T = 'Treiber-Seite: Update-Center, Details, Treiberspeicher, Verl'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Treiber-Seite: Update-Center, Details, Treiberspeicher, Verlauf, Sicherungen
 $DrvBackupDir = Join-Path $DataDir 'Treiber-Sicherung'
+# Kachel "Geräte mit Problem" und Karte "Treiber-Problem beheben": grün, wenn kein Gerät ein Problem hat, sonst rot
+function Set-DrvProblemColor([int]$Count) {
+    try {
+        $bc = New-Object Windows.Media.BrushConverter
+        $ok = ($Count -eq 0)
+        $tile = $ui.DrvS1.Parent.Parent
+        if ($tile -is [Windows.Controls.Border]) { $tile.Background = $bc.ConvertFromString($(if ($ok) { '#16A34A' } else { '#DC2626' })) }
+        if ($ui.DrvFixCard) {
+            if ($Script:Dark) { $c = if ($ok) { '#15301F', '#2C6B46', '#4ADE80' } else { '#331D1D', '#7A3B3B', '#F87171' } }
+            else { $c = if ($ok) { '#F0FDF4', '#BBF7D0', '#166534' } else { '#FEF2F2', '#FCA5A5', '#991B1B' } }
+            $ui.DrvFixCard.Background = $bc.ConvertFromString($c[0]); $ui.DrvFixCard.BorderBrush = $bc.ConvertFromString($c[1])
+            $ui.DrvFixTitle.Foreground = $bc.ConvertFromString($c[2]); $ui.DrvFixState.Foreground = $bc.ConvertFromString($c[2])
+        }
+    } catch { }
+}
 function Update-DrvStats {
     $all = @($script:DrvAll)
-    $ui.DrvS0.Text = [string]$all.Count; $ui.DrvS1.Text = [string]@($all | Where-Object { $_.Code -and $_.Code -ne 22 -and -not $_.Harmless }).Count; $ui.DrvS2.Text = [string]@($all | Where-Object { $_.Age -ge 3 -and -not $_.Inbox }).Count
+    $ui.DrvS0.Text = [string]$all.Count; $ui.DrvS1.Text = [string]@($all | Where-Object { $_.Code -and $_.Code -ne 22 -and -not $_.Harmless }).Count
+    Set-DrvProblemColor (@($all | Where-Object { $_.Code -and $_.Code -ne 22 -and -not $_.Harmless }).Count)
+    $ui.DrvS2.Text = [string]@($all | Where-Object { $_.Age -ge 3 -and -not $_.Inbox }).Count
     try { $pd = @($all | Where-Object { $_.Code -and $_.Code -ne 22 -and -not $_.Harmless }); $ui.DrvFixState.Text = $(if ($pd.Count) { 'Betroffen: ' + ((@($pd | Select-Object -First 4 | ForEach-Object { '{0} (Code {1})' -f $_.Name, $_.Code })) -join ', ') } else { 'Aktuell hat kein Gerät ein Problem.' }) } catch { }
     $b = @(Get-ChildItem $DrvBackupDir -Directory -ErrorAction SilentlyContinue | Sort-Object CreationTime -Descending)[0]
     $ui.DrvS4.Text = if ($b) { $b.CreationTime.ToString('dd.MM.') } else { 'nie' }
