@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>pc-tools</id>
-    <version>15.9.1</version>
+    <version>16.0</version>
     <title>PC-Tools</title>
     <authors>René Hütt</authors>
     <owners>rhedv42-sudo</owners>
@@ -14,7 +14,7 @@
     <licenseUrl>https://github.com/rhedv42-sudo/pc-tools/blob/main/LICENSE</licenseUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <iconUrl>https://rhedv42-sudo.github.io/pc-tools/img/icon-256.png</iconUrl>
-    <releaseNotes>https://github.com/rhedv42-sudo/pc-tools/releases/tag/v15.9.1</releaseNotes>
+    <releaseNotes>https://github.com/rhedv42-sudo/pc-tools/releases/tag/v16.0</releaseNotes>
     <tags>pc-tools wartung updates treiber aufraeumen reparatur open-source admin</tags>
     <summary>Kostenloser Open-Source-Werkzeugkasten für Windows.</summary>
     <description>PC-Tools hält Windows gepflegt, sicher und schnell: Windows-, Programm-, Treiber- und BIOS-Updates, Aufräumen, Reparatur, Sicherheitsprüfung, Datensicherung, Fernhilfe. Keine Telemetrie, keine Werbung. 12 Sprachen.</description>
