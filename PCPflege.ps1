@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '16.0.1'
+$AppVersion = '16.0.2'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -19922,6 +19922,91 @@ public static class Bat {
             Rate = [double]$a[6]; EstSec = $(if ($a[7] -gt 0 -and $a[7] -lt 0xFFFFFFFF) { [double]$a[7] } else { -1.0 }) }
     } catch { return $null }
 }
+# 16.0.2: alles, was der Akku selbst meldet - direkt über die Windows-Akkuschnittstelle (IOCTL_BATTERY_QUERY_*), dieselbe Quelle wie powercfg.
+# Liefert je Akku: Kapazitäten, Zyklen, Spannung, Lade-/Entladeleistung, Temperatur, Herstellungsdatum, Hersteller, Seriennummer, Kennung, Warnstufen.
+function Get-EnBatteryIoctl {
+    try {
+        if (-not ('PCPflegeEn.BatIo' -as [type])) {
+            Add-Type -ErrorAction Stop -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using Microsoft.Win32.SafeHandles;
+namespace PCPflegeEn {
+public static class BatIo {
+  [StructLayout(LayoutKind.Sequential)] struct SP_DEVICE_INTERFACE_DATA { public int cbSize; public Guid g; public int Flags; public IntPtr Reserved; }
+  [DllImport("setupapi.dll", SetLastError = true)] static extern IntPtr SetupDiGetClassDevs(ref Guid g, IntPtr e, IntPtr w, int f);
+  [DllImport("setupapi.dll", SetLastError = true)] static extern bool SetupDiEnumDeviceInterfaces(IntPtr h, IntPtr d, ref Guid g, int i, ref SP_DEVICE_INTERFACE_DATA did);
+  [DllImport("setupapi.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr h, ref SP_DEVICE_INTERFACE_DATA did, IntPtr buf, int size, out int req, IntPtr dev);
+  [DllImport("setupapi.dll")] static extern bool SetupDiDestroyDeviceInfoList(IntPtr h);
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern SafeFileHandle CreateFileW(string n, uint a, uint s, IntPtr sec, uint c, uint f, IntPtr t);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool DeviceIoControl(SafeFileHandle h, uint code, byte[] inB, int inL, byte[] outB, int outL, out int ret, IntPtr ov);
+  const uint QTAG = 0x294040, QINFO = 0x294044, QSTATUS = 0x29404C;
+  static byte[] Info(SafeFileHandle h, uint tag, int level, int outLen) {
+    byte[] q = new byte[12]; BitConverter.GetBytes(tag).CopyTo(q, 0); BitConverter.GetBytes(level).CopyTo(q, 4);
+    byte[] o = new byte[outLen]; int r;
+    if (!DeviceIoControl(h, QINFO, q, 12, o, outLen, out r, IntPtr.Zero) || r <= 0) return null;
+    byte[] res = new byte[r]; Array.Copy(o, res, r); return res;
+  }
+  static string Str(byte[] b) { if (b == null) return ""; return System.Text.Encoding.Unicode.GetString(b).TrimEnd('\0').Trim(); }
+  public static List<Dictionary<string, object>> Read() {
+    var list = new List<Dictionary<string, object>>();
+    Guid g = new Guid("72631E54-78A4-11D0-BCF7-00AA00B7B32A");
+    IntPtr hd = SetupDiGetClassDevs(ref g, IntPtr.Zero, IntPtr.Zero, 0x12);
+    if (hd == new IntPtr(-1)) return list;
+    try {
+      for (int i = 0; i < 8; i++) {
+        var did = new SP_DEVICE_INTERFACE_DATA(); did.cbSize = Marshal.SizeOf(did);
+        if (!SetupDiEnumDeviceInterfaces(hd, IntPtr.Zero, ref g, i, ref did)) break;
+        int req; SetupDiGetDeviceInterfaceDetail(hd, ref did, IntPtr.Zero, 0, out req, IntPtr.Zero);
+        IntPtr buf = Marshal.AllocHGlobal(req);
+        string path;
+        try { Marshal.WriteInt32(buf, IntPtr.Size == 8 ? 8 : 6); if (!SetupDiGetDeviceInterfaceDetail(hd, ref did, buf, req, out req, IntPtr.Zero)) continue; path = Marshal.PtrToStringUni(new IntPtr(buf.ToInt64() + 4)); }
+        finally { Marshal.FreeHGlobal(buf); }
+        using (var h = CreateFileW(path, 0xC0000000, 3, IntPtr.Zero, 3, 0x80, IntPtr.Zero)) {
+          if (h.IsInvalid) continue;
+          byte[] tin = BitConverter.GetBytes(0); byte[] tout = new byte[4]; int r;
+          if (!DeviceIoControl(h, QTAG, tin, 4, tout, 4, out r, IntPtr.Zero)) continue;
+          uint tag = BitConverter.ToUInt32(tout, 0); if (tag == 0) continue;
+          var d = new Dictionary<string, object>(); d["Path"] = path;
+          byte[] bi = Info(h, tag, 0, 64);
+          if (bi != null && bi.Length >= 32) {
+            d["Capabilities"] = BitConverter.ToUInt32(bi, 0); d["Technology"] = (int)bi[4];
+            d["Chemistry"] = System.Text.Encoding.ASCII.GetString(bi, 8, 4).TrimEnd('\0').Trim();
+            d["Design"] = BitConverter.ToUInt32(bi, 12); d["Full"] = BitConverter.ToUInt32(bi, 16);
+            d["Alert1"] = BitConverter.ToUInt32(bi, 20); d["Alert2"] = BitConverter.ToUInt32(bi, 24); d["CriticalBias"] = BitConverter.ToUInt32(bi, 28);
+            if (bi.Length >= 36) d["Cycles"] = BitConverter.ToUInt32(bi, 32);
+          }
+          byte[] bt = Info(h, tag, 2, 4); if (bt != null && bt.Length >= 4) d["TempK10"] = BitConverter.ToUInt32(bt, 0);
+          byte[] be = Info(h, tag, 3, 4); if (be != null && be.Length >= 4) d["EstSec"] = BitConverter.ToUInt32(be, 0);
+          d["DeviceName"] = Str(Info(h, tag, 4, 512));
+          byte[] bd = Info(h, tag, 5, 4); if (bd != null && bd.Length >= 4) { d["MfgDay"] = (int)bd[0]; d["MfgMonth"] = (int)bd[1]; d["MfgYear"] = (int)BitConverter.ToUInt16(bd, 2); }
+          d["Manufacturer"] = Str(Info(h, tag, 6, 512)); d["UniqueId"] = Str(Info(h, tag, 7, 512)); d["Serial"] = Str(Info(h, tag, 8, 512));
+          byte[] ws = new byte[20]; BitConverter.GetBytes(tag).CopyTo(ws, 0); byte[] so = new byte[16];
+          if (DeviceIoControl(h, QSTATUS, ws, 20, so, 16, out r, IntPtr.Zero) && r >= 16) {
+            d["PowerState"] = BitConverter.ToUInt32(so, 0); d["Capacity"] = BitConverter.ToUInt32(so, 4); d["Voltage"] = BitConverter.ToUInt32(so, 8); d["Rate"] = BitConverter.ToInt32(so, 12);
+          }
+          list.Add(d);
+        }
+      }
+    } finally { SetupDiDestroyDeviceInfoList(hd); }
+    return list;
+  }
+}}
+'@
+        }
+        $u = 0xFFFFFFFF
+        return @([PCPflegeEn.BatIo]::Read() | ForEach-Object {
+            $d = $_
+            $g = { param($k) if ($d.ContainsKey($k)) { $d[$k] } else { $null } }
+            $temp = [double]::NaN; $tk = & $g 'TempK10'; if ($null -ne $tk -and [uint32]$tk -gt 2000 -and [uint32]$tk -lt 4000) { $temp = [math]::Round(([double]$tk / 10) - 273.15, 1) }
+            $md = ''; if ((& $g 'MfgYear') -gt 1990 -and (& $g 'MfgMonth') -ge 1 -and (& $g 'MfgMonth') -le 12 -and (& $g 'MfgDay') -ge 1) { $md = '{0:00}.{1:00}.{2}' -f (& $g 'MfgDay'), (& $g 'MfgMonth'), (& $g 'MfgYear') }
+            $num = { param($k) $v = & $g $k; if ($null -eq $v -or [uint64]$v -eq $u -or [uint64]$v -eq 0x80000000) { -1.0 } else { [double]$v } }
+            $rate = & $g 'Rate'; $rateV = $(if ($null -eq $rate -or [int]$rate -eq [int]::MinValue -or [math]::Abs([int]$rate) -gt 500000) { [double]::NaN } else { [double]$rate })
+            [pscustomobject]@{ Design = (& $num 'Design'); Full = (& $num 'Full'); Cycles = (& $num 'Cycles'); Remaining = (& $num 'Capacity'); Voltage = (& $num 'Voltage'); Rate = $rateV
+                PowerState = [uint32](& $g 'PowerState'); Capabilities = [uint32](& $g 'Capabilities'); Rechargeable = ([int](& $g 'Technology') -eq 1); Chemistry = [string](& $g 'Chemistry')
+                Alert1 = (& $num 'Alert1'); Alert2 = (& $num 'Alert2'); CriticalBias = (& $num 'CriticalBias'); TempC = $temp; EstSec = (& $num 'EstSec')
+                DeviceName = [string](& $g 'DeviceName'); Manufacturer = [string](& $g 'Manufacturer'); Serial = [string](& $g 'Serial'); UniqueId = [string](& $g 'UniqueId'); ManufactureDate = $md }
+        })
+    } catch { return @() }
+}
 # Windows-Akkubericht (powercfg) für Kapazität im Neuzustand, Zyklen, Hersteller - höchstens alle 30 Minuten neu erstellt
 function Get-EnReportBatteries {
     $dir = Join-Path $DataDir 'Akku'; $cache = Join-Path $dir 'akku-stammdaten.json'
@@ -20011,6 +20096,23 @@ function Get-EnBatteryInfo {
                 if ($b.Name -in '', 'Akku' -and $r.Id) { $b.Name = [string]$r.Id }
             }
             if ($b.Design -gt 0 -and $b.Full -gt 0) { $b.Health = [math]::Round([math]::Min(100.0, $b.Full * 100 / $b.Design), 1) }
+        }
+        # 16.0.2: direkt vom Akku (Windows-Akkuschnittstelle): Spannung, Temperatur, Leistung, Datum, Kennung, Warnstufen
+        $io = @(); try { $io = @(Get-EnBatteryIoctl) } catch { }
+        for ($i = 0; $i -lt $list.Count -and $i -lt $io.Count; $i++) {
+            $b = $list[$i]; $x = $io[$i]
+            if (-not ($b.Design -gt 0) -and $x.Design -gt 0) { $b.Design = $x.Design }
+            if (-not ($b.Full -gt 0) -and $x.Full -gt 0) { $b.Full = $x.Full }
+            if ($b.Cycles -lt 0 -and $x.Cycles -gt 0) { $b.Cycles = [int]$x.Cycles }
+            if (-not ($b.Remaining -gt 0) -and $x.Remaining -gt 0) { $b.Remaining = $x.Remaining }
+            if (-not ($b.Voltage -gt 0) -and $x.Voltage -gt 0) { $b.Voltage = $x.Voltage }
+            if (-not [double]::IsNaN($x.Rate)) { if ($x.Rate -lt 0 -and -not ($b.Rate -gt 0)) { $b.Rate = [math]::Abs($x.Rate) } elseif ($x.Rate -gt 0 -and -not ($b.ChargeRate -gt 0)) { $b.ChargeRate = $x.Rate } }
+            if (-not $b.Maker -and $x.Manufacturer) { $b.Maker = $x.Manufacturer }
+            if (-not $b.Serial -and $x.Serial) { $b.Serial = $x.Serial }
+            if (-not $b.ManufactureDate -and $x.ManufactureDate) { $b.ManufactureDate = $x.ManufactureDate }
+            if ($b.Chemistry -in '', 'unbekannt', 'vom Akku nicht gemeldet' -and $x.Chemistry) { $b.Chemistry = Get-EnChemName $x.Chemistry }
+            if ($b.Design -gt 0 -and $b.Full -gt 0) { $b.Health = [math]::Round([math]::Min(100.0, $b.Full * 100 / $b.Design), 1) }
+            foreach ($k in 'TempC', 'Alert1', 'Alert2', 'CriticalBias', 'PowerState', 'Capabilities', 'Rechargeable', 'UniqueId', 'DeviceName', 'EstSec') { $b | Add-Member -NotePropertyName ('Io' + $k) -NotePropertyValue $x.$k -Force }
         }
         # Live-Werte (Ladestand in mWh, Leistung) bei nur einem Akku direkt vom Energiemanager
         if ($sb -and $sb.Present -and $list.Count -eq 1) {
@@ -23545,6 +23647,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 16.0.2: Seite Akku und Energie zeigt jetzt alles, was der Akku selbst meldet - direkt über die Windows-Akkuschnittstelle (dieselbe Quelle wie der Windows-Akkubericht): Temperatur, Spannung, Lade- bzw. Entladeleistung in Watt, Zustand laut Akku (am Netz/lädt/entlädt/kritisch), Akku-Kennung, Warnstufen für niedrigen und kritischen Ladestand, Herstellungsdatum (falls gemeldet) und eine Prognose, nach wie vielen Ladezyklen 80 % bzw. 60 % Kapazität erreicht sind.',
     'Version 16.0.1: Behoben: Auf manchen Laptops (z.B. ThinkPad T490) zeigte die Seite Akku und Energie keine Kapazität, Gesundheit, Zyklen und Leistung, weil die WMI-Akkudaten von Windows leer bleiben. PC-Tools holt die Werte jetzt zusätzlich direkt vom Windows-Energiemanager (Ladestand, volle Kapazität, Leistungsaufnahme) und aus dem Windows-Akkubericht (Kapazität im Neuzustand, Ladezyklen, Hersteller, Seriennummer, Herstellungsdatum). Auch die Seite Hardware-Test nutzt den Akkubericht als Ersatz. Zellchemie "2" wird nicht mehr als Zahl angezeigt.',
     'Version 16.0: Deutlich schnellerer Start. Die veröffentlichte Programmdatei lädt nur noch, was beim Start gebraucht wird; die übrigen rund 1.400 Funktionen liegen komprimiert bereit und werden erst beim ersten Aufruf geladen (Windows muss beim Start nur noch ein Viertel des Programmcodes einlesen). Dazu: Knöpfe der Seiten werden direkt nach dem Anzeigen verbunden, Handbuch und weitere Teile laden im Hintergrund, C#-Hilfsteile und große Seiten kommen aus einem geschützten Zwischenspeicher.',
     'Version 15.9.4: Noch schnellerer Start: Systeminfo, Auslastung und Windows-10-Hinweis kommen direkt nach dem Anzeigen, die Seite Windows-Reparatur wird pro Version zwischengespeichert, weitere C#-Hilfsteile werden nicht mehr bei jedem Start übersetzt.',
@@ -26335,9 +26438,9 @@ $pageEnergy = New-Page 'Akku und Energie' 'Alles rund um Strom: Zustand und Vers
     '<StackPanel x:Name="EnBatPanel">',
     (New-Card 'Akku im Detail' @(
         '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><StackPanel Margin="0,0,16,0">',
-        (New-InfoRow 'Bezeichnung' 'EnBatName'), (New-InfoRow 'Hersteller' 'EnBatMaker'), (New-InfoRow 'Zellchemie' 'EnBatChem'), (New-InfoRow 'Seriennummer' 'EnBatSerial'), (New-InfoRow 'Herstellungsdatum' 'EnBatDate'),
+        (New-InfoRow 'Bezeichnung' 'EnBatName'), (New-InfoRow 'Hersteller' 'EnBatMaker'), (New-InfoRow 'Zellchemie' 'EnBatChem'), (New-InfoRow 'Seriennummer' 'EnBatSerial'), (New-InfoRow 'Herstellungsdatum' 'EnBatDate'), (New-InfoRow 'Temperatur' 'EnBatTemp'), (New-InfoRow 'Kennung (Akku-ID)' 'EnBatUid'), (New-InfoRow 'Zustand laut Akku' 'EnBatState'),
         '</StackPanel><StackPanel Grid.Column="1">',
-        (New-InfoRow 'Kapazität im Neuzustand' 'EnBatDesign'), (New-InfoRow 'Kapazität heute (voll)' 'EnBatFull'), (New-InfoRow 'Verschleiß' 'EnBatWear'), (New-InfoRow 'Spannung' 'EnBatVolt'), (New-InfoRow 'Verschleiß-Trend' 'EnBatTrend'),
+        (New-InfoRow 'Kapazität im Neuzustand' 'EnBatDesign'), (New-InfoRow 'Kapazität heute (voll)' 'EnBatFull'), (New-InfoRow 'Verschleiß' 'EnBatWear'), (New-InfoRow 'Spannung' 'EnBatVolt'), (New-InfoRow 'Leistung jetzt' 'EnBatPower'), (New-InfoRow 'Warnstufen (niedrig / kritisch)' 'EnBatAlerts'), (New-InfoRow 'Verschleiß-Trend' 'EnBatTrend'), (New-InfoRow 'Prognose' 'EnBatLife'),
         '</StackPanel></Grid>',
         '<Border CornerRadius="10" Background="#F5F9FF" BorderBrush="#DCE8FF" BorderThickness="1" Padding="14,10" Margin="0,10,0,0"><TextBlock x:Name="EnBatVerdict" Text="" TextWrapping="Wrap" Foreground="#1F2A44"/></Border>',
         (New-Hint 'Gesundheit = heutige volle Kapazität geteilt durch die Kapazität im Neuzustand. Über 80 % ist gut, 60-80 % gebraucht (spürbar kürzere Laufzeit), unter 60 % ist ein Tausch sinnvoll. Lithium-Akkus halten typisch 500-1000 Ladezyklen; ein Zyklus ist eine volle Ladung, auch verteilt (2 x 50 % = 1 Zyklus). Am meisten schaden Hitze und dauerhaft 100 % - dagegen hilft die Ladegrenze weiter unten.')
@@ -43139,6 +43242,18 @@ function Show-EnBattery {
     $ui.EnBatFull.Text = $(if ($b.Full -gt 0) { '{0:N1} Wh ({1:N0} mWh)' -f ($b.Full / 1000), $b.Full } else { '-' })
     $ui.EnBatWear.Text = $(if (-not [double]::IsNaN($h)) { '{0:N1} % Kapazität verloren' -f (100 - $h) } else { '-' })
     $ui.EnBatVolt.Text = $(if ($b.Voltage -gt 0) { '{0:N2} V' -f ($b.Voltage / 1000) } else { '-' })
+    # 16.0.2: weitere Werte direkt vom Akku
+    $tc = $(if ($one -and $one.PSObject.Properties['IoTempC']) { [double]$one.IoTempC } else { [double]::NaN })
+    $ui.EnBatTemp.Text = $(if (-not [double]::IsNaN($tc)) { '{0:N1} °C{1}' -f $tc, $(if ($tc -ge 45) { ' - zu warm, Akku altert schneller' } elseif ($tc -ge 38) { ' - warm' } else { ' - normal' }) } else { 'vom Akku nicht gemeldet' })
+    $ui.EnBatUid.Text = $(if ($one -and $one.PSObject.Properties['IoUniqueId'] -and $one.IoUniqueId) { [string]$one.IoUniqueId } else { '-' })
+    $ps = $(if ($one -and $one.PSObject.Properties['IoPowerState']) { [uint32]$one.IoPowerState } else { 0 })
+    $ui.EnBatState.Text = $(if ($ps) { (@($(if ($ps -band 1) { 'am Netz' }), $(if ($ps -band 2) { 'entlädt' }), $(if ($ps -band 4) { 'lädt' }), $(if ($ps -band 8) { 'KRITISCH' })) | Where-Object { $_ }) -join ', ' } elseif ($one -and $one.PSObject.Properties['IoPowerState']) { 'am Netz, lädt nicht (voll oder Ladegrenze)' } else { '-' })
+    $pw = $(if ($b.Rate -gt 0) { 'entlädt mit {0:N1} W' -f ($b.Rate / 1000) } elseif ($b.ChargeRate -gt 0) { 'lädt mit {0:N1} W' -f ($b.ChargeRate / 1000) } elseif ($b.Online) { '0 W - am Netzteil, Akku wird gerade nicht geladen' } else { '-' })
+    $ui.EnBatPower.Text = $pw
+    $a1 = $(if ($one -and $one.PSObject.Properties['IoAlert1']) { [double]$one.IoAlert1 } else { -1 }); $a2 = $(if ($one -and $one.PSObject.Properties['IoAlert2']) { [double]$one.IoAlert2 } else { -1 })
+    $ui.EnBatAlerts.Text = $(if ($a1 -gt 0 -and $b.Full -gt 0) { '{0:N0} % / {1:N0} % ({2:N1} / {3:N1} Wh)' -f ($a2 * 100 / $b.Full), ($a1 * 100 / $b.Full), ($a2 / 1000), ($a1 / 1000) } else { '-' })
+    # Prognose: Verlust je Zyklus aus Gesundheit und Zyklen
+    $ui.EnBatLife.Text = $(if (-not [double]::IsNaN($h) -and $b.Cycles -gt 50 -and $h -lt 100) { $per = (100 - $h) / $b.Cycles; if ($per -gt 0) { $to80 = [math]::Max(0, [math]::Round(($h - 80) / $per)); $to60 = [math]::Max(0, [math]::Round(($h - 60) / $per)); '{0:N3} % Kapazität je Ladezyklus - 80 % in ca. {1:N0} Zyklen, 60 % in ca. {2:N0} Zyklen' -f $per, $to80, $to60 } else { '-' } } else { 'noch zu wenig Daten' })
     $v = @()
     if ([double]::IsNaN($h)) { $v += 'Der Akku meldet keine Kapazitätswerte. Oft hilft ein BIOS-/Firmware-Update oder das Neuladen des Akkutreibers (Geräte-Manager > Akkus > "Microsoft ACPI-konforme Kontrollmethodenbatterie" deinstallieren und neu starten).' }
     elseif ($h -ge 90) { $v += ('Sehr guter Zustand: {0:N0} % der ursprünglichen Kapazität.' -f $h) }
