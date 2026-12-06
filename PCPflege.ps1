@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '16.0.2'
+$AppVersion = '16.0.3'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -20007,6 +20007,35 @@ public static class BatIo {
         })
     } catch { return @() }
 }
+# 16.0.3: Rohdaten - alles, was Windows und Hersteller-Werkzeuge über den Akku per WMI bereitstellen (Klassen werden gesucht, nicht geraten)
+function Get-EnBatteryRawText {
+    $sb = New-Object Text.StringBuilder
+    $skip = 'CimClass|CimInstanceProperties|CimSystemProperties|PSComputerName|Active|InstanceName|Caption|Description|CreationClassName|SystemCreationClassName|SystemName|Frequency_Object|Frequency_PerfTime|Frequency_Sys100NS|Timestamp_Object|Timestamp_PerfTime|Timestamp_Sys100NS'
+    [void]$sb.AppendLine('== Windows-Akkuschnittstelle (direkt vom Akku) ==')
+    $n = 0
+    foreach ($x in @(Get-EnBatteryIoctl)) { $n++; [void]$sb.AppendLine(('-- Akku {0}' -f $n)); foreach ($p in $x.PSObject.Properties) { $v = $p.Value; if ($null -eq $v -or [string]$v -eq '' -or ($v -is [double] -and ([double]::IsNaN($v) -or $v -lt 0))) { continue }; [void]$sb.AppendLine(('   {0,-16} {1}' -f $p.Name, $v)) } }
+    if (-not $n) { [void]$sb.AppendLine('   (keine Antwort)') }
+    $spaces = @('root\wmi', 'root\cimv2', 'root\Lenovo', 'root\Lenovo\Vantage', 'root\dcim\sysman', 'root\HP\InstrumentedBIOS', 'root\HP', 'root\ASUS', 'root\Acer', 'root\Microsoft\Surface', 'root\Framework')
+    foreach ($ns in $spaces) {
+        $classes = @(); try { $classes = @(Get-CimClass -Namespace $ns -ClassName '*Batt*' -ErrorAction Stop | Where-Object { -not ($_.CimClassQualifiers.Name -contains 'Abstract') -and $_.CimClassName -notmatch '^(CIM_|MSFT_|__)' }) } catch { continue }
+        foreach ($c in $classes) {
+            $inst = @(); try { $inst = @(Get-CimInstance -Namespace $ns -ClassName $c.CimClassName -ErrorAction Stop -OperationTimeoutSec 8) } catch { [void]$sb.AppendLine(('== {0}\{1}: nicht lesbar ({2})' -f $ns, $c.CimClassName, $_.Exception.Message.Split("`n")[0])); continue }
+            if (-not $inst.Count) { continue }
+            [void]$sb.AppendLine(('== {0}\{1} ({2})' -f $ns, $c.CimClassName, $inst.Count))
+            foreach ($i in $inst) {
+                foreach ($p in $i.CimInstanceProperties) {
+                    if ($p.Name -match "^($skip)$" -or $null -eq $p.Value -or [string]$p.Value -eq '') { continue }
+                    $v = $p.Value; if ($v -is [array]) { $v = ($v | ForEach-Object { [string]$_ }) -join ', ' }
+                    [void]$sb.AppendLine(('   {0,-28} {1}' -f $p.Name, $v))
+                }
+                [void]$sb.AppendLine('')
+            }
+        }
+    }
+    $rb = @(Get-EnReportBatteries)
+    if ($rb.Count) { [void]$sb.AppendLine('== Windows-Akkubericht (powercfg)'); foreach ($b in $rb) { foreach ($p in $b.PSObject.Properties) { if ($null -ne $p.Value -and [string]$p.Value -ne '') { [void]$sb.AppendLine(('   {0,-16} {1}' -f $p.Name, $p.Value)) } } } }
+    return $sb.ToString()
+}
 # Windows-Akkubericht (powercfg) für Kapazität im Neuzustand, Zyklen, Hersteller - höchstens alle 30 Minuten neu erstellt
 function Get-EnReportBatteries {
     $dir = Join-Path $DataDir 'Akku'; $cache = Join-Path $dir 'akku-stammdaten.json'
@@ -23647,6 +23676,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 16.0.3: Seite Akku und Energie > Akku im Detail > "Alle Rohdaten vom Akku und von Hersteller-Werkzeugen": liest alles aus, was Windows und installierte Hersteller-Werkzeuge (Lenovo, Dell Command | Monitor, HP u.a.) über den Akku bereitstellen - die Klassen werden auf dem Gerät gesucht, nicht geraten. Mit Knopf zum Kopieren.',
     'Version 16.0.2: Seite Akku und Energie zeigt jetzt alles, was der Akku selbst meldet - direkt über die Windows-Akkuschnittstelle (dieselbe Quelle wie der Windows-Akkubericht): Temperatur, Spannung, Lade- bzw. Entladeleistung in Watt, Zustand laut Akku (am Netz/lädt/entlädt/kritisch), Akku-Kennung, Warnstufen für niedrigen und kritischen Ladestand, Herstellungsdatum (falls gemeldet) und eine Prognose, nach wie vielen Ladezyklen 80 % bzw. 60 % Kapazität erreicht sind.',
     'Version 16.0.1: Behoben: Auf manchen Laptops (z.B. ThinkPad T490) zeigte die Seite Akku und Energie keine Kapazität, Gesundheit, Zyklen und Leistung, weil die WMI-Akkudaten von Windows leer bleiben. PC-Tools holt die Werte jetzt zusätzlich direkt vom Windows-Energiemanager (Ladestand, volle Kapazität, Leistungsaufnahme) und aus dem Windows-Akkubericht (Kapazität im Neuzustand, Ladezyklen, Hersteller, Seriennummer, Herstellungsdatum). Auch die Seite Hardware-Test nutzt den Akkubericht als Ersatz. Zellchemie "2" wird nicht mehr als Zahl angezeigt.',
     'Version 16.0: Deutlich schnellerer Start. Die veröffentlichte Programmdatei lädt nur noch, was beim Start gebraucht wird; die übrigen rund 1.400 Funktionen liegen komprimiert bereit und werden erst beim ersten Aufruf geladen (Windows muss beim Start nur noch ein Viertel des Programmcodes einlesen). Dazu: Knöpfe der Seiten werden direkt nach dem Anzeigen verbunden, Handbuch und weitere Teile laden im Hintergrund, C#-Hilfsteile und große Seiten kommen aus einem geschützten Zwischenspeicher.',
@@ -26443,7 +26473,12 @@ $pageEnergy = New-Page 'Akku und Energie' 'Alles rund um Strom: Zustand und Vers
         (New-InfoRow 'Kapazität im Neuzustand' 'EnBatDesign'), (New-InfoRow 'Kapazität heute (voll)' 'EnBatFull'), (New-InfoRow 'Verschleiß' 'EnBatWear'), (New-InfoRow 'Spannung' 'EnBatVolt'), (New-InfoRow 'Leistung jetzt' 'EnBatPower'), (New-InfoRow 'Warnstufen (niedrig / kritisch)' 'EnBatAlerts'), (New-InfoRow 'Verschleiß-Trend' 'EnBatTrend'), (New-InfoRow 'Prognose' 'EnBatLife'),
         '</StackPanel></Grid>',
         '<Border CornerRadius="10" Background="#F5F9FF" BorderBrush="#DCE8FF" BorderThickness="1" Padding="14,10" Margin="0,10,0,0"><TextBlock x:Name="EnBatVerdict" Text="" TextWrapping="Wrap" Foreground="#1F2A44"/></Border>',
-        (New-Hint 'Gesundheit = heutige volle Kapazität geteilt durch die Kapazität im Neuzustand. Über 80 % ist gut, 60-80 % gebraucht (spürbar kürzere Laufzeit), unter 60 % ist ein Tausch sinnvoll. Lithium-Akkus halten typisch 500-1000 Ladezyklen; ein Zyklus ist eine volle Ladung, auch verteilt (2 x 50 % = 1 Zyklus). Am meisten schaden Hitze und dauerhaft 100 % - dagegen hilft die Ladegrenze weiter unten.')
+        (New-Hint 'Gesundheit = heutige volle Kapazität geteilt durch die Kapazität im Neuzustand. Über 80 % ist gut, 60-80 % gebraucht (spürbar kürzere Laufzeit), unter 60 % ist ein Tausch sinnvoll. Lithium-Akkus halten typisch 500-1000 Ladezyklen; ein Zyklus ist eine volle Ladung, auch verteilt (2 x 50 % = 1 Zyklus). Am meisten schaden Hitze und dauerhaft 100 % - dagegen hilft die Ladegrenze weiter unten.'),
+        '<Expander Header="Alle Rohdaten vom Akku und von Hersteller-Werkzeugen" Margin="0,10,0,0" Foreground="#1F2A44"><StackPanel Margin="0,6,0,0">',
+        (New-Hint 'Liest alles aus, was Windows und installierte Hersteller-Werkzeuge über den Akku bereitstellen: Windows-Akkuschnittstelle, Windows-Akkuklassen (WMI) und - falls vorhanden - Klassen von Lenovo (z.B. über Lenovo Vantage / System Interface Foundation), Dell Command | Monitor, HP und anderen. Was ein Hersteller nur in seiner eigenen App anzeigt und nicht an Windows weitergibt (z.B. Lenovo: Datum der ersten Nutzung, Akku-Firmware), kann kein Programm auslesen.'),
+        '<WrapPanel Margin="0,4,0,6"><Button x:Name="BtnEnBatRaw" Content="Rohdaten lesen" Style="{StaticResource Sec}" Padding="12,6" Margin="0,0,8,0"/><Button x:Name="BtnEnBatRawCopy" Content="Kopieren" Style="{StaticResource Sec}" Padding="12,6"/></WrapPanel>',
+        '<TextBox x:Name="EnBatRaw" IsReadOnly="True" FontFamily="Consolas" FontSize="12" TextWrapping="NoWrap" MinHeight="60" MaxHeight="420" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Text="(noch nicht gelesen)"/>',
+        '</StackPanel></Expander>'
     )),
     (New-Card 'Kapazitätsverlauf' @(
         ('<WrapPanel>{0}<TextBlock x:Name="EnHistInfo" Text="" Foreground="#6B7890" FontSize="12" VerticalAlignment="Center" Margin="4,0,0,8" TextWrapping="Wrap"/></WrapPanel>' -f (New-TagCombo 'EnHistRange' @('Gesamter Zeitraum|0', 'Letzte 24 Monate|730', 'Letzte 12 Monate|365', 'Letzte 3 Monate|91') 200 'SelectedIndex="0"')),
@@ -43820,6 +43855,11 @@ Add-LateWire { $ui.BtnEnSaverCustom.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabC
 Add-LateWire { $ui.BtnEnSaverSettings.Add_Click({ try { Start-Process 'ms-settings:batterysaver' } catch { } }) }
 Add-LateWire { $ui.BtnEnChgApply.Add_Click({ Save-EnCharge }) }
 Add-LateWire { $ui.BtnEnChgRead.Add_Click({ Start-EnChargeLoad }) }
+$ui.BtnEnBatRaw.Add_Click({
+    $ui.EnBatRaw.Text = 'wird gelesen ... (kann bis zu 30 Sekunden dauern)'
+    Invoke-Bg -Script { Get-EnBatteryRawText } -Functions @('Get-EnBatteryRawText') -Done { param($r, $err) $ui.EnBatRaw.Text = $(if ($err) { 'Fehler: ' + $err.Message } else { [string]@($r)[-1] }) }
+})
+$ui.BtnEnBatRawCopy.Add_Click({ try { [Windows.Clipboard]::SetText([string]$ui.EnBatRaw.Text); $ui.StatusText.Text = 'Akku-Rohdaten in die Zwischenablage kopiert.' } catch { } })
 $Script:StartDetail.Add([pscustomobject]@{ Z = 43081; T = '15.8: Akku-Pflege mit einem Klick und Kalibrier-Assistent (O'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- 15.8: Akku-Pflege mit einem Klick und Kalibrier-Assistent (Oberfläche)
 $script:EnCare = $null
