@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.7.2'
+$AppVersion = '15.8'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -19888,6 +19888,314 @@ function Get-EnChargeLimit {
     try { $b = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).CurrentBuild; if ($b -ge 26100) { $o.Extra += 'Windows 11: Unter Einstellungen > System > Energie und Akku gibt es auf unterstützten Geräten "Intelligentes Laden" (Smart Charging) - lädt bis 80 %, wenn der Laptop meist am Netzteil ist.' } } catch { }
     [pscustomobject]$o
 }
+# ---------------------------------------------------------------- 15.8: Akku-Pflege mit einem Klick (Ladegrenze je Hersteller) und Kalibrier-Assistent
+# Offiziell: Lenovo ThinkPad (ChargeThreshold.exe von Lenovo, wird bei Bedarf geladen und auf die Lenovo-Signatur geprüft),
+#            Dell und HP (BIOS-WMI, wie Seite BIOS-Einstellungen), Framework (framework_tool, falls installiert).
+# Experimentell (inoffizielle Firmware-Schnittstellen, nur nach Rückfrage): ASUS (ATK-WMI), Acer (BatteryControl-WMI).
+function Get-BcVendor {
+    $cs = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue
+    $mk = [string]$cs.Manufacturer; $model = [string]$cs.Model; $ver = ''
+    try { $ver = [string](Get-CimInstance Win32_ComputerSystemProduct -ErrorAction Stop).Version } catch { }
+    $v = if ($mk -match 'Lenovo') { 'Lenovo' } elseif ($mk -match 'HP|Hewlett') { 'HP' } elseif ($mk -match 'Dell') { 'Dell' } elseif ($mk -match 'ASUS') { 'ASUS' } elseif ($mk -match 'Acer') { 'Acer' } elseif ($mk -match 'Framework') { 'Framework' } elseif ($mk -match 'Microsoft') { 'Surface' } elseif ($mk -match 'Micro-Star|MSI') { 'MSI' } elseif ($mk -match 'Samsung') { 'Samsung' } elseif ($mk -match 'HUAWEI|Honor') { 'Huawei' } elseif ($mk -match 'Fujitsu') { 'Fujitsu' } else { $mk }
+    $tp = ($v -eq 'Lenovo' -and ($ver -match '(?i)ThinkPad' -or [bool](Get-Service IBMPMDRV -ErrorAction SilentlyContinue)))
+    [pscustomobject]@{ Vendor = $v; Model = $(if ($ver) { $ver } else { $model }); ThinkPad = $tp }
+}
+function Get-TpChargeTool([switch]$NoDownload) {
+    $dir = Join-Path (Join-Path $DataDir 'Werkzeuge') 'Lenovo'; $exe = Join-Path $dir 'ChargeThreshold.exe'
+    if (-not (Test-Path -LiteralPath $exe)) {
+        if ($NoDownload) { return '' }
+        $null = New-Item $dir -ItemType Directory -Force
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $tmp = $exe + '.download'
+        (New-Object Net.WebClient).DownloadFile('https://download.lenovo.com/pccbbs/thinkvantage_en/metroapps/Vantage/ChargeThreshold/ChargeThreshold.exe', $tmp)
+        Move-Item -LiteralPath $tmp -Destination $exe -Force
+    }
+    # nur ausführen, wenn gültig von Lenovo signiert
+    $sig = Get-AuthenticodeSignature -LiteralPath $exe
+    if ($sig.Status -ne 'Valid' -or [string]$sig.SignerCertificate.Subject -notmatch 'Lenovo') {
+        Remove-Item -LiteralPath $exe -Force -ErrorAction SilentlyContinue
+        throw ('ChargeThreshold.exe ist nicht gültig von Lenovo signiert ({0}) - aus Sicherheitsgründen gelöscht.' -f $sig.Status)
+    }
+    return $exe
+}
+function Invoke-TpChargeTool([string[]]$ToolArgs) {
+    $exe = Get-TpChargeTool
+    $o = @(& $exe @ToolArgs 2>&1 | ForEach-Object { [string]$_ })
+    [pscustomobject]@{ Exit = $LASTEXITCODE; Out = (($o | Where-Object { $_.Trim() }) -join ' ').Trim() }
+}
+function Get-TpChargeRegistry {
+    # Lenovo legt die Schwellen pro Akku unter PWRMGRV ab (nur zur Kontrolle gelesen)
+    $res = @()
+    foreach ($b in 'HKLM:\SOFTWARE\WOW6432Node\Lenovo\PWRMGRV\ConfKeys\Data', 'HKLM:\SOFTWARE\Lenovo\PWRMGRV\ConfKeys\Data') {
+        foreach ($k in @(Get-Item -LiteralPath $b -ErrorAction SilentlyContinue) + @(Get-ChildItem -LiteralPath $b -ErrorAction SilentlyContinue)) {
+            try { $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction Stop } catch { continue }
+            if ($null -eq $p.ChargeStopPercentage -and $null -eq $p.ChargeStartPercentage) { continue }
+            $res += [pscustomobject]@{ Key = $k.PSChildName; Start = [int]$p.ChargeStartPercentage; Stop = [int]$p.ChargeStopPercentage; On = ([int]$p.ChargeStopControl -ne 0 -or ([int]$p.ChargeStopPercentage -gt 0 -and [int]$p.ChargeStopPercentage -lt 100)) }
+        }
+    }
+    return $res
+}
+function Get-BatteryCareState {
+    $d = Get-BcVendor
+    $o = [ordered]@{ Vendor = $d.Vendor; Model = $d.Model; Way = ''; Official = $true; Stop = -1; Start = -1; Text = ''; Possible = $false; Presets = @(60, 80, 100) }
+    switch ($d.Vendor) {
+        'Lenovo' {
+            if ($d.ThinkPad) {
+                $o.Way = 'ThinkPad-Ladeschwellen (Lenovo ChargeThreshold, offiziell)'; $o.Possible = $true
+                $exe = Get-TpChargeTool -NoDownload
+                if ($exe) { try { $r = Invoke-TpChargeTool @('status'); $o.Text = $r.Out; $m = [regex]::Matches($r.Out, '(\d{2,3})\s*%'); if ($r.Out -match '(?i)\boff\b|disabled|deaktiv') { $o.Stop = 100 } elseif ($m.Count -ge 1) { $n = @($m | ForEach-Object { [int]$_.Groups[1].Value }); $o.Stop = ($n | Measure-Object -Maximum).Maximum; $o.Start = ($n | Measure-Object -Minimum).Minimum } } catch { $o.Text = $_.Exception.Message } }
+                if ($o.Stop -lt 0) { $rg = @(Get-TpChargeRegistry)[0]; if ($rg) { if ($rg.On) { $o.Stop = $rg.Stop; $o.Start = $rg.Start } else { $o.Stop = 100 } } }
+            } else { $o.Way = 'IdeaPad/Yoga/Legion: Schutzmodus nur über Lenovo Vantage (fest 60 bzw. 80 %)'; $o.Presets = @() }
+        }
+        'Dell' {
+            $s = @(Get-BiosFull | ForEach-Object { $_ } | Where-Object { $_.Name -in 'PrimaryBattChargeCfg', 'CustomChargeStart', 'CustomChargeStop' })
+            $cfg = @($s | Where-Object Name -eq 'PrimaryBattChargeCfg')[0]
+            if ($cfg) {
+                $o.Way = 'Dell BIOS-WMI: PrimaryBattChargeCfg (offiziell)'; $o.Possible = -not $cfg.ReadOnly
+                $st = @($s | Where-Object Name -eq 'CustomChargeStop')[0]; $sa = @($s | Where-Object Name -eq 'CustomChargeStart')[0]
+                if ($cfg.Current -eq 'Custom' -and $st) { $o.Stop = [int]$st.Current; if ($sa) { $o.Start = [int]$sa.Current } } elseif ($cfg.Current -eq 'PrimAcUse') { $o.Stop = 60 } elseif ($cfg.Current -in 'Standard', 'Express', 'Adaptive') { $o.Stop = 100 }
+                $o.Text = 'Ladeprofil: ' + $cfg.Current
+            } else { $o.Way = 'Dell: keine Ladeprofil-Einstellung im BIOS-WMI (älteres Modell - Dell Power Manager / Dell Optimizer)' }
+        }
+        'HP' {
+            $s = @(Get-BiosFull | ForEach-Object { $_ } | Where-Object { $_.Name -match '(?i)^Battery Health Manager$|^Battery Care Function$' -and -not $_.ReadOnly })
+            if ($s.Count) {
+                $h = $s[0]; $o.Way = 'HP BIOS-WMI: {0} (offiziell)' -f $h.Name; $o.Possible = $true; $o.Text = '{0}: {1}' -f $h.Name, $h.Current
+                if ($h.Current -match '(?i)maximize my battery health') { $o.Stop = 80 } elseif ($h.Current -match '(\d{2,3})\s*%') { $o.Stop = [int]$Matches[1] } elseif ($h.Current -match '(?i)duration|disable') { $o.Stop = 100 }
+                $o.Presets = @(80, 100)
+            } else { $o.Way = 'HP: kein "Battery Health Manager" im BIOS-WMI (Consumer-Modell oder älteres BIOS - HP Support Assistant / BIOS-Menü F10)' }
+        }
+        'ASUS' {
+            $w = $null; try { $w = Get-WmiObject -Namespace root\WMI -Class AsusAtkWmi_WMNB -ErrorAction Stop } catch { }
+            if ($w) { $o.Way = 'ASUS Battery Health Charging über ATK-WMI (experimentell, inoffiziell)'; $o.Official = $false; $o.Possible = $true } else { $o.Way = 'ASUS: MyASUS > Akku-Pflege (ATK-Treiber "ASUS System Control Interface" fehlt)' }
+        }
+        'Acer' {
+            $w = $null; try { $w = Get-WmiObject -Namespace root\WMI -Class BatteryControl -ErrorAction Stop } catch { }
+            if ($w) {
+                $o.Way = 'Acer Akku-Ladegrenze 80 % über BatteryControl-WMI (experimentell, inoffiziell)'; $o.Official = $false; $o.Possible = $true; $o.Presets = @(80, 100)
+                try { $p = $w.GetMethodParameters('GetBatteryHealthControlStatus'); foreach ($pp in $p.Properties) { if ($pp.Name -match 'BatteryNo') { $p[$pp.Name] = 1 } elseif ($pp.Name -match 'FunctionQuery') { $p[$pp.Name] = 1 } }; $r = $w.InvokeMethod('GetBatteryHealthControlStatus', $p, $null); $fs = @($r.uFunctionStatus)[0]; $o.Stop = $(if ([int]$fs -eq 1) { 80 } else { 100 }) } catch { }
+            } else { $o.Way = 'Acer: Acer Care Center / AcerSense > Ladegrenze 80 %' }
+        }
+        'Framework' {
+            $ft = Get-Command framework_tool.exe -ErrorAction SilentlyContinue
+            if ($ft) { $o.Way = 'Framework: framework_tool --charge-limit (offiziell)'; $o.Possible = $true; $o.Presets = @(60, 80, 100); try { $r = (& $ft.Source --charge-limit 2>&1) -join ' '; $o.Text = $r; if ($r -match 'Maximum\s+(\d+)') { $o.Stop = [int]$Matches[1] } } catch { } }
+            else { $o.Way = 'Framework: BIOS (F2) > Advanced > Battery Charge Limit, oder "winget install framework_tool" für die Steuerung aus PC-Tools' }
+        }
+        'Surface' { $o.Way = 'Surface: "Battery Limit" (50 %) im Surface-UEFI, "Intelligentes Laden" (80 %) in der Surface-App'; $o.Presets = @() }
+        'MSI' { $o.Way = 'MSI Center > Battery Master (60/80/100 %)'; $o.Presets = @() }
+        'Samsung' { $o.Way = 'Samsung Settings > Akku schützen (85 %)'; $o.Presets = @() }
+        'Huawei' { $o.Way = 'Huawei PC Manager > Smart Charge'; $o.Presets = @() }
+        'Fujitsu' { $o.Way = 'Fujitsu Battery Utility > 80-%-Lademodus'; $o.Presets = @() }
+        default { $o.Way = 'Keine bekannte Schnittstelle - Hersteller-App oder BIOS-Setup'; $o.Presets = @() }
+    }
+    if (-not $o.Possible) { $o.Presets = @() }
+    [pscustomobject]$o
+}
+function Set-BatteryCare([int]$Stop, [string]$Pwd = '', [switch]$AllowExperimental, [switch]$Expert) {
+    $d = Get-BcVendor
+    $Stop = [math]::Max(50, [math]::Min(100, $Stop))
+    $start = $(if ($Stop -le 60) { $Stop - 10 } else { $Stop - 5 })
+    $msg = ''
+    switch ($d.Vendor) {
+        'Lenovo' {
+            if (-not $d.ThinkPad) { throw 'Bei IdeaPad/Yoga/Legion lässt sich der Schutzmodus nur in Lenovo Vantage einschalten.' }
+            if ($Expert) { $msg = Set-TpThresholdIoctl $Stop $start; break }
+            $r = $(if ($Stop -ge 100) { Invoke-TpChargeTool @('off') } else { Invoke-TpChargeTool @('on', [string]$Stop, [string]$start) })
+            $msg = $(if ($Stop -ge 100) { 'ThinkPad: Ladeschwelle aus - lädt wieder bis 100 %.' } else { 'ThinkPad: lädt ab unter {0} % und stoppt bei {1} %.' -f $start, $Stop }) + $(if ($r.Out) { ' (Lenovo: ' + $r.Out + ')' } else { '' })
+        }
+        'Dell' {
+            $chg = @()
+            if ($Stop -ge 100) { $chg += [pscustomobject]@{ Vendor = 'Dell'; Name = 'PrimaryBattChargeCfg'; Value = 'Standard' } }
+            else { $start = [math]::Max(50, [math]::Min(95, $start)); $chg += [pscustomobject]@{ Vendor = 'Dell'; Name = 'CustomChargeStart'; Value = [string]$start }, [pscustomobject]@{ Vendor = 'Dell'; Name = 'CustomChargeStop'; Value = [string]$Stop }, [pscustomobject]@{ Vendor = 'Dell'; Name = 'PrimaryBattChargeCfg'; Value = 'Custom' } }
+            $res = @(Set-OemBiosSettings $chg $Pwd); $bad = @($res | Where-Object { -not $_.Ok })
+            if ($bad.Count) { throw ('Dell-BIOS hat abgelehnt: ' + (($bad | ForEach-Object { '{0}={1}: {2}' -f $_.Name, $_.Value, $_.Msg }) -join '; ') + ' (bei "Access Denied" das BIOS-Kennwort eingeben)') }
+            $msg = $(if ($Stop -ge 100) { 'Dell: Ladeprofil Standard (bis 100 %).' } else { 'Dell: benutzerdefiniert, Start {0} %, Stopp {1} %.' -f $start, $Stop })
+        }
+        'HP' {
+            $h = @(Get-BiosFull | ForEach-Object { $_ } | Where-Object { $_.Name -match '(?i)^Battery Health Manager$|^Battery Care Function$' -and -not $_.ReadOnly })[0]
+            if (-not $h) { throw 'Kein "Battery Health Manager" im BIOS dieses HP-Modells.' }
+            $opts = @($h.Options)
+            $want = $(if ($Stop -ge 100) { @($opts | Where-Object { $_ -match '(?i)let hp manage' })[0] } else { @($opts | Where-Object { $_ -match '(?i)maximize my battery health' })[0] })
+            if (-not $want) { $want = @($opts | Where-Object { $_ -match ('(?<!\d){0}\s*%' -f $Stop) })[0] }
+            if (-not $want -and $Stop -ge 100) { $want = @($opts | Where-Object { $_ -match '(?i)duration|disable' })[0] }
+            if (-not $want) { throw ('Kein passender Wert gefunden. Möglich: ' + ($opts -join ', ')) }
+            $res = @(Set-OemBiosSettings @([pscustomobject]@{ Vendor = 'HP'; Name = $h.Name; Value = $want }) $Pwd)
+            if (-not $res[0].Ok) { throw ('HP-BIOS hat abgelehnt: ' + $res[0].Msg + ' (bei Code 6 das BIOS-Kennwort eingeben)') }
+            $msg = 'HP: {0} = {1}' -f $h.Name, $want
+        }
+        'ASUS' {
+            if (-not $AllowExperimental) { throw 'EXPERIMENTELL' }
+            $w = Get-WmiObject -Namespace root\WMI -Class AsusAtkWmi_WMNB -ErrorAction Stop
+            $v = $(if ($Stop -ge 100) { 100 } elseif ($Stop -ge 80) { 80 } else { 60 })
+            $null = $w.DEVS(0x00120057, $v)
+            $msg = 'ASUS: Battery Health Charging auf {0} % gesetzt (experimentell - MyASUS kann den Wert später überschreiben).' -f $v
+        }
+        'Acer' {
+            if (-not $AllowExperimental) { throw 'EXPERIMENTELL' }
+            $w = Get-WmiObject -Namespace root\WMI -Class BatteryControl -ErrorAction Stop
+            $p = $w.GetMethodParameters('SetBatteryHealthControl')
+            foreach ($pp in $p.Properties) {
+                $val = $(if ($pp.Name -match 'BatteryNo') { 1 } elseif ($pp.Name -match 'FunctionMask') { 1 } elseif ($pp.Name -match 'FunctionStatus') { $(if ($Stop -lt 100) { 1 } else { 0 }) } else { 0 })
+                if ($pp.IsArray) { $arr = [byte[]]::new(8); $arr[0] = [byte]$val; $p[$pp.Name] = $arr } else { $p[$pp.Name] = $val }
+            }
+            $null = $w.InvokeMethod('SetBatteryHealthControl', $p, $null)
+            $msg = $(if ($Stop -lt 100) { 'Acer: Ladegrenze 80 % eingeschaltet (experimentell).' } else { 'Acer: Ladegrenze aus (experimentell).' })
+        }
+        'Framework' {
+            $ft = Get-Command framework_tool.exe -ErrorAction Stop
+            $o = (& $ft.Source --charge-limit $Stop 2>&1) -join ' '
+            $msg = 'Framework: Ladegrenze {0} % ({1}). Hinweis: Manche Firmware-Stände vergessen den Wert beim Neustart - dann zusätzlich im BIOS (F2) einstellen.' -f $Stop, $o.Trim()
+        }
+        default { throw ('Für {0} gibt es keine Schnittstelle, die PC-Tools ansteuern kann - bitte die Hersteller-App nutzen.' -f $d.Vendor) }
+    }
+    try { @{ Stop = $Stop; Vendor = $d.Vendor; Date = (Get-Date).ToString('s') } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $DataDir 'akku-ladegrenze.json') -Encoding UTF8 } catch { }
+    return $msg
+}
+
+# ---- Expertenmodus ThinkPad: Ladeschwellen direkt über den Lenovo-Energietreiber (\\.\IBMPmDrv) - ohne ChargeThreshold.exe.
+# INOFFIZIELL (aus dem Projekt "LBM" nachvollzogen, von Lenovo nicht dokumentiert): IOCTL 0x22261C = Modus (0 = automatisch, 0x101 = Schwelle Akku 1),
+# 0x222630 = Start-, 0x222638 = Stopp-Schwelle, Nutzlast 0x100 + Prozent (0-99). Antwort mit gesetztem Bit 31 = abgelehnt.
+function Get-TpIoctlSource {
+@'
+using System;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+namespace PcTools {
+    public static class TpPm {
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern SafeFileHandle CreateFileW(string n, uint a, uint s, IntPtr sec, uint c, uint f, IntPtr t);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool DeviceIoControl(SafeFileHandle h, uint code, ref uint inBuf, uint inLen, out uint outBuf, uint outLen, out uint ret, IntPtr ov);
+        public static uint Call(uint code, uint value) {
+            using (var h = CreateFileW("\\\\.\\IBMPmDrv", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero)) {
+                if (h.IsInvalid) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Lenovo-Energietreiber (IBMPmDrv) nicht erreichbar");
+                uint o; uint r; uint v = value;
+                if (!DeviceIoControl(h, code, ref v, 4, out o, 4, out r, IntPtr.Zero)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "DeviceIoControl fehlgeschlagen");
+                return o;
+            }
+        }
+    }
+}
+'@
+}
+function Set-TpThresholdIoctl([int]$Stop, [int]$Start) {
+    if (-not ('PcTools.TpPm' -as [type])) { Add-Type -TypeDefinition (Get-TpIoctlSource) -ErrorAction Stop }
+    $svc = Get-Service IBMPMDRV -ErrorAction SilentlyContinue
+    if (-not $svc) { throw 'Der Lenovo-Energietreiber (Dienst IBMPMDRV, "Lenovo Power Management Driver") ist nicht installiert.' }
+    if ($svc.Status -ne 'Running') { try { Start-Service IBMPMDRV -ErrorAction Stop } catch { } }
+    $release = ($Stop -ge 100)
+    # Registry wie Lenovo selbst pflegen, damit Vantage/Treiber denselben Stand sehen
+    foreach ($b in 'HKLM:\SOFTWARE\WOW6432Node\Lenovo\PWRMGRV\ConfKeys\Data', 'HKLM:\SOFTWARE\Lenovo\PWRMGRV\ConfKeys\Data') {
+        foreach ($k in @(Get-ChildItem -LiteralPath $b -ErrorAction SilentlyContinue)) {
+            try { $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction Stop } catch { continue }
+            if ($null -eq $p.ChargeStartPercentage) { continue }
+            Set-ItemProperty -LiteralPath $k.PSPath -Name ChargeStartPercentage -Value $(if ($release) { 0 } else { $Start }) -Type DWord
+            Set-ItemProperty -LiteralPath $k.PSPath -Name ChargeStopPercentage -Value $(if ($release) { 0 } else { $Stop }) -Type DWord
+            Set-ItemProperty -LiteralPath $k.PSPath -Name ChargeStartControl -Value $(if ($release) { 0 } else { 1 }) -Type DWord
+            Set-ItemProperty -LiteralPath $k.PSPath -Name ChargeStopControl -Value $(if ($release) { 0 } else { 1 }) -Type DWord
+        }
+    }
+    $log = @()
+    function Test-Ok([uint32]$r, [string]$what) { if ($r -band 0x80000000) { throw ('Treiber hat "{0}" abgelehnt (Antwort 0x{1:X8})' -f $what, $r) }; return ('{0}: 0x{1:X8}' -f $what, $r) }
+    if ($release) {
+        $log += Test-Ok ([PcTools.TpPm]::Call(0x222638, 0x100)) 'Stopp 0'
+        $log += Test-Ok ([PcTools.TpPm]::Call(0x222630, 0x100)) 'Start 0'
+        $log += Test-Ok ([PcTools.TpPm]::Call(0x22261C, 0)) 'Modus automatisch'
+    } else {
+        if ($Stop -gt 99 -or $Start -ge $Stop -or $Start -lt 0) { throw 'Ungültige Werte (Stopp höchstens 99, Start kleiner als Stopp).' }
+        $log += Test-Ok ([PcTools.TpPm]::Call(0x22261C, 0x101)) 'Modus Schwelle Akku 1'
+        $log += Test-Ok ([PcTools.TpPm]::Call(0x222638, [uint32](0x100 + $Stop))) ('Stopp {0}' -f $Stop)
+        $log += Test-Ok ([PcTools.TpPm]::Call(0x222630, [uint32](0x100 + $Start))) ('Start {0}' -f $Start)
+    }
+    try { Add-Content -LiteralPath (Join-Path $DataDir 'akku-expertenmodus.log') -Value ('{0:yyyy-MM-dd HH:mm} {1}' -f (Get-Date), ($log -join ' | ')) -Encoding UTF8 } catch { }
+    return ($(if ($release) { 'ThinkPad (Expertenmodus, direkter Treiberzugriff): Ladeschwelle aus.' } else { 'ThinkPad (Expertenmodus, direkter Treiberzugriff): Start {0} %, Stopp {1} %.' -f $Start, $Stop }) + ' Protokoll: ' + ($log -join ', '))
+}
+# ---- Kalibrier-Assistent: korrigiert die Prozentanzeige (nicht die Kapazität). Ablauf: auf 100 % laden und 1 Stunde halten -> im Akkubetrieb
+# bis ca. 5 % entladen -> ununterbrochen wieder auf 100 % laden. Ladegrenze und Energieeinstellungen werden vorher gesichert und danach wiederhergestellt.
+function Get-BcCalibFile { Join-Path $DataDir 'akku-kalibrierung.json' }
+function Get-BcBatNow {
+    $b = @(Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue)[0]
+    if (-not $b) { return $null }
+    $ac = $true; try { $ac = [bool](@(Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction Stop)[0].PowerOnline) } catch { $ac = ([int]$b.BatteryStatus -ne 1) }
+    $full = 0; try { $full = [double](@(Get-CimInstance -Namespace root\wmi -ClassName BatteryFullChargedCapacity -ErrorAction Stop) | Measure-Object FullChargedCapacity -Sum).Sum } catch { }
+    $des = 0; try { $des = [double](@(Get-CimInstance -Namespace root\wmi -ClassName BatteryStaticData -ErrorAction Stop) | Measure-Object DesignedCapacity -Sum).Sum } catch { }
+    [pscustomobject]@{ Pct = [int]$b.EstimatedChargeRemaining; Ac = $ac; Full = $full; Design = $des }
+}
+function Get-BcPwrList { @(
+    @('SUB_SLEEP', 'STANDBYIDLE'), @('SUB_SLEEP', 'HIBERNATEIDLE'), @('SUB_VIDEO', 'VIDEOIDLE'),
+    @('SUB_BATTERY', 'BATACTIONCRIT'), @('SUB_BATTERY', 'BATLEVELCRIT'), @('SUB_BATTERY', 'BATACTIONLOW'), @('SUB_BATTERY', 'BATLEVELLOW')
+) }
+function Start-BatteryCalibration([string]$Pwd = '') {
+    $now = Get-BcBatNow; if (-not $now) { throw 'Kein Akku gefunden.' }
+    $st = Get-BatteryCareState
+    $saved = @{}
+    foreach ($p in (Get-BcPwrList)) { $v = Get-PwrValue $p[0] $p[1]; $saved[$p[0] + '/' + $p[1]] = @($v[0], $v[1]) }
+    $limMsg = ''
+    if ($st.Possible -and $st.Stop -gt 0 -and $st.Stop -lt 100) { try { $limMsg = Set-BatteryCare 100 $Pwd -AllowExperimental } catch { $limMsg = 'Ladegrenze konnte nicht aufgehoben werden: ' + $_.Exception.Message } }
+    # während der Kalibrierung: im Akkubetrieb nicht schlafen, Bildschirm nach 30 min aus, bei 3 % Ruhezustand (statt hartem Abschalten)
+    Set-PwrValue 'SUB_SLEEP' 'STANDBYIDLE' -1 0; Set-PwrValue 'SUB_SLEEP' 'HIBERNATEIDLE' -1 0; Set-PwrValue 'SUB_VIDEO' 'VIDEOIDLE' -1 1800
+    Set-PwrValue 'SUB_BATTERY' 'BATLEVELLOW' 10 10; Set-PwrValue 'SUB_BATTERY' 'BATACTIONLOW' 0 0
+    Set-PwrValue 'SUB_BATTERY' 'BATLEVELCRIT' 3 3; Set-PwrValue 'SUB_BATTERY' 'BATACTIONCRIT' 2 2
+    $null = & powercfg.exe /setactive SCHEME_CURRENT 2>&1
+    $c = [ordered]@{ Phase = 'Laden'; Started = (Get-Date).ToString('s'); PhaseSince = (Get-Date).ToString('s'); FullAt = ''; LimitBefore = $st.Stop; LimitPossible = $st.Possible; Power = $saved; FullBefore = $now.Full; Design = $now.Design; Log = @(('{0:dd.MM. HH:mm} gestartet bei {1} %' -f (Get-Date), $now.Pct)) }
+    $c | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Get-BcCalibFile) -Encoding UTF8
+    return $limMsg
+}
+function Read-BcCalib { $f = Get-BcCalibFile; if (Test-Path -LiteralPath $f) { try { return (Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { } }; return $null }
+function Save-BcCalib($c) { $c | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Get-BcCalibFile) -Encoding UTF8 }
+function Stop-BatteryCalibration([string]$Pwd = '', [switch]$Done) {
+    $c = Read-BcCalib; if (-not $c) { return '' }
+    foreach ($p in $c.Power.PSObject.Properties) { $k = $p.Name -split '/'; $v = @($p.Value); if ($v.Count -ge 2) { Set-PwrValue $k[0] $k[1] ([int]$v[0]) ([int]$v[1]) } }
+    $null = & powercfg.exe /setactive SCHEME_CURRENT 2>&1
+    $msg = 'Energieeinstellungen wiederhergestellt.'
+    if ($c.LimitPossible -and [int]$c.LimitBefore -gt 0 -and [int]$c.LimitBefore -lt 100) { try { $msg += ' ' + (Set-BatteryCare ([int]$c.LimitBefore) $Pwd -AllowExperimental) } catch { $msg += ' Ladegrenze bitte selbst wieder setzen: ' + $_.Exception.Message } }
+    if ($Done) {
+        $now = Get-BcBatNow
+        if ($now -and $now.Full -gt 0 -and [double]$c.FullBefore -gt 0) {
+            $msg = ('Kalibrierung fertig. Volle Kapazität laut Akku: vorher {0:N1} Wh, jetzt {1:N1} Wh{2}. ' -f ([double]$c.FullBefore / 1000), ($now.Full / 1000), $(if ($now.Design -gt 0) { ' ({0:N0} % der Originalkapazität)' -f ($now.Full * 100 / $now.Design) } else { '' })) + $msg
+        } else { $msg = 'Kalibrierung fertig. ' + $msg }
+    }
+    try { Add-Content -LiteralPath (Join-Path $DataDir 'akku-kalibrierung.log') -Value (('{0:yyyy-MM-dd HH:mm} {1}' -f (Get-Date), $msg)) -Encoding UTF8 } catch { }
+    Remove-Item -LiteralPath (Get-BcCalibFile) -Force -ErrorAction SilentlyContinue
+    return $msg
+}
+# Zustandsmaschine - wird vom Oberflächen-Takt aufgerufen (und beim Start fortgesetzt). Rückgabe: Text für die Anzeige, Done = fertig
+function Step-BatteryCalibration {
+    $c = Read-BcCalib; if (-not $c) { return $null }
+    $n = Get-BcBatNow; if (-not $n) { return $null }
+    $since = [datetime]$c.PhaseSince; $changed = $false; $alert = ''
+    switch ($c.Phase) {
+        'Laden' {
+            if (-not $n.Ac) { $txt = 'Schritt 1 von 3: Netzteil anschließen und auf 100 % laden (jetzt {0} %).' -f $n.Pct }
+            elseif ($n.Pct -ge 100 -or ($n.Pct -ge 99 -and [string]$c.FullAt)) {
+                if (-not [string]$c.FullAt) { $c.FullAt = (Get-Date).ToString('s'); $changed = $true }
+                $left = 60 - [int]((Get-Date) - [datetime]$c.FullAt).TotalMinutes
+                if ($left -le 0) { $c.Phase = 'Entladen'; $c.PhaseSince = (Get-Date).ToString('s'); $changed = $true; $alert = 'Akku-Kalibrierung, Schritt 2: Jetzt das Netzteil abziehen. Der PC läuft im Akkubetrieb bis ca. 5 % - normal weiterarbeiten oder z.B. ein Video laufen lassen.'; $txt = $alert }
+                else { $txt = 'Schritt 1 von 3: voll geladen - noch {0} Minuten am Netzteil lassen.' -f $left }
+            } else { $txt = 'Schritt 1 von 3: lädt auf 100 % (jetzt {0} %).' -f $n.Pct }
+        }
+        'Entladen' {
+            if ($n.Pct -le 6) { $c.Phase = 'Wiederladen'; $c.PhaseSince = (Get-Date).ToString('s'); $changed = $true; $alert = 'Akku-Kalibrierung, Schritt 3: Jetzt das Netzteil anschließen und ohne Unterbrechung auf 100 % laden lassen.'; $txt = $alert }
+            elseif ($n.Ac) { $txt = 'Schritt 2 von 3: Bitte das Netzteil abziehen - der Akku muss bis ca. 5 % leer werden (jetzt {0} %).' -f $n.Pct }
+            else { $txt = 'Schritt 2 von 3: entlädt im Akkubetrieb ({0} %) - bei ca. 5 % geht es weiter. Bei 3 % geht der PC sicher in den Ruhezustand.' -f $n.Pct }
+        }
+        'Wiederladen' {
+            if ($n.Ac -and $n.Pct -ge 100) { return [pscustomobject]@{ Text = 'fertig'; Done = $true; Alert = '' } }
+            elseif (-not $n.Ac) { $txt = 'Schritt 3 von 3: Netzteil anschließen und ohne Unterbrechung auf 100 % laden ({0} %).' -f $n.Pct }
+            else { $txt = 'Schritt 3 von 3: lädt ohne Unterbrechung auf 100 % (jetzt {0} %).' -f $n.Pct }
+        }
+    }
+    if ($changed) { $c.Log = @(@($c.Log) + ('{0:dd.MM. HH:mm} {1} ({2} %)' -f (Get-Date), $c.Phase, $n.Pct)); Save-BcCalib $c }
+    [pscustomobject]@{ Text = $txt; Done = $false; Alert = $alert; Started = [datetime]$c.Started }
+}
+function Get-BcVendorCalibHint([string]$Vendor) {
+    switch ($Vendor) {
+        'Lenovo' { 'Lenovo-Weg: Lenovo Vantage > Gerät > Stromversorgung > "Akkuanzeige zurücksetzen" (Battery Gauge Reset) - macht dasselbe, dauert einige Stunden.' }
+        'HP' { 'HP-Weg: Neustart, Esc > F2 "System Diagnostics" > Komponententests > Stromversorgung > Akku. Meldet der Test "Calibrate", dort "Calibrate Battery" (12-14 Stunden). Battery Health Manager vorher auf "Let HP manage".' }
+        'Dell' { 'Dell-Weg: genau dieser Ablauf (Ladeprofil "Standard", voll laden, bis zur Abschaltung entladen, ohne Unterbrechung laden) - Dell empfiehlt bei Bedarf bis zu 3 Durchgänge.' }
+        default { '' }
+    }
+}
 # =====================================================================
 #  FERNWARTUNGS-DASHBOARD (Fd) - PC-Tools 10, Seite "Meine PCs"
 #  Gemeinsamer Ordner (Fleet.Dir):
@@ -22850,6 +23158,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.8: Neu: Akku-Pflege mit einem Klick (Seite Akku und Energie): Ladegrenze 80 %, 60 % oder 100 % direkt über die Schnittstelle des Herstellers - ThinkPad über Lenovos offizielles Werkzeug (geladen von lenovo.com, nur mit gültiger Lenovo-Signatur), Dell und HP über das BIOS, Framework über framework_tool; ASUS und Acer experimentell nach Rückfrage. Expertenmodus ThinkPad: Ladeschwellen direkt über den Lenovo-Energietreiber (inoffiziell, mit Warnhinweisen). Neu: Akku-Kalibrier-Assistent - führt durch Laden, Entladen und Wiederladen, merkt sich den Stand auch über Neustarts, stellt Ladegrenze und Energieoptionen danach zurück und zeigt die Kapazität vorher/nachher. Neu: "BIOS/UEFI optimieren" (Seite BIOS-Einstellungen, Lenovo/HP/Dell): Vorschläge passend zum Gerät für schnellen Start, volle Leistung, Virtualisierung und Sicherheit, dazu Experten-Einstellungen (C-States, ASPM, XMP, Resizable BAR, Lüfter) mit Warnhinweisen - alles mit Vorschau, BitLocker-Schutz und Rückgängig.',
     'Version 15.7.2: Neu: Mit dem Finger scrollen - auf Touchscreens (z.B. ThinkPad T490, Surface) lassen sich jetzt alle Seiten, Listen, Tabellen und Fenster von PC-Tools per Wischen verschieben, mit Schwung und ohne dass das Fenster am Listenende wackelt. Schieberegler, Bildlaufleisten und Eingabefelder bleiben per Finger normal bedienbar.',
     'Version 15.7.1: Behoben: Der Zustands-Score meldete bei manchen Laptops (z.B. ThinkPad T490) "kein Akku (Desktop-PC)", obwohl ein Akku verbaut ist. PC-Tools fragt den Akku jetzt über drei Wege ab (Windows-Akkudaten mit längerer Wartezeit, Win32_Battery und den Windows-Akkubericht) und zeigt die Kapazität in Wh. Laptops werden nie mehr als Desktop-PC bezeichnet.',
     'Version 15.7: Neu: PC-Tools Classic für Windows 7, 8 und 8.1 - wird automatisch erkannt und gestartet (Installer, Startdatei und Programm). Schlank und ohne Zusatzinstallation (PowerShell 2.0): Übersicht mit Sicherheitswarnung, Aufräumen, Autostart (umkehrbar), Geräte mit Treiberproblem samt Katalog-Suche, Datensicherung auf USB/NAS, Systemprüfung und Umstiegs-Check für Windows 10/11.',
@@ -23327,7 +23636,7 @@ $pageBios = New-Page 'BIOS / UEFI' 'Firmware-Einstellungen direkt aus Windows le
     (New-Card 'Übernehmen, sichern, zurücksetzen' @(
         '<TextBlock x:Name="BiosPendingInfo" Text="Keine Änderungen vorgemerkt." FontWeight="SemiBold" Foreground="#1F2A44" Margin="0,0,0,8" TextWrapping="Wrap"/>',
         '<WrapPanel><TextBlock Text="BIOS-Administrator-Kennwort (falls gesetzt):" VerticalAlignment="Center" Margin="0,0,8,8"/><PasswordBox x:Name="BiosPwd" Width="200" Padding="4,3" Margin="0,0,10,8"/><Button x:Name="BtnBiosApplyAll" Content="Änderungen übernehmen"/><CheckBox x:Name="BiosRebootAfter" Content="danach ins BIOS neu starten (zum Kontrollieren)" VerticalAlignment="Center" Margin="0,0,0,8"/></WrapPanel>',
-        '<WrapPanel Margin="0,4,0,0"><Button x:Name="BtnBiosBackup" Content="Alle Einstellungen sichern (Datei) ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBiosRestore" Content="Aus Sicherung vormerken ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBiosCsv" Content="Liste als CSV" Style="{StaticResource Sec}"/><Button x:Name="BtnBiosDefaults" Content="Werkseinstellungen laden (Lenovo) ..." Style="{StaticResource Sec}"/></WrapPanel>',
+        '<WrapPanel Margin="0,4,0,0"><Button x:Name="BtnBiosOptimize" Content="BIOS/UEFI optimieren (Vorschläge) ..."/><Button x:Name="BtnBiosOptUndo" Content="Optimierung rückgängig" Style="{StaticResource Sec}"/><Button x:Name="BtnBiosBackup" Content="Alle Einstellungen sichern (Datei) ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBiosRestore" Content="Aus Sicherung vormerken ..." Style="{StaticResource Sec}"/><Button x:Name="BtnBiosCsv" Content="Liste als CSV" Style="{StaticResource Sec}"/><Button x:Name="BtnBiosDefaults" Content="Werkseinstellungen laden (Lenovo) ..." Style="{StaticResource Sec}"/></WrapPanel>',
         '<TextBlock Text="Hinweise: Änderungen werden erst beim nächsten Neustart aktiv. Sicherheitsrelevante Einstellungen (Secure Boot, TPM, Virtualisierung) fragt das BIOS beim Start teils noch einmal ab - dann am Bildschirm bestätigen (meist F10 oder Enter). Ohne Administrator-Kennwort lassen sich manche Einstellungen nicht ändern. BitLocker: vor Änderungen an Secure Boot/TPM den Wiederherstellungsschlüssel bereithalten (Seite Sicherheit)." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>')))
 $pageLic = New-Page 'Lizenzen' 'Alle Lizenzen dieses PCs an einem Ort: Windows-Schlüssel (auch aus dem BIOS), Office, bekannte Programme mit Hinweis, wie die Lizenz umzieht - und ein verschlüsselter Lizenz-Tresor, der sich mit Kennwort auf den neuen PC übertragen lässt.' ((New-Card 'Windows' @(
         (New-InfoRow 'Windows' 'LicWinName'), (New-InfoRow 'Aktivierung' 'LicWinStatus'), (New-InfoRow 'Lizenzart' 'LicWinKind'),
@@ -25655,6 +25964,15 @@ $pageEnergy = New-Page 'Akku und Energie' 'Alles rund um Strom: Zustand und Vers
         '<WrapPanel x:Name="EnChgPwdRow" Margin="0,6,0,0" Visibility="Collapsed"><TextBlock Text="BIOS-Kennwort (falls gesetzt):" VerticalAlignment="Center" Margin="0,0,8,8"/><PasswordBox x:Name="EnChgPwd" Width="170" Padding="4,3" Margin="0,0,10,8"/></WrapPanel>',
         '<TextBlock x:Name="EnChgHint" Text="" Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,8"/>',
         (New-Bar @('BtnEnChgApply|Ladegrenze übernehmen|P', 'BtnEnChgRead|Neu einlesen', 'BtnEnChgApp|Hersteller-App öffnen', 'BtnEnChgBios|Alle BIOS-Einstellungen', 'BtnEnChgUefi|Neustart ins UEFI/BIOS (Seite Neustart)'))
+    )),
+    (New-Card 'Akku-Pflege mit einem Klick und Akku kalibrieren' @(
+        (New-Hint 'Ein Klick setzt die Ladegrenze direkt über die Schnittstelle des Herstellers: ThinkPad über Lenovos eigenes Werkzeug (wird bei Bedarf von lenovo.com geladen und auf die Lenovo-Signatur geprüft), Dell und HP über das BIOS, Framework über framework_tool. Bei ASUS und Acer gibt es nur inoffizielle Wege - die nutzt PC-Tools erst nach Rückfrage.'),
+        (New-InfoRow 'Weg für dieses Gerät' 'EnCareWay'), (New-InfoRow 'Aktuell' 'EnCareState'),
+        (New-Bar @('BtnEnCare80|Akku schonen (80 %)|P', 'BtnEnCare60|Stark schonen (60 %)', 'BtnEnCare100|Voll laden (100 %)', 'BtnEnCareRead|Neu einlesen', 'BtnEnCareExpert|Expertenmodus ThinkPad ...')),
+        (New-Hint 'Akku kalibrieren: korrigiert nur die Prozentanzeige und die Restlaufzeit, wenn sie springen oder der PC bei 20-30 % plötzlich ausgeht. Die Kapazität (Gesundheit) wird dadurch NICHT größer. Höchstens alle 2-3 Monate und nur bei Problemen - jeder Durchgang kostet einen vollen Ladezyklus. Ablauf (der Assistent führt durch und merkt sich den Stand auch nach einem Neustart): 1. auf 100 % laden und 1 Stunde am Netzteil lassen, 2. Netzteil ab und bis ca. 5 % entladen, 3. ohne Unterbrechung wieder auf 100 % laden. Ladegrenze und Energieeinstellungen werden vorher gesichert und danach wiederhergestellt; bei 3 % geht der PC sicher in den Ruhezustand.'),
+        '<TextBlock x:Name="EnCalibInfo" Text="" Foreground="#1F2A44" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,6"/>',
+        '<TextBlock x:Name="EnCalibVendor" Text="" Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>',
+        (New-Bar @('BtnEnCalibStart|Akku kalibrieren (Assistent starten)', 'BtnEnCalibStop|Kalibrierung beenden', 'BtnEnCalibFw|Neustart ins UEFI (Hersteller-Diagnose)'))
     )),
     '</StackPanel>',
     # ---- USV
@@ -33109,6 +33427,122 @@ function Update-BiosPendingInfo {
     $ui.BiosPendingInfo.Text = if ($n) { '{0} Änderung(en) vorgemerkt: {1}' -f $n, (($script:BiosPending.GetEnumerator() | Sort-Object Name | ForEach-Object { '{0} = {1}' -f $_.Name, $_.Value }) -join '  ·  ') } else { '{0} BIOS-Einstellungen gelesen - keine Änderungen vorgemerkt.' -f @($script:BiosRows).Count }
     $ui.BtnBiosApplyAll.IsEnabled = [bool]$n
 }
+# ---- 15.8: BIOS/UEFI mit einem Klick optimieren (Lenovo, HP, Dell). Vorschläge werden aus den Einstellungen DIESES Geräts abgeleitet:
+# Name passt + gewünschter Wert ist bei diesem Modell erlaubt + aktueller Wert weicht ab. Alles wird nur vorgemerkt, angezeigt und erst mit
+# "Änderungen übernehmen" geschrieben (BitLocker wird dabei bei Bedarf ausgesetzt). Die alten Werte werden für "Rückgängig" gespeichert.
+# Level: Empfohlen (vorausgewählt) | Optional (nicht vorausgewählt) | Experte (nicht vorausgewählt, mit Warnung)
+$BiosOptRules = @(
+    # Schneller Start
+    @{ G = 'Schneller Start'; L = 'Empfohlen'; N = '^BootMode$'; W = '^Quick$'; Y = 'Lenovo: Schnellstart statt Diagnose-Start (weniger Hardware-Tests bei jedem Einschalten).'; R = '' }
+    @{ G = 'Schneller Start'; L = 'Empfohlen'; N = '^FastBoot$'; W = '^Minimal$'; Y = 'Dell: minimale Hardware-Prüfung beim Start.'; R = '' }
+    @{ G = 'Schneller Start'; L = 'Empfohlen'; N = '^Fast Boot$'; W = '^Enable'; Y = 'HP: Schnellstart der Firmware.'; R = '' }
+    @{ G = 'Schneller Start'; L = 'Empfohlen'; N = '^(IPv4NetworkStack|IPv6NetworkStack|UefiNwStack|UEFINetworkStack|Network \(PXE\) Boot|IPv6 during UEFI Boot|IPv4 during UEFI Boot)$'; W = '^Disable'; Y = 'Netzwerkstart (PXE) aus - die Firmware sucht beim Start nicht mehr im Netzwerk nach einem Betriebssystem.'; R = 'Wer Windows über das Firmennetz installiert (PXE/WDS/SCCM), braucht das an.' }
+    @{ G = 'Schneller Start'; L = 'Optional'; N = '^(WarningsAndErr)$'; W = '^ContWrn$'; Y = 'Dell: bei Warnungen (z.B. Netzteil) nicht stehen bleiben.'; R = 'Echte Fehler werden weiter angezeigt.' }
+    # Leistung
+    @{ G = 'Leistung'; L = 'Empfohlen'; N = '^AdaptiveThermalManagementAC$'; W = '^MaximizePerformance$'; Y = 'Lenovo am Netzteil: volle Leistung statt gedrosselt.'; R = 'Lüfter etwas lauter.' }
+    @{ G = 'Leistung'; L = 'Optional'; N = '^AdaptiveThermalManagementBattery$'; W = '^MaximizePerformance$'; Y = 'Lenovo im Akkubetrieb: volle Leistung.'; R = 'Kürzere Akkulaufzeit, wärmer.' }
+    @{ G = 'Leistung'; L = 'Empfohlen'; N = '^ThermalManagement$'; W = '^UltraPerf'; Y = 'Dell: Kühlung auf höchste Leistung.'; R = 'Lüfter lauter, Gehäuse wärmer.' }
+    @{ G = 'Leistung'; L = 'Empfohlen'; N = '(?i)turbo'; W = '^Enable'; Y = 'Turbo Boost an - Prozessor darf über den Grundtakt hochtakten.'; R = '' }
+    @{ G = 'Leistung'; L = 'Empfohlen'; N = '(?i)hyper.?thread|^LogicProc$'; W = '^Enable'; Y = 'Hyper-Threading an - alle logischen Kerne nutzen.'; R = '' }
+    @{ G = 'Leistung'; L = 'Empfohlen'; N = '(?i)multi.?core'; W = '(?i)^(CoresAll|All|Enable)'; Y = 'Alle Prozessorkerne aktiv.'; R = '' }
+    @{ G = 'Leistung'; L = 'Empfohlen'; N = '(?i)speed.?shift'; W = '^Enable'; Y = 'Intel Speed Shift an - der Prozessor reagiert schneller auf Last.'; R = '' }
+    # Virtualisierung
+    @{ G = 'Virtualisierung (WSL, Hyper-V, Sandbox, Speicher-Integrität)'; L = 'Empfohlen'; N = '(?i)^(VirtualizationTechnology|Virtualization|Virtualization Technology \(VTx\)|VT|VTx|SVM.?Mode|AMD.?SVM)$'; W = '(?i)^Enable'; Y = 'Hardware-Virtualisierung an (VT-x/AMD-V).'; R = '' }
+    @{ G = 'Virtualisierung (WSL, Hyper-V, Sandbox, Speicher-Integrität)'; L = 'Empfohlen'; N = '(?i)^(VTdFeature|VtForDirectIo|VTd|Virtualization Technology for Directed I/O \(VTd\)|IOMMU|AMD.?IOMMU)$'; W = '(?i)^Enable'; Y = 'VT-d/IOMMU an - Grundlage für Kernel-DMA-Schutz.'; R = '' }
+    # Sicherheit
+    @{ G = 'Sicherheit (Windows 11)'; L = 'Empfohlen'; N = '(?i)^(SecurityChip|TpmSecurity|TPM State|TPM Device|TPMDevice)$'; W = '(?i)^(Active|Enable|Enabled|Available)$'; Y = 'TPM-Sicherheitschip aktiv (Pflicht für Windows 11, BitLocker, Windows Hello).'; R = 'BitLocker wird vorher automatisch ausgesetzt.' }
+    @{ G = 'Sicherheit (Windows 11)'; L = 'Optional'; N = '(?i)^(SecureBoot|Secure Boot)$'; W = '(?i)^Enable'; Y = 'Secure Boot an - nur signierte Startprogramme.'; R = 'Nicht signierte Systeme (manches Linux, alte Rettungs-Sticks) starten danach nicht. Nur bei UEFI-Start vorgeschlagen. BitLocker wird vorher ausgesetzt.'; Uefi = $true }
+    @{ G = 'Sicherheit (Windows 11)'; L = 'Optional'; N = '(?i)kernel.?dma'; W = '(?i)^Enable'; Y = 'Kernel-DMA-Schutz an (Schutz vor Angriffen über Thunderbolt/USB4).'; R = 'Sehr alte Thunderbolt-Geräte funktionieren eventuell erst nach dem Anmelden.' }
+    # Experte
+    @{ G = 'Experte - nur wenn du weißt, was du tust'; L = 'Experte'; N = '(?i)^(CstatesCtrl|C-?States?( Control)?|CPU C States)$'; W = '(?i)^Disable'; Y = 'Stromspar-Zustände (C-States) aus - minimal kürzere Reaktionszeit.'; R = 'Deutlich mehr Stromverbrauch und Wärme, kürzere Akkulaufzeit, Lüfter häufiger an.' }
+    @{ G = 'Experte - nur wenn du weißt, was du tust'; L = 'Experte'; N = '^CPUPowerManagement$'; W = '^Disable'; Y = 'Lenovo: Prozessor-Energieverwaltung aus.'; R = 'Prozessor läuft dauerhaft hoch - viel Wärme, Akku leert sich schnell.' }
+    @{ G = 'Experte - nur wenn du weißt, was du tust'; L = 'Experte'; N = '(?i)aspm|pcie.?power|link.?state.?power'; W = '(?i)^Disable'; Y = 'PCIe-Stromsparen (ASPM) aus - kann Aussetzer bei NVMe/WLAN beheben.'; R = 'Mehr Stromverbrauch.' }
+    @{ G = 'Experte - nur wenn du weißt, was du tust'; L = 'Experte'; N = '(?i)^Fan Always on while on AC Power$'; W = '(?i)^Enable'; Y = 'HP: Lüfter am Netzteil dauerhaft an - kühler unter Dauerlast.'; R = 'Dauerhaftes Lüftergeräusch.' }
+    @{ G = 'Experte - nur wenn du weißt, was du tust'; L = 'Experte'; N = '^FanSpeed$'; W = '^High$'; Y = 'Dell: Lüfter dauerhaft hoch.'; R = 'Laut.' }
+    @{ G = 'Experte - nur wenn du weißt, was du tust'; L = 'Experte'; N = '(?i)xmp|extreme.?memory|memory.?profile|memory.?overclock'; W = '(?i)profile.?1|^Enable|xmp.?1'; Y = 'Arbeitsspeicher-Profil (XMP) - RAM läuft mit dem schnelleren Herstellerprofil.'; R = 'Kann zu Abstürzen/Bluescreens führen, wenn RAM oder Board das nicht stabil schaffen. Danach Speichertest machen.' }
+    @{ G = 'Experte - nur wenn du weißt, was du tust'; L = 'Experte'; N = '(?i)resizable.?bar|re-?size.?bar|above.?4g'; W = '(?i)^Enable'; Y = 'Resizable BAR / Above 4G - mehr Leistung mit modernen Grafikkarten.'; R = 'Nur mit UEFI-Start (GPT) und passender Grafikkarte; ältere Karten können Bildfehler zeigen.' }
+    @{ G = 'Experte - nur wenn du weißt, was du tust'; L = 'Experte'; N = '^PowerWarn$'; W = '^Disable'; Y = 'Dell: Netzteil-Warnung beim Start aus.'; R = 'Ein wirklich zu schwaches Netzteil fällt dann nicht mehr auf.' }
+)
+function Get-BiosOptimizePlan($Rows) {
+    $uefi = Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State'
+    $plan = @(); $seen = @{}
+    foreach ($r in $BiosOptRules) {
+        if ($r.Uefi -and -not $uefi) { continue }
+        foreach ($s in @($Rows | Where-Object { -not $_.ReadOnly -and @($_.Options).Count -and $_.Name -match $r.N })) {
+            if ($seen.ContainsKey($s.Name)) { continue }
+            $want = @($s.Options | Where-Object { $_ -match $r.W })[0]
+            if (-not $want -or $want -eq $s.Current) { continue }
+            $seen[$s.Name] = 1
+            $plan += [pscustomobject]@{ Group = $r.G; Level = $r.L; Name = $s.Name; Label = $s.Label; Current = $s.Current; Want = $want; Why = $r.Y; Risk = $r.R; On = ($r.L -eq 'Empfohlen') }
+        }
+    }
+    return $plan
+}
+function Get-BiosOptUndoFile { Join-Path $DataDir 'bios-optimierung-rueckgaengig.json' }
+function Show-BiosOptimizeDialog($Plan) {
+    $w = New-Object Windows.Window; $w.Title = 'BIOS/UEFI optimieren'; $w.Width = 820; $w.Height = 640; $w.WindowStartupLocation = 'CenterOwner'; try { $w.Owner = $window } catch { }
+    $w.Background = New-UiBrush '#F4F6FA'
+    $dp = New-Object Windows.Controls.DockPanel; $dp.Margin = '16'
+    $hd = New-Object Windows.Controls.TextBlock; $hd.TextWrapping = 'Wrap'; $hd.Margin = '0,0,0,10'; $hd.Foreground = New-UiBrush '#1F2A44'
+    $hd.Text = 'Vorschläge für dieses Gerät. Grün vorausgewählt = empfohlen. Gelb = optional. Rot = Experte (Risiken lesen!). Nichts wird sofort geschrieben: Die Auswahl wird vorgemerkt und erst mit "Änderungen übernehmen" ins BIOS geschrieben. Die alten Werte speichert PC-Tools für "Rückgängig".'
+    [Windows.Controls.DockPanel]::SetDock($hd, 'Top'); [void]$dp.Children.Add($hd)
+    $bar = New-Object Windows.Controls.StackPanel; $bar.Orientation = 'Horizontal'; $bar.HorizontalAlignment = 'Right'; $bar.Margin = '0,10,0,0'
+    $ok = New-Object Windows.Controls.Button; $ok.Content = 'Auswahl vormerken'; $ok.Padding = '14,6'; $ok.Margin = '0,0,8,0'; $ok.IsDefault = $true
+    $ca = New-Object Windows.Controls.Button; $ca.Content = 'Abbrechen'; $ca.Padding = '14,6'; $ca.IsCancel = $true
+    [void]$bar.Children.Add($ok); [void]$bar.Children.Add($ca)
+    [Windows.Controls.DockPanel]::SetDock($bar, 'Bottom'); [void]$dp.Children.Add($bar)
+    $sv = New-Object Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'
+    $sp = New-Object Windows.Controls.StackPanel; $sv.Content = $sp; [void]$dp.Children.Add($sv)
+    $boxes = @()
+    foreach ($grp in @($Plan | Group-Object Group)) {
+        $g = New-Object Windows.Controls.TextBlock; $g.Text = $grp.Name; $g.FontWeight = 'SemiBold'; $g.FontSize = 15; $g.Margin = '0,10,0,4'; $g.Foreground = New-UiBrush $(if ($grp.Name -like 'Experte*') { '#B91C1C' } else { '#1F2A44' })
+        [void]$sp.Children.Add($g)
+        foreach ($p in $grp.Group) {
+            $bd = New-Object Windows.Controls.Border; $bd.Background = New-UiBrush '#FFFFFF'; $bd.CornerRadius = '8'; $bd.Padding = '10,6'; $bd.Margin = '0,2'
+            $bd.BorderThickness = '4,0,0,0'; $bd.BorderBrush = New-UiBrush $(switch ($p.Level) { 'Empfohlen' { '#16A34A' } 'Optional' { '#D97706' } default { '#DC2626' } })
+            $st = New-Object Windows.Controls.StackPanel
+            $cb = New-Object Windows.Controls.CheckBox; $cb.IsChecked = $p.On; $cb.Tag = $p
+            $cb.Content = '{0}:  {1}  →  {2}' -f $p.Label, $p.Current, $p.Want; $cb.FontWeight = 'SemiBold'; $cb.Foreground = New-UiBrush '#1F2A44'
+            [void]$st.Children.Add($cb)
+            $t = New-Object Windows.Controls.TextBlock; $t.Text = $p.Why; $t.TextWrapping = 'Wrap'; $t.Margin = '22,2,0,0'; $t.Foreground = New-UiBrush '#4B5563'; [void]$st.Children.Add($t)
+            if ($p.Risk) { $r = New-Object Windows.Controls.TextBlock; $r.Text = '⚠ ' + $p.Risk; $r.TextWrapping = 'Wrap'; $r.Margin = '22,2,0,0'; $r.Foreground = New-UiBrush $(if ($p.Level -eq 'Experte') { '#B91C1C' } else { '#B45309' }); [void]$st.Children.Add($r) }
+            $bd.Child = $st; [void]$sp.Children.Add($bd); $boxes += $cb
+        }
+    }
+    $w.Content = $dp
+    $script:BoRes = $null; $script:BoBoxes = $boxes; $script:BoWin = $w
+    $ok.Add_Click({ $script:BoRes = @($script:BoBoxes | Where-Object { $_.IsChecked } | ForEach-Object { $_.Tag }); $script:BoWin.DialogResult = $true })
+    $null = $w.ShowDialog()
+    return $script:BoRes
+}
+function Start-BiosOptimize {
+    if (-not @($script:BiosRows).Count) { Show-UiError 'Die BIOS-Einstellungen sind noch nicht gelesen (nur Lenovo, HP und Dell).'; return }
+    $plan = @(Get-BiosOptimizePlan $script:BiosRows)
+    if (-not $plan.Count) { [Windows.MessageBox]::Show((T 'Nichts zu tun - die BIOS-Einstellungen dieses Geräts sind bereits optimal (oder das Modell bietet die Einstellungen nicht an).'), (T 'PC-Tools'), 'OK', 'Information') | Out-Null; return }
+    $sel = @(Show-BiosOptimizeDialog $plan)
+    if (-not $sel.Count) { return }
+    $ex = @($sel | Where-Object Level -eq 'Experte')
+    if ($ex.Count -and -not (Confirm-Ui ("Du hast {0} Experten-Einstellung(en) gewählt:`n`n{1}`n`nDiese können Stabilität, Akkulaufzeit oder Start beeinträchtigen. Wirklich vormerken?" -f $ex.Count, (($ex | ForEach-Object { '- ' + $_.Label + ': ' + $_.Risk }) -join "`n")) 'Warning')) { return }
+    $undo = @(); $f = Get-BiosOptUndoFile
+    if (Test-Path -LiteralPath $f) { try { $undo = @(Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { } }
+    foreach ($p in $sel) {
+        $r = @($script:BiosRows | Where-Object Name -eq $p.Name)[0]; if (-not $r) { continue }
+        if (-not @($undo | Where-Object Name -eq $p.Name).Count) { $undo += [pscustomobject]@{ Name = $p.Name; Value = $p.Current } }
+        Set-BiosPending $r $p.Want
+    }
+    try { $undo | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $f -Encoding UTF8 } catch { }
+    $ui.BiosChangedOnly.IsChecked = $true; Update-BiosFilter
+    $ui.StatusText.Text = '{0} BIOS-Änderung(en) vorgemerkt - prüfen und mit "Änderungen übernehmen" schreiben.' -f $sel.Count
+}
+function Undo-BiosOptimize {
+    $f = Get-BiosOptUndoFile
+    if (-not (Test-Path -LiteralPath $f)) { Show-UiError 'Es gibt keine gespeicherten Werte von einer BIOS-Optimierung.'; return }
+    $undo = @(); try { $undo = @(Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { }
+    $n = 0
+    foreach ($u in $undo) { $r = @($script:BiosRows | Where-Object Name -eq $u.Name)[0]; if ($r -and $r.Current -ne [string]$u.Value) { Set-BiosPending $r ([string]$u.Value); $n++ } }
+    if ($n) { $ui.BiosChangedOnly.IsChecked = $true; Update-BiosFilter; $ui.StatusText.Text = '{0} alte Wert(e) vorgemerkt - mit "Änderungen übernehmen" zurückschreiben.' -f $n; Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
+    else { $ui.StatusText.Text = 'Alle Werte sind bereits wie vor der Optimierung.'; Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
+}
 # BIOS-Änderungen an Secure Boot/TPM/Startmodus ändern die TPM-Messwerte -> BitLocker vorher für 2 Neustarts aussetzen (sonst Abfrage des Wiederherstellungsschlüssels)
 function Suspend-BlForBios($Changes) {
     $risky = @(@($Changes) | Where-Object { $_ -and [string]$_.Name -match '(?i)secure.?boot|tpm|security.?chip|ptt|boot.?mode|legacy|csm|uefi|sata|raid|ahci|storage|virtuali|vt-?d|txt|device.?guard' })
@@ -33174,6 +33608,8 @@ $ui.BtnBiosMark.Add_Click({ $r = $ui.BiosGrid.SelectedItem; if ($r) { Set-BiosPe
 $ui.BtnBiosUnmark.Add_Click({ $r = $ui.BiosGrid.SelectedItem; if ($r) { Set-BiosPending $r $r.Current } })
 $ui.BtnBiosUnmarkAll.Add_Click({ foreach ($r in @($script:BiosRows | Where-Object Pending)) { Set-BiosPending $r $r.Current } })
 $ui.BtnBiosApplyAll.Add_Click({ Invoke-BiosApply })
+$ui.BtnBiosOptimize.Add_Click({ Start-BiosOptimize })
+$ui.BtnBiosOptUndo.Add_Click({ Undo-BiosOptimize })
 $ui.BtnBiosBackup.Add_Click({
     if (-not @($script:BiosRows).Count) { return }
     Add-Type -AssemblyName System.Windows.Forms
@@ -42203,6 +42639,7 @@ function New-EnPlanFromPreset {
 # ---------------------------------------------------------------- Ladegrenze
 function Start-EnChargeLoad {
     if (-not $script:EnHasBattery) { return }
+    try { Start-EnCareLoad } catch { }
     if ($script:EnBusy['Chg']) { return }
     $script:EnBusy['Chg'] = $true
     $ui.EnChgMethod.Text = 'wird eingelesen ...'; $ui.EnChgList.Children.Clear(); $ui.BtnEnChgApply.IsEnabled = $false
@@ -42436,6 +42873,101 @@ $ui.BtnEnSaverCustom.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabCustom })
 $ui.BtnEnSaverSettings.Add_Click({ try { Start-Process 'ms-settings:batterysaver' } catch { } })
 $ui.BtnEnChgApply.Add_Click({ Save-EnCharge })
 $ui.BtnEnChgRead.Add_Click({ Start-EnChargeLoad })
+# ---- 15.8: Akku-Pflege mit einem Klick und Kalibrier-Assistent (Oberfläche)
+$script:EnCare = $null
+function Start-EnCareLoad {
+    $ui.EnCareWay.Text = 'wird eingelesen ...'
+    Invoke-Bg -Script { Get-BatteryCareState } -Functions @('Get-BatteryCareState') -Done {
+        param($r, $err)
+        $x = @($r | Where-Object { $_ })[0]
+        if ($err -or -not $x) { $ui.EnCareWay.Text = 'nicht lesbar: ' + $(if ($err) { $err.Message } else { '-' }); return }
+        $script:EnCare = $x
+        $ui.EnCareWay.Text = $x.Way
+        $ui.EnCareState.Text = $(if ($x.Stop -ge 100) { 'keine Ladegrenze - lädt bis 100 %' } elseif ($x.Stop -gt 0) { 'Ladegrenze {0} %{1}' -f $x.Stop, $(if ($x.Start -gt 0) { ' (lädt wieder ab unter {0} %)' -f $x.Start } else { '' }) } elseif ($x.Possible) { 'unbekannt' + $(if ($x.Vendor -eq 'Lenovo') { ' - das Lenovo-Werkzeug wird beim ersten Klick geladen' } else { '' }) } else { 'aus Windows nicht änderbar' })
+        foreach ($n in 60, 80, 100) { $b = $ui[('BtnEnCare{0}' -f $n)]; $b.IsEnabled = ($x.Presets -contains $n); $b.Visibility = $(if ($x.Presets.Count) { 'Visible' } else { 'Collapsed' }) }
+        $ui.BtnEnCareExpert.Visibility = $(if ($x.Vendor -eq 'Lenovo' -and $x.Way -like 'ThinkPad*') { 'Visible' } else { 'Collapsed' })
+        $ui.EnCalibVendor.Text = Get-BcVendorCalibHint $x.Vendor
+    }
+}
+function Set-EnCare([int]$Stop, [switch]$Expert) {
+    $x = $script:EnCare; if (-not $x) { return }
+    $exp = $false
+    if (-not $x.Official) {
+        if (-not (Confirm-Ui ("EXPERIMENTELL: {0}`n`nDiese Schnittstelle ist vom Hersteller nicht dokumentiert, sondern von der Community entschlüsselt. Sie wird von vielen Nutzern verwendet, kann aber bei manchen Modellen oder BIOS-Ständen nicht wirken oder von der Hersteller-App überschrieben werden. Rückgängig: 'Voll laden (100 %)'.`n`nTrotzdem setzen?" -f $x.Way) 'Warning')) { return }
+        $exp = $true
+    }
+    if ($x.Vendor -eq 'Lenovo' -and -not $Expert -and -not (Test-Path -LiteralPath (Join-Path (Join-Path (Join-Path $DataDir 'Werkzeuge') 'Lenovo') 'ChargeThreshold.exe'))) {
+        if (-not (Confirm-Ui "PC-Tools lädt dafür einmalig Lenovos offizielles Werkzeug ChargeThreshold.exe (ca. 100 KB) von download.lenovo.com und startet es nur, wenn es gültig von Lenovo signiert ist. Einverstanden?")) { return }
+    }
+    $ui.StatusText.Text = 'Ladegrenze wird gesetzt ...'
+    $a = New-Object object[] 4; $a[0] = $Stop; $a[1] = [string]$ui.EnChgPwd.Password; $a[2] = $exp; $a[3] = [bool]$Expert
+    Invoke-Bg -Script { param($s, $p, $e, $x) if ($x) { Set-BatteryCare $s $p -AllowExperimental:$e -Expert } else { Set-BatteryCare $s $p -AllowExperimental:$e } } -Arguments $a -Functions @('Set-BatteryCare') -Done {
+        param($r, $err)
+        $ui.EnChgPwd.Password = ''
+        if ($err) { Show-UiError ('Ladegrenze nicht gesetzt: ' + $err.Message) } else { $ui.StatusText.Text = [string]@($r)[-1] }
+        Start-EnCareLoad; Start-EnChargeLoad
+    }
+}
+function Start-EnCareExpert {
+    $q = "EXPERTENMODUS - direkter Zugriff auf den Lenovo-Energietreiber (\\.\IBMPmDrv)`n`n" +
+         "- Das ist eine INOFFIZIELLE Schnittstelle (aus dem Open-Source-Projekt LBM nachvollzogen, von Lenovo nicht dokumentiert, nur an wenigen Modellen getestet).`n" +
+         "- PC-Tools sendet dieselben Befehle wie Lenovo Vantage an den Treiber und schreibt die Werte wie Lenovo in die Registry (PWRMGRV).`n" +
+         "- Mögliche Folgen bei falschem Modell: Werte werden ignoriert, oder der Akku lädt nicht mehr bis zur gewünschten Grenze, bis 'Voll laden (100 %)' gesetzt wird.`n" +
+         "- Normalerweise reicht der offizielle Weg (Knöpfe links). Diesen Modus nur nutzen, wenn ChargeThreshold.exe nicht funktioniert.`n`nWeiter?"
+    if (-not (Confirm-Ui $q 'Warning')) { return }
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    $v = [Microsoft.VisualBasic.Interaction]::InputBox((T 'Stopp-Schwelle in Prozent (50-99, oder 100 = Ladeschwelle aus). Start wird 5 % (bei 60 % und weniger: 10 %) darunter gesetzt.'), (T 'Expertenmodus ThinkPad'), '80')
+    if ($v -notmatch '^\d{2,3}$' -or [int]$v -lt 50 -or [int]$v -gt 100) { return }
+    if ([int]$v -eq 99) { $v = '99' }
+    Set-EnCare ([int]$v) -Expert
+}
+$script:CalibTimer = New-Object Windows.Threading.DispatcherTimer; $script:CalibTimer.Interval = [TimeSpan]::FromSeconds(60)
+$script:CalibBusy = $false
+function Update-EnCalib {
+    if ($script:CalibBusy) { return }
+    if (-not (Test-Path -LiteralPath (Get-BcCalibFile))) { $script:CalibTimer.Stop(); $ui.EnCalibInfo.Text = ''; $ui.BtnEnCalibStop.IsEnabled = $false; $ui.BtnEnCalibStart.IsEnabled = $true; return }
+    $script:CalibBusy = $true; $ui.BtnEnCalibStop.IsEnabled = $true; $ui.BtnEnCalibStart.IsEnabled = $false
+    Invoke-Bg -Script { Step-BatteryCalibration } -Functions @('Step-BatteryCalibration') -Done {
+        param($r, $err)
+        $script:CalibBusy = $false
+        $x = @($r | Where-Object { $_ })[0]
+        if ($err -or -not $x) { return }
+        if ($x.Done) {
+            $script:CalibTimer.Stop()
+            Invoke-Bg -Script { Stop-BatteryCalibration -Done } -Functions @('Stop-BatteryCalibration') -Done { param($r2, $e2) $m = [string]@($r2)[-1]; $ui.EnCalibInfo.Text = $m; $ui.BtnEnCalibStart.IsEnabled = $true; $ui.BtnEnCalibStop.IsEnabled = $false; [Windows.MessageBox]::Show((T $m), (T 'Akku-Kalibrierung'), 'OK', 'Information') | Out-Null; Start-EnCareLoad }
+            return
+        }
+        $ui.EnCalibInfo.Text = 'Kalibrierung läuft (seit {0:dd.MM. HH:mm}): {1}' -f $x.Started, $x.Text
+        if ($x.Alert) { $ui.StatusText.Text = $x.Alert; try { $window.Activate() | Out-Null } catch { }; [Windows.MessageBox]::Show((T $x.Alert), (T 'Akku-Kalibrierung'), 'OK', 'Information') | Out-Null }
+    }
+}
+$script:CalibTimer.Add_Tick({ Update-EnCalib })
+$ui.BtnEnCare80.Add_Click({ Set-EnCare 80 })
+$ui.BtnEnCare60.Add_Click({ Set-EnCare 60 })
+$ui.BtnEnCare100.Add_Click({ Set-EnCare 100 })
+$ui.BtnEnCareRead.Add_Click({ Start-EnCareLoad })
+$ui.BtnEnCareExpert.Add_Click({ Start-EnCareExpert })
+$ui.BtnEnCalibStart.Add_Click({
+    $q = "Akku-Kalibrierung starten?`n`nDas dauert je nach Akku 4-12 Stunden und kostet einen vollen Ladezyklus. Sie korrigiert nur die Anzeige, nicht die Kapazität.`n`nPC-Tools hebt dafür die Ladegrenze auf, verhindert im Akkubetrieb den Energiesparmodus und lässt den PC erst bei 3 % sicher in den Ruhezustand gehen. Alles wird danach automatisch zurückgestellt. PC-Tools sollte dabei geöffnet bleiben (nach einem Neustart geht es beim nächsten Öffnen weiter)."
+    if (-not (Confirm-Ui $q)) { return }
+    $a = New-Object object[] 1; $a[0] = [string]$ui.EnChgPwd.Password
+    Invoke-Bg -Script { param($p) Start-BatteryCalibration $p } -Arguments $a -Functions @('Start-BatteryCalibration') -Done {
+        param($r, $err)
+        $ui.EnChgPwd.Password = ''
+        if ($err) { Show-UiError ('Kalibrierung nicht gestartet: ' + $err.Message); return }
+        $m = [string]@($r)[-1]; if ($m) { $ui.StatusText.Text = $m }
+        $script:CalibTimer.Start(); Update-EnCalib
+    }
+})
+$ui.BtnEnCalibStop.Add_Click({
+    if (-not (Confirm-Ui 'Kalibrierung beenden und alle Einstellungen (Ladegrenze, Energieoptionen) zurückstellen?')) { return }
+    $script:CalibTimer.Stop()
+    Invoke-Bg -Script { Stop-BatteryCalibration } -Functions @('Stop-BatteryCalibration') -Done { param($r, $err) $ui.EnCalibInfo.Text = $(if ($err) { 'Fehler: ' + $err.Message } else { 'Abgebrochen. ' + [string]@($r)[-1] }); $ui.BtnEnCalibStart.IsEnabled = $true; $ui.BtnEnCalibStop.IsEnabled = $false; Start-EnCareLoad }
+})
+$ui.BtnEnCalibFw.Add_Click({ if (Confirm-Ui 'Jetzt neu starten und das UEFI öffnen? Dort die Hersteller-Diagnose wählen (HP: F2 System Diagnostics, Dell: Diagnose/ePSA, Lenovo: F10 Diagnose). Offene Dateien vorher speichern.' 'Warning') { & shutdown.exe /r /fw /t 5 | Out-Null } })
+$ui.BtnEnCalibStop.IsEnabled = $false
+# laufende Kalibrierung nach einem Neustart fortsetzen
+if (Test-Path -LiteralPath (Get-BcCalibFile)) { $script:CalibTimer.Start() }
 $ui.BtnEnChgApp.Add_Click({ Open-EnChargeApp })
 $ui.BtnEnChgBios.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabBios })
 $ui.BtnEnChgUefi.Add_Click({ $ui.Tabs.SelectedItem = $ui.TabPower })
