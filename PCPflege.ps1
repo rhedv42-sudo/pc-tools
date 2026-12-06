@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '15.8'
+$AppVersion = '15.9'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -23158,6 +23158,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 15.9: Neu auf der Seite Tuning: Hersteller-Werkzeuge - PC-Tools erkennt Dell Command | Update, HP CMSL, Lenovo System Update und Lenovo Vantage, fragt einmal, ob sie für bessere Optimierung installiert werden sollen, und holt darüber Treiber, Firmware und BIOS direkt vom Hersteller (ohne automatischen Neustart, BitLocker wird beim BIOS-Update ausgesetzt). Legion-Leistungsmodus (Leise/Ausgewogen/Leistung, experimentell). Neu: Temperatur- und Drosselungs-Wächter - erkennt, ob der Prozessor wegen Hitze oder Netzteil gebremst wird, zählt Firmware-Drosselungen der letzten 7 Tage, zeigt Mainboard- und SSD-Temperaturen und stellt die Kühlung im BIOS auf Leistung. "Startzeit messen" zeigt jetzt den Verlauf der letzten 15 Starts mit Trend und den Programmen, die den Start bremsen.',
     'Version 15.8: Neu: Akku-Pflege mit einem Klick (Seite Akku und Energie): Ladegrenze 80 %, 60 % oder 100 % direkt über die Schnittstelle des Herstellers - ThinkPad über Lenovos offizielles Werkzeug (geladen von lenovo.com, nur mit gültiger Lenovo-Signatur), Dell und HP über das BIOS, Framework über framework_tool; ASUS und Acer experimentell nach Rückfrage. Expertenmodus ThinkPad: Ladeschwellen direkt über den Lenovo-Energietreiber (inoffiziell, mit Warnhinweisen). Neu: Akku-Kalibrier-Assistent - führt durch Laden, Entladen und Wiederladen, merkt sich den Stand auch über Neustarts, stellt Ladegrenze und Energieoptionen danach zurück und zeigt die Kapazität vorher/nachher. Neu: "BIOS/UEFI optimieren" (Seite BIOS-Einstellungen, Lenovo/HP/Dell): Vorschläge passend zum Gerät für schnellen Start, volle Leistung, Virtualisierung und Sicherheit, dazu Experten-Einstellungen (C-States, ASPM, XMP, Resizable BAR, Lüfter) mit Warnhinweisen - alles mit Vorschau, BitLocker-Schutz und Rückgängig. Neu für Experten: Embedded Controller (EC) auslesen und schreiben - erst nach doppelter Freischaltung mit Warnhinweisen, über den signierten Open-Source-Treiber PawnIO (den du selbst installierst; bewusst nicht WinRing0, das als HackTool gemeldet wird), jede Änderung protokolliert und rückgängig machbar.',
     'Version 15.7.2: Neu: Mit dem Finger scrollen - auf Touchscreens (z.B. ThinkPad T490, Surface) lassen sich jetzt alle Seiten, Listen, Tabellen und Fenster von PC-Tools per Wischen verschieben, mit Schwung und ohne dass das Fenster am Listenende wackelt. Schieberegler, Bildlaufleisten und Eingabefelder bleiben per Finger normal bedienbar.',
     'Version 15.7.1: Behoben: Der Zustands-Score meldete bei manchen Laptops (z.B. ThinkPad T490) "kein Akku (Desktop-PC)", obwohl ein Akku verbaut ist. PC-Tools fragt den Akku jetzt über drei Wege ab (Windows-Akkudaten mit längerer Wartezeit, Win32_Battery und den Windows-Akkubericht) und zeigt die Kapazität in Wh. Laptops werden nie mehr als Desktop-PC bezeichnet.',
@@ -24132,6 +24133,23 @@ $pageTune = @"
           <TextBlock Text="Ein Klick: Zusatz-Dienste von Drittherstellern starten nach dem Desktop statt davor, unnötige Autostart-Apps aus, Startmenü-Wartezeit 3 s, bei Lenovo BIOS-Schnellstart an und Netzwerk-Start aus. Windows, Virenschutz, Treiber, WLAN/VPN und Sync-Programme bleiben unberührt. Alles umkehrbar." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,8"/>
           <WrapPanel><Button x:Name="BtnBootSpeed" Content="Start beschleunigen" Padding="14,7" Margin="0,0,8,8"/><Button x:Name="BtnBootSpeedUndo" Content="Rückgängig" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8" IsEnabled="False"/><Button x:Name="BtnBootMeasure" Content="Startzeit messen" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8"/><Button x:Name="BtnUltra" Content="Arbeitsmaschine: maximale Leistung" Padding="14,7" Margin="0,0,8,8" ToolTip="Energieplan Maximale Leistung, kein Stromsparen bei CPU/SSD/PCIe/USB/WLAN, Lenovo-Thermik auf Leistung, plus Startbeschleunigung"/><Button x:Name="BtnUltraUndo" Content="Leistung zurückstellen" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8"/></WrapPanel>
           <TextBlock x:Name="BootSpeedInfo" Text="" FontWeight="SemiBold" Foreground="#1F2A44" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+      <Border Background="White" CornerRadius="10" Padding="18,12" Margin="0,0,0,14" BorderBrush="#E2E7F0" BorderThickness="1">
+        <StackPanel>
+          <TextBlock Text="Hersteller-Werkzeuge: Treiber, BIOS und Leistung direkt vom Hersteller" FontSize="15" FontWeight="SemiBold" Foreground="#1F2A44"/>
+          <TextBlock Text="Dell, HP und Lenovo bieten eigene Werkzeuge, die Treiber, BIOS und Firmware passend zum genauen Modell holen - oft aktueller als Windows Update. PC-Tools erkennt sie, bietet die Installation an (nur nach Rückfrage, aus winget, Microsoft Store bzw. PowerShell Gallery) und steuert sie ohne deren Oberfläche." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,8"/>
+          <WrapPanel><Button x:Name="BtnOemCheck" Content="Prüfen" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8"/><Button x:Name="BtnOemInstall" Content="Empfohlene Werkzeuge installieren ..." Padding="14,7" Margin="0,0,8,8" IsEnabled="False"/><Button x:Name="BtnOemScan" Content="Nach Updates suchen" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8" IsEnabled="False"/><Button x:Name="BtnOemUpdate" Content="Treiber und BIOS installieren" Padding="14,7" Margin="0,0,8,8" IsEnabled="False"/></WrapPanel>
+          <WrapPanel x:Name="LegionRow" Visibility="Collapsed"><TextBlock Text="Legion-Leistungsmodus (experimentell):" VerticalAlignment="Center" Margin="0,0,8,8"/><Button x:Name="BtnLegion1" Content="Leise" Style="{StaticResource Sec}" Padding="12,6" Margin="0,0,6,8"/><Button x:Name="BtnLegion2" Content="Ausgewogen" Style="{StaticResource Sec}" Padding="12,6" Margin="0,0,6,8"/><Button x:Name="BtnLegion3" Content="Leistung" Style="{StaticResource Sec}" Padding="12,6" Margin="0,0,6,8"/></WrapPanel>
+          <TextBlock x:Name="OemInfo" Text="" Foreground="#1F2A44" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+      <Border Background="White" CornerRadius="10" Padding="18,12" Margin="0,0,0,14" BorderBrush="#E2E7F0" BorderThickness="1">
+        <StackPanel>
+          <TextBlock Text="Temperatur und Drosselung (Arbeitsmaschine)" FontSize="15" FontWeight="SemiBold" Foreground="#1F2A44"/>
+          <TextBlock Text="Prüft, ob der Prozessor gerade begrenzt wird (Hitze, Netzteil, Energieeinstellung), wie oft die Firmware in den letzten 7 Tagen gedrosselt hat, und zeigt Temperaturen von Mainboard und SSD. &quot;Kühlung auf Leistung&quot; stellt die Lüfterregelung im BIOS auf maximale Leistung (Lenovo, Dell, HP)." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,8"/>
+          <WrapPanel><Button x:Name="BtnThrottleCheck" Content="Jetzt prüfen" Padding="14,7" Margin="0,0,8,8"/><Button x:Name="BtnThrottleCool" Content="Kühlung auf Leistung (BIOS)" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8"/></WrapPanel>
+          <TextBlock x:Name="ThrottleInfo" Text="" Foreground="#1F2A44" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>
       <Border Background="White" CornerRadius="10" Padding="18,12" Margin="0,0,0,14" BorderBrush="#E2E7F0" BorderThickness="1">
@@ -46284,6 +46302,154 @@ function Get-BootSpeedText {
     if ($slow.Count) { $s += "`nBremsen laut Windows: " + ($slow -join ', ') }
     return $s
 }
+# ---- 15.9: Hersteller-Werkzeuge (Dell Command | Update, HP CMSL, Lenovo System Update, Lenovo Vantage) - erkennen, auf Wunsch installieren,
+# Treiber/BIOS darüber aktualisieren. Installiert wird nur nach Rückfrage, über winget bzw. die PowerShell Gallery (offizielle Quellen der Hersteller).
+function Invoke-OemProc([string]$Exe, [string]$ArgLine, [int]$TimeoutMin = 90) {
+    $o = Join-Path $env:TEMP ('pct-oem-{0}.out' -f [guid]::NewGuid().ToString('N')); $e = $o + '.err'
+    $p = Start-Process -FilePath $Exe -ArgumentList $ArgLine -NoNewWindow -PassThru -RedirectStandardOutput $o -RedirectStandardError $e
+    if (-not $p.WaitForExit($TimeoutMin * 60000)) { try { $p.Kill() } catch { }; throw ('{0}: Zeitüberschreitung nach {1} Minuten' -f (Split-Path $Exe -Leaf), $TimeoutMin) }
+    $txt = ((Get-Content -LiteralPath $o -ErrorAction SilentlyContinue) + (Get-Content -LiteralPath $e -ErrorAction SilentlyContinue)) -join "`n"
+    Remove-Item -LiteralPath $o, $e -Force -ErrorAction SilentlyContinue
+    [pscustomobject]@{ Exit = $p.ExitCode; Out = $txt }
+}
+function Get-OemDcu { foreach ($p in (Join-Path $env:ProgramFiles 'Dell\CommandUpdate\dcu-cli.exe'), (Join-Path ${env:ProgramFiles(x86)} 'Dell\CommandUpdate\dcu-cli.exe')) { if (Test-Path -LiteralPath $p) { return $p } }; return '' }
+function Get-OemTvsu { foreach ($p in (Join-Path ${env:ProgramFiles(x86)} 'Lenovo\System Update\tvsu.exe'), (Join-Path $env:ProgramFiles 'Lenovo\System Update\tvsu.exe')) { if (Test-Path -LiteralPath $p) { return $p } }; return '' }
+function Get-OemToolState {
+    $d = Get-BcVendor
+    $o = [ordered]@{ Vendor = $d.Vendor; Model = $d.Model; Tools = @(); Missing = @(); Legion = $false; LegionMode = -1; Text = '' }
+    switch ($d.Vendor) {
+        'Dell' {
+            $dcu = Get-OemDcu
+            $o.Tools += [pscustomobject]@{ Name = 'Dell Command | Update'; Present = [bool]$dcu; Id = 'Dell.CommandUpdate'; Kind = 'winget'; Why = 'holt Treiber, BIOS und Firmware direkt von Dell (inkl. automatischem BitLocker-Aussetzen beim BIOS-Update)' }
+        }
+        'HP' {
+            $cm = [bool](Get-Module -ListAvailable -Name HPCMSL -ErrorAction SilentlyContinue)
+            $o.Tools += [pscustomobject]@{ Name = 'HP Client Management Script Library (HPCMSL)'; Present = $cm; Id = 'HPCMSL'; Kind = 'psgallery'; Why = 'holt Treiber (Softpaqs) und BIOS-Updates direkt von HP und kann sie ohne HP-Programmoberfläche installieren' }
+        }
+        'Lenovo' {
+            $su = Get-OemTvsu
+            $o.Tools += [pscustomobject]@{ Name = 'Lenovo System Update'; Present = [bool]$su; Id = 'Lenovo.SystemUpdate'; Kind = 'winget'; Why = 'holt Treiber, BIOS und Firmware direkt von Lenovo (ThinkPad/ThinkCentre/ThinkBook)' }
+            $va = [bool](Get-AppxPackage -AllUsers -Name 'E046963F.LenovoCompanion' -ErrorAction SilentlyContinue) -or [bool](Get-AppxPackage -AllUsers -Name 'E046963F.LenovoSettingsforEnterprise' -ErrorAction SilentlyContinue)
+            $o.Tools += [pscustomobject]@{ Name = 'Lenovo Vantage'; Present = $va; Id = '9WZDNCRFJ4MV'; Kind = 'msstore'; Why = 'Akku-Schutzmodus (IdeaPad/Legion), Akkuanzeige zurücksetzen, Lüfter-/Leistungsmodi, Garantie' }
+            try { $g = Get-WmiObject -Namespace root\WMI -Class LENOVO_GAMEZONE_DATA -ErrorAction Stop; if ($g) { $o.Legion = $true; try { $o.LegionMode = [int]@($g)[0].GetSmartFanMode().Data } catch { } } } catch { }
+        }
+    }
+    $o.Missing = @($o.Tools | Where-Object { -not $_.Present })
+    [pscustomobject]$o
+}
+function Install-OemTool($Tool) {
+    switch ($Tool.Kind) {
+        'winget' { $wg = Get-WingetPath; if (-not $wg) { throw 'winget fehlt (App-Installer aus dem Microsoft Store installieren).' }; $r = Invoke-OemProc $wg ('install --id {0} -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity' -f $Tool.Id) 30; return ('{0}: winget Code {1}' -f $Tool.Name, $r.Exit) }
+        'msstore' { $wg = Get-WingetPath; if (-not $wg) { throw 'winget fehlt.' }; $r = Invoke-OemProc $wg ('install --id {0} -s msstore --accept-package-agreements --accept-source-agreements --disable-interactivity' -f $Tool.Id) 30; return ('{0}: Microsoft Store Code {1}' -f $Tool.Name, $r.Exit) }
+        'psgallery' {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+            if (-not (Get-PackageProvider -ListAvailable -Name NuGet -ErrorAction SilentlyContinue | Where-Object { $_.Version -ge [version]'2.8.5.201' })) { $null = Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope AllUsers }
+            Install-Module -Name $Tool.Id -Repository PSGallery -Force -AcceptLicense -Scope AllUsers -ErrorAction Stop
+            return ('{0}: aus der PowerShell Gallery installiert' -f $Tool.Name)
+        }
+    }
+}
+function Invoke-OemUpdate([switch]$ScanOnly) {
+    $d = Get-BcVendor; $out = [System.Collections.Generic.List[string]]::new()
+    switch ($d.Vendor) {
+        'Dell' {
+            $dcu = Get-OemDcu; if (-not $dcu) { throw 'Dell Command | Update ist nicht installiert.' }
+            $rep = Join-Path $env:TEMP 'PCTools-DCU'
+            $r = Invoke-OemProc $dcu ('/scan -silent -report="{0}"' -f $rep) 30
+            $out.Add(('Dell-Suche: Code {0}' -f $r.Exit))
+            $x = Get-ChildItem $rep -Filter *.xml -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($x) { try { $n = @(([xml](Get-Content -LiteralPath $x.FullName -Raw)).SelectNodes('//update')); $out.Add(('{0} Update(s) verfügbar: {1}' -f $n.Count, (($n | ForEach-Object { $_.name } | Select-Object -First 12) -join '; '))) } catch { } }
+            if (-not $ScanOnly) { $r = Invoke-OemProc $dcu '/applyUpdates -silent -reboot=disable -autoSuspendBitLocker=enable' 120; $out.Add(('Dell-Installation: Code {0}{1}' -f $r.Exit, $(switch ($r.Exit) { 0 { ' (fertig)' } 1 { ' (Neustart nötig)' } 5 { ' (Neustart nötig)' } 500 { ' (nichts zu tun)' } default { '' } }))) }
+        }
+        'HP' {
+            Import-Module HPCMSL -ErrorAction Stop
+            $sp = @(Get-SoftpaqList -Category Driver, Firmware -ErrorAction Stop)
+            $out.Add(('{0} HP-Softpaq(s) für dieses Modell gefunden' -f $sp.Count))
+            try { $b = Get-HPBIOSUpdates -Check -ErrorAction Stop; $out.Add(('BIOS: ' + $(if ($b) { 'aktuell' } else { 'neuere Version verfügbar' }))) } catch { }
+            if (-not $ScanOnly) {
+                $ok = 0
+                foreach ($s in $sp) { try { Get-Softpaq -Number $s.id -Action silentinstall -Quiet -ErrorAction Stop | Out-Null; $ok++ } catch { $out.Add(('  {0}: {1}' -f $s.name, $_.Exception.Message)) } }
+                $out.Add(('{0} Softpaq(s) installiert' -f $ok))
+                try { if (-not (Get-HPBIOSUpdates -Check -ErrorAction Stop)) { Get-HPBIOSUpdates -Flash -Yes -BitLocker Suspend -ErrorAction Stop | Out-Null; $out.Add('BIOS-Update vorbereitet - wird beim nächsten Neustart eingespielt (BitLocker ausgesetzt).') } } catch { $out.Add('BIOS-Update: ' + $_.Exception.Message) }
+            }
+        }
+        'Lenovo' {
+            $su = Get-OemTvsu; if (-not $su) { throw 'Lenovo System Update ist nicht installiert.' }
+            # Lenovo System Update ohne Oberfläche: Sicherheits- und empfohlene Pakete, Neustart-Pakete ohne Neustart
+            $act = $(if ($ScanOnly) { 'LIST' } else { 'INSTALL' })
+            $r = Invoke-OemProc $su ('/CM -search R -action {0} -includerebootpackages 1,3,4 -noreboot -noicon -nolicense' -f $act) 120
+            $out.Add(('Lenovo System Update ({0}): Code {1}' -f $act, $r.Exit))
+            $out.Add('Protokoll: %ProgramData%\Lenovo\SystemUpdate\logs')
+        }
+        default { throw ('Für {0} gibt es kein unterstütztes Hersteller-Werkzeug.' -f $d.Vendor) }
+    }
+    return ($out -join "`n")
+}
+function Set-LegionMode([int]$Mode) {
+    # inoffiziell (Firmware-WMI der Legion-Geräte, von der Community dokumentiert): 1 = Leise, 2 = Ausgewogen, 3 = Leistung
+    $g = @(Get-WmiObject -Namespace root\WMI -Class LENOVO_GAMEZONE_DATA -ErrorAction Stop)[0]
+    $null = $g.SetSmartFanMode($Mode)
+    $now = -1; try { $now = [int]$g.GetSmartFanMode().Data } catch { }
+    return ('Legion-Leistungsmodus: {0}{1}' -f $(switch ($Mode) { 1 { 'Leise' } 2 { 'Ausgewogen' } 3 { 'Leistung' } default { $Mode } }), $(if ($now -ge 0 -and $now -ne $Mode) { ' (Gerät meldet {0} - im Akkubetrieb ist "Leistung" gesperrt)' -f $now } else { '' }))
+}
+
+# ---- 15.9: Temperatur- und Drosselungs-Wächter (Arbeitsmaschine)
+function Get-ThrottleReport {
+    $o = [ordered]@{ PerfLimit = -1; Freq = -1; Temps = @(); Events = 0; LastEvent = $null; Verdict = ''; Tips = @() }
+    try {
+        $c = Get-Counter -Counter '\Processor Information(_Total)\% Performance Limit', '\Processor Information(_Total)\% of Maximum Frequency', '\Processor Information(_Total)\% Processor Performance' -SampleInterval 1 -MaxSamples 3 -ErrorAction Stop
+        $vals = @{}; foreach ($s in $c.CounterSamples) { $k = ($s.Path -split '\\')[-1]; if (-not $vals.ContainsKey($k)) { $vals[$k] = @() }; $vals[$k] += $s.CookedValue }
+        foreach ($k in $vals.Keys) { $m = [math]::Round(($vals[$k] | Measure-Object -Average).Average, 0); if ($k -like '*limit*') { $o.PerfLimit = $m } elseif ($k -like '*performance*') { $o.Freq = $m } }
+    } catch { }
+    try { foreach ($z in @(Get-CimInstance -Namespace root\wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop)) { $t = [math]::Round(([double]$z.CurrentTemperature / 10) - 273.15, 0); if ($t -gt 0 -and $t -lt 130) { $o.Temps += $t } } } catch { }
+    try { foreach ($pd in @(Get-PhysicalDisk -ErrorAction Stop)) { $rc = $null; try { $rc = $pd | Get-StorageReliabilityCounter -ErrorAction Stop } catch { }; if ($rc -and [int]$rc.Temperature -gt 0) { $o.Tips += ('SSD {0}: {1} °C (Grenze laut Hersteller meist 70-85 °C)' -f $pd.FriendlyName, $rc.Temperature) } } } catch { }
+    try {
+        $ev = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Processor-Power'; Id = 37; StartTime = (Get-Date).AddDays(-7) } -ErrorAction Stop)
+        $o.Events = $ev.Count; if ($ev.Count) { $o.LastEvent = $ev[0].TimeCreated }
+    } catch { }
+    $why = @()
+    if ($o.PerfLimit -ge 0 -and $o.PerfLimit -lt 100) { $why += ('Der Prozessor wird gerade auf {0} % seiner Leistung begrenzt (Hitze, Netzteil oder Energieeinstellung).' -f $o.PerfLimit) }
+    if ($o.Events) { $why += ('Windows hat in den letzten 7 Tagen {0}-mal gemeldet, dass die Firmware den Prozessor gedrosselt hat (zuletzt {1:dd.MM. HH:mm}).' -f $o.Events, $o.LastEvent) }
+    if (@($o.Temps | Where-Object { $_ -ge 90 }).Count) { $why += 'Eine Temperaturzone liegt bei 90 °C oder mehr.' }
+    $o.Verdict = $(if ($why.Count) { 'DROSSELUNG ERKANNT: ' + ($why -join ' ') } else { 'Keine Drosselung erkannt - der Prozessor darf voll arbeiten.' })
+    if ($why.Count) { $o.Tips += 'Lüftungsschlitze reinigen, Laptop nicht auf weicher Unterlage, Original-Netzteil (bei Lenovo T-Serie mind. 65 W) verwenden.'; $o.Tips += '"Kühlung auf Leistung" stellt die Lüfterregelung im BIOS auf maximale Leistung (Lenovo/Dell/HP).' }
+    [pscustomobject]$o
+}
+function Set-CoolingPerformance([string]$Pwd = '') {
+    $rows = @(Get-BiosFull | ForEach-Object { $_ } | Where-Object { -not $_.ReadOnly })
+    $chg = @()
+    foreach ($r in $rows) {
+        $want = ''
+        if ($r.Name -match '^AdaptiveThermalManagement(AC|Battery)$') { $want = @($r.Options | Where-Object { $_ -eq 'MaximizePerformance' })[0] }
+        elseif ($r.Name -eq 'ThermalManagement') { $want = @($r.Options | Where-Object { $_ -match '^UltraPerf' })[0] }
+        elseif ($r.Name -match '(?i)^Fan Always on while on AC Power$') { $want = @($r.Options | Where-Object { $_ -match '^Enable' })[0] }
+        if ($want -and $want -ne $r.Current) { $chg += [pscustomobject]@{ Vendor = $r.Vendor; Name = $r.Name; Value = $want } }
+    }
+    if (-not $chg.Count) { return 'Die Kühlung steht bereits auf Leistung (oder das BIOS bietet keine Einstellung dafür).' }
+    $res = @(Set-OemBiosSettings $chg $Pwd)
+    try { Add-Content -LiteralPath (Join-Path $DataDir 'BIOS-Aenderungen.log') -Value (($res | ForEach-Object { '{0:yyyy-MM-dd HH:mm}  {1} = {2}  {3}' -f (Get-Date), $_.Name, $_.Value, $(if ($_.Ok) { 'OK (Kühlung auf Leistung)' } else { 'FEHLER ' + $_.Msg }) }) -join "`r`n") -Encoding UTF8 } catch { }
+    return (($res | ForEach-Object { '{0} = {1}: {2}' -f $_.Name, $_.Value, $(if ($_.Ok) { 'OK' } else { 'abgelehnt (' + $_.Msg + ')' }) }) -join "`n") + "`nWirkt nach dem nächsten Neustart."
+}
+# ---- 15.9: Startzeit-Verlauf mit Bremsen-Erkennung
+function Get-BootHistoryText([int]$N = 15) {
+    $t = @(Get-BootEvTimes $N)
+    if (-not $t.Count) { return 'Keine Startmessungen von Windows vorhanden (Ereignisprotokoll Diagnostics-Performance leer).' }
+    $lines = @($t | ForEach-Object { '{0:dd.MM. HH:mm}   {1,5:N1} s bis Desktop   +{2,5:N1} s danach   = {3,5:N1} s' -f $_.Zeit, $_.BisDesktop, $_.Danach, $_.Gesamt })
+    $s = "Startzeit-Verlauf (neueste zuerst):`n" + ($lines -join "`n")
+    if ($t.Count -ge 6) {
+        $new = ($t[0..2] | Measure-Object Gesamt -Average).Average; $old = ($t[($t.Count - 3)..($t.Count - 1)] | Measure-Object Gesamt -Average).Average
+        $s += "`n`nTrend: " + $(if ($new -gt $old * 1.2) { 'LANGSAMER geworden ({0:N0} s statt {1:N0} s) - siehe Bremsen unten.' -f $new, $old } elseif ($new -lt $old * 0.85) { 'schneller geworden ({0:N0} s statt {1:N0} s).' -f $new, $old } else { 'stabil (ca. {0:N0} s).' -f $new })
+    }
+    $since = $t[-1].Zeit
+    $slow = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 101, 102, 103, 106, 109; StartTime = $since } -ErrorAction SilentlyContinue | ForEach-Object {
+        $d = @{}; ([xml]$_.ToXml()).Event.EventData.Data | ForEach-Object { $d[$_.Name] = $_.'#text' }
+        $n = $(if ($d.FriendlyName) { $d.FriendlyName } elseif ($d.Name) { $d.Name } else { '' }); if ($n) { [pscustomobject]@{ Name = $n; Ms = [int]$d.TotalTime; First = $_.TimeCreated } } })
+    if ($slow.Count) {
+        $s += "`n`nBremsen laut Windows (seit {0:dd.MM.}):`n" -f $since
+        $s += (($slow | Group-Object Name | Sort-Object { ($_.Group | Measure-Object Ms -Sum).Sum } -Descending | Select-Object -First 8 | ForEach-Object { '  {0}: {1}x, zusammen {2:N1} s, zuerst am {3:dd.MM.}' -f $_.Name, $_.Count, (($_.Group | Measure-Object Ms -Sum).Sum / 1000), (($_.Group | Sort-Object First)[0].First) }) -join "`n")
+    }
+    return $s
+}
 function Invoke-BootSpeedup {
     $u = @{ Dienste = @(); Apps = @(); Bios = @(); Timeout = $null; Seit = (Get-Date).ToString('o') }
     $out = [System.Collections.Generic.List[string]]::new()
@@ -46385,7 +46551,85 @@ $ui.BtnUltra.Add_Click({
 })
 $ui.BtnUltraUndo.Add_Click({ try { $ui.BootSpeedInfo.Text = Undo-UltraPerformance } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message } })
 $ui.BtnBootSpeedUndo.Add_Click({ try { $ui.BootSpeedInfo.Text = Undo-BootSpeedup; $ui.BtnBootSpeedUndo.IsEnabled = $false } catch { $ui.BootSpeedInfo.Text = 'Fehler: ' + $_.Exception.Message } })
-$ui.BtnBootMeasure.Add_Click({ try { $ui.BootSpeedInfo.Text = Get-BootSpeedText } catch { $ui.BootSpeedInfo.Text = 'Messung nicht lesbar: ' + $_.Exception.Message } })
+$ui.BtnBootMeasure.Add_Click({ try { $ui.BootSpeedInfo.Text = (Get-BootSpeedText) + "`n`n" + (Get-BootHistoryText 15) } catch { $ui.BootSpeedInfo.Text = 'Messung nicht lesbar: ' + $_.Exception.Message } })
+# ---- 15.9: Hersteller-Werkzeuge, Legion-Modus, Drosselungs-Wächter
+$script:OemState = $null
+function Update-OemCard {
+    $ui.OemInfo.Text = 'wird geprüft ...'
+    Invoke-Bg -Script { Get-OemToolState } -Functions @('Get-OemToolState') -Done {
+        param($r, $err)
+        $x = @($r | Where-Object { $_ })[0]
+        if ($err -or -not $x) { $ui.OemInfo.Text = 'nicht lesbar: ' + $(if ($err) { $err.Message } else { '-' }); return }
+        $script:OemState = $x
+        if (-not @($x.Tools).Count) { $ui.OemInfo.Text = '{0}: Für diesen Hersteller gibt es kein Werkzeug, das PC-Tools steuern kann - Treiber kommen über Windows Update und die Seite Treiber.' -f $x.Vendor; return }
+        $ui.OemInfo.Text = (@($x.Tools | ForEach-Object { '{0} {1} - {2}' -f $(if ($_.Present) { '✔' } else { '✘' }), $_.Name, $_.Why }) -join "`n")
+        $ui.BtnOemInstall.IsEnabled = [bool]@($x.Missing).Count
+        $can = [bool]@($x.Tools | Where-Object { $_.Present -and $_.Kind -ne 'msstore' }).Count
+        $ui.BtnOemScan.IsEnabled = $can; $ui.BtnOemUpdate.IsEnabled = $can
+        $ui.LegionRow.Visibility = $(if ($x.Legion) { 'Visible' } else { 'Collapsed' })
+        if ($x.Legion -and $x.LegionMode -gt 0) { $ui.OemInfo.Text += "`nLegion-Leistungsmodus jetzt: " + $(switch ($x.LegionMode) { 1 { 'Leise' } 2 { 'Ausgewogen' } 3 { 'Leistung' } 224 { 'Extrem' } 255 { 'Benutzerdefiniert' } default { $x.LegionMode } }) }
+        # einmal pro Gerät nachfragen, ob fehlende Hersteller-Werkzeuge installiert werden sollen
+        $ask = Join-Path $DataDir 'hersteller-werkzeuge-gefragt.txt'
+        if (@($x.Missing).Count -and -not (Test-Path -LiteralPath $ask) -and -not $env:PCTOOLS_UITEST) {
+            Set-Content -LiteralPath $ask -Value (Get-Date).ToString('s') -Encoding ASCII
+            if (Confirm-Ui ("Für bessere Optimierung empfiehlt PC-Tools die offiziellen Werkzeuge von {0}:`n`n{1}`n`nJetzt installieren? (Du kannst das später jederzeit auf der Seite Optimieren nachholen.)" -f $x.Vendor, ((@($x.Missing) | ForEach-Object { '- ' + $_.Name + ': ' + $_.Why }) -join "`n"))) { Start-OemInstall -NoAsk }
+        }
+    }
+}
+function Start-OemInstall([switch]$NoAsk) {
+    $x = $script:OemState; if (-not $x -or -not @($x.Missing).Count) { return }
+    if (-not $NoAsk -and -not (Confirm-Ui ("Diese Hersteller-Werkzeuge installieren?`n`n{0}`n`nQuelle: winget, Microsoft Store bzw. PowerShell Gallery (offizielle Pakete der Hersteller)." -f ((@($x.Missing) | ForEach-Object { '- ' + $_.Name }) -join "`n")))) { return }
+    $ui.OemInfo.Text = 'Wird installiert ... (kann einige Minuten dauern)'; $ui.BtnOemInstall.IsEnabled = $false
+    $a = New-Object object[] 1; $a[0] = @($x.Missing)
+    Invoke-Bg -Script { param($t) foreach ($i in $t) { try { Install-OemTool $i } catch { '{0}: {1}' -f $i.Name, $_.Exception.Message } } } -Arguments $a -Functions @('Install-OemTool', 'Get-WingetPath', 'Invoke-OemProc') -Done {
+        param($r, $err)
+        $m = (@($r) -join "`n"); if ($err) { $m += "`n" + $err.Message }
+        [Windows.MessageBox]::Show((T $m), (T 'Hersteller-Werkzeuge'), 'OK', 'Information') | Out-Null
+        Update-OemCard
+    }
+}
+function Start-OemUpdate([switch]$ScanOnly) {
+    if (-not $ScanOnly -and -not (Confirm-Ui "Treiber, Firmware und BIOS über das Hersteller-Werkzeug installieren?`n`nEs wird nicht automatisch neu gestartet. Bei einem BIOS-Update wird BitLocker vorher ausgesetzt; den Neustart machst du selbst, wenn es passt. Notebook dabei am Netzteil lassen.")) { return }
+    $ui.OemInfo.Text = $(if ($ScanOnly) { 'Suche läuft ...' } else { 'Installation läuft ... (bis zu einer Stunde, PC-Tools bleibt bedienbar)' })
+    $ui.BtnOemScan.IsEnabled = $false; $ui.BtnOemUpdate.IsEnabled = $false
+    $a = New-Object object[] 1; $a[0] = [bool]$ScanOnly
+    Invoke-Bg -Script { param($s) if ($s) { Invoke-OemUpdate -ScanOnly } else { Invoke-OemUpdate } } -Arguments $a -Functions @('Invoke-OemUpdate') -Done {
+        param($r, $err)
+        $ui.OemInfo.Text = $(if ($err) { 'Fehler: ' + $err.Message } else { [string]@($r)[-1] })
+        $ui.BtnOemScan.IsEnabled = $true; $ui.BtnOemUpdate.IsEnabled = $true
+    }
+}
+function Set-UiLegion([int]$m) {
+    if (-not (Confirm-Ui "EXPERIMENTELL: Der Legion-Leistungsmodus wird über eine Firmware-Schnittstelle gesetzt, die Lenovo nicht offiziell dokumentiert (wie Lenovo Legion Toolkit). Lenovo Vantage kann den Wert später überschreiben. Im Akkubetrieb ist 'Leistung' von der Firmware gesperrt.`n`nSetzen?" 'Warning')) { return }
+    try { $ui.OemInfo.Text = Set-LegionMode $m } catch { $ui.OemInfo.Text = 'Nicht gesetzt: ' + $_.Exception.Message }
+}
+$ui.BtnOemCheck.Add_Click({ Update-OemCard })
+$ui.Tabs.Add_SelectionChanged({ param($sn, $ev) if ($ev.OriginalSource -ne $sn -or $sn.SelectedItem -ne $ui.TabTune -or $script:OemLoaded) { return }; $script:OemLoaded = $true; Update-OemCard })
+$ui.BtnOemInstall.Add_Click({ Start-OemInstall })
+$ui.BtnOemScan.Add_Click({ Start-OemUpdate -ScanOnly })
+$ui.BtnOemUpdate.Add_Click({ Start-OemUpdate })
+$ui.BtnLegion1.Add_Click({ Set-UiLegion 1 })
+$ui.BtnLegion2.Add_Click({ Set-UiLegion 2 })
+$ui.BtnLegion3.Add_Click({ Set-UiLegion 3 })
+$ui.BtnThrottleCheck.Add_Click({
+    $ui.ThrottleInfo.Text = 'Messung läuft (3 Sekunden) ...'
+    Invoke-Bg -Script { Get-ThrottleReport } -Functions @('Get-ThrottleReport') -Done {
+        param($r, $err)
+        $x = @($r | Where-Object { $_ })[0]
+        if ($err -or -not $x) { $ui.ThrottleInfo.Text = 'Nicht messbar: ' + $(if ($err) { $err.Message } else { '-' }); return }
+        $l = @($x.Verdict)
+        if ($x.PerfLimit -ge 0) { $l += ('Leistungsgrenze: {0} %  ·  aktuelle Prozessorleistung: {1} % des Nenntakts' -f $x.PerfLimit, $x.Freq) }
+        if (@($x.Temps).Count) { $l += ('Temperaturzonen: {0} °C' -f ($x.Temps -join ' / ')) } else { $l += 'Temperaturzonen: von diesem Gerät nicht freigegeben' }
+        $l += @($x.Tips)
+        $ui.ThrottleInfo.Text = $l -join "`n"
+    }
+})
+$ui.BtnThrottleCool.Add_Click({
+    if (-not (Confirm-Ui "Lüfterregelung im BIOS auf maximale Leistung stellen?`n`nLenovo: Adaptive Thermal Management = Maximize Performance (Netz und Akku), Dell: Thermal Management = Ultra Performance, HP: Lüfter am Netzteil dauerhaft an. Lüfter werden hörbarer. Wirkt nach dem Neustart; ein BIOS-Kennwort trägst du ggf. auf der Seite BIOS-Einstellungen ein.")) { return }
+    $ui.ThrottleInfo.Text = 'Wird gesetzt ...'
+    Invoke-Bg -Script { Set-CoolingPerformance } -Functions @('Set-CoolingPerformance') -Done { param($r, $err) $ui.ThrottleInfo.Text = $(if ($err) { 'Fehler: ' + $err.Message } else { [string]@($r)[-1] }) }
+})
+
 try { if (Test-Path -LiteralPath $BootSpeedUndo) { $ui.BtnBootSpeedUndo.IsEnabled = $true } } catch { }
 Add-SearchEntry 'Systemstart beschleunigen' 'Optimieren' 'start schneller booten bios autostart dienste verzögert langsam hochfahren' '&#xE945;' { $ui.Tabs.SelectedItem = $ui.TabTune }
 Add-SearchEntry 'BitLocker komplett reparieren' 'Sicherheit' 'bitlocker tpm wiederherstellung abfrage schlüssel passwort winre startkonfiguration reparieren' '&#xE72E;' { $ui.Tabs.SelectedItem = $ui.TabSecurity }
