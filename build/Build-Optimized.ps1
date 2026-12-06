@@ -58,6 +58,13 @@ foreach ($f in $fns) {
         if ($eager.Add($f.Name)) { $forced++ }
     }
 }
+# Funktionen, die laut Messung (Oberflächentest, startzeit.json > FruehGeladen) schon vor dem Anzeigen gebraucht werden
+$sf = Join-Path $PSScriptRoot 'start-funktionen.txt'
+if (Test-Path -LiteralPath $sf) { foreach ($l in Get-Content -LiteralPath $sf -Encoding UTF8) { $l = $l.Trim(); if ($l -and -not $l.StartsWith('#') -and $byName.ContainsKey($l)) { $q.Enqueue($l) } } }
+while ($q.Count) {
+    $n = $q.Dequeue(); if (-not $eager.Add($n)) { continue }
+    foreach ($m in [regex]::Matches($byName[$n].Extent.Text, $rx)) { $d = $m.Value; if ($byName.ContainsKey($d) -and -not $eager.Contains($d)) { $q.Enqueue($d) } }
+}
 foreach ($n in 'Import-LazyGroup', 'Get-BgFnClosure', 'Invoke-Bg', 'Invoke-UiWait', 'Set-BgCommonVars', 'Add-AfterShow', 'Add-LateWire', 'Register-LazyTab', 'Invoke-LazyLoad', 'Add-StartMark', 'Add-CachedType', 'Get-TypeCacheDir', 'Get-CachedXaml') { [void]$eager.Add($n) }
 
 # ---- 3. Gruppen bilden (in Dateireihenfolge) und Platzhalter einsetzen
@@ -82,7 +89,7 @@ $out = New-Object Text.StringBuilder $src.Length
 $pos = 0
 foreach ($f in ($lazy | Sort-Object { $_.Extent.StartOffset })) {
     [void]$out.Append($src.Substring($pos, $f.Extent.StartOffset - $pos))
-    [void]$out.Append(('function {0} {{ Import-LazyGroup {1}; {0} @args }}' -f $f.Name, $gOf[$f.Name]))
+    [void]$out.Append(('function {0} {{ Import-LazyGroup {1} ''{0}''; {0} @args }}' -f $f.Name, $gOf[$f.Name]))
     $pos = $f.Extent.EndOffset
 }
 [void]$out.Append($src.Substring($pos))
@@ -99,8 +106,10 @@ $((($blobs | ForEach-Object { "'" + $_ + "'" }) -join ",`n"))
 )
 `$script:LazyMap = @{ $((($gOf.GetEnumerator() | Sort-Object Name | ForEach-Object { "'{0}' = {1}" -f $_.Name, $_.Value }) -join '; ')) }
 `$script:LazyLoaded = @{}
-function Import-LazyGroup([int]`$G) {
+`$script:LazyEarly = [System.Collections.Generic.List[string]]::new()
+function Import-LazyGroup([int]`$G, [string]`$Fn = '') {
     if (`$script:LazyLoaded.ContainsKey(`$G)) { return }
+    if (-not `$script:VisibleMs -and `$Fn) { `$script:LazyEarly.Add(`$Fn) }
     `$ms = New-Object IO.MemoryStream (, [Convert]::FromBase64String(`$script:LazyGroups[`$G]))
     `$sr = New-Object IO.StreamReader ((New-Object IO.Compression.GZipStream (`$ms, [IO.Compression.CompressionMode]::Decompress)), [Text.Encoding]::UTF8)
     `$t = `$sr.ReadToEnd(); `$sr.Dispose()

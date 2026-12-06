@@ -27195,7 +27195,7 @@ $script:AfterShowTimer.Add_Tick({
     if (-not $script:AfterShow.Count) {
         $script:AfterShowTimer.Stop()
         Add-StartMark 'Alles im Hintergrund geladen'
-        try { [pscustomobject]@{ Version = $AppVersion; Zeit = (Get-Date).ToString('s'); SichtbarMs = $script:VisibleMs; GesamtMs = @($Script:StartMarks)[-1].Ms; Schritte = $Script:StartMarks.ToArray(); Nachladen = $script:LazyTimes.ToArray(); Abschnitte = $Script:StartDetail.ToArray() } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $DataDir 'startzeit.json') -Encoding UTF8 } catch { }
+        try { [pscustomobject]@{ Version = $AppVersion; Zeit = (Get-Date).ToString('s'); SichtbarMs = $script:VisibleMs; GesamtMs = @($Script:StartMarks)[-1].Ms; Schritte = $Script:StartMarks.ToArray(); Nachladen = $script:LazyTimes.ToArray(); Abschnitte = $Script:StartDetail.ToArray(); FruehGeladen = $(if ($script:LazyEarly) { $script:LazyEarly.ToArray() } else { @() }) } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $DataDir 'startzeit.json') -Encoding UTF8 } catch { }
         if ($env:PCTOOLS_STARTMESSUNG) { [Environment]::Exit(0) }
         return
     }
