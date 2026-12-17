@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '16.1.1'
+$AppVersion = '16.1.2'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -23887,6 +23887,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 16.1.2: Seite Sicherheit: Der Sicherheitswert zeigte fälschlich 0 von 100 und nur eine Zeile - ein interner Hilfsbefehl kollidierte mit einem eingebauten PowerShell-Kürzel. Jetzt erscheinen wieder alle rund 20 Prüfungen mit richtigem Wert (derselbe Fehler auch in der Drucker-Diagnose und der Umgebungsprüfung behoben). Bedrohungsverlauf: Ein Fund gilt nur noch als offen, wenn Defender ihn nicht kurz danach doch blockiert oder entfernt hat ("später blockiert"). Meldet Defender PC-Tools selbst, zeigt PC-Tools einen Hinweis mit dem Link zur Fehlalarm-Meldung bei Microsoft.',
     'Version 16.1.1: Dunkles Design: Alle Texte sind wieder lesbar. Häkchen, Optionsfelder und Symbole in Zusatzfenstern (z.B. BitLocker-Assistent) waren schwarz auf dunklem Grund - jetzt hell, die Prüf-Symbole grün/rot/gelb. Auch einige Hinweiskästen mit dunkler Schrift sind korrigiert. Seite BIOS: Der Firmware-Modus (UEFI) wird jetzt auch auf PCs erkannt, die bisher "unbekannt" zeigten.',
     'Version 16.1: Programme installieren: Die Ninite-Liste ist auf dem neuesten Stand - rund 100 Programme mehr, z.B. Claude, ChatGPT, Microsoft Copilot, Bitwarden, KeePassXC, 1Password, OBS Studio, PowerToys, Slack, Telegram, WhatsApp, Tailscale, WireGuard, VeraCrypt, Dell Command Update, Lenovo System Update, Logi Options+, Bambu Studio, PrusaSlicer und viele Entwickler-Werkzeuge - sortiert nach den Ninite-Kategorien. Neu: Ohne Ninite Pro installiert PC-Tools dieselben Programme kostenlos über winget (269 von 385, jede Kennung gegen den offiziellen winget-Katalog geprüft) und hält sie bei jedem Update-Lauf aktuell. Jede Karte zeigt, ob ein Programm über winget geht oder nur mit Ninite Pro. RustDesk wird direkt von GitHub geladen, weil es kein winget-Paket mehr gibt.',
     'Version 16.0.5: Seite Treiber: Die Kachel "Geräte mit Problem" und die Karte "Treiber-Problem beheben" sind jetzt grün, wenn kein Gerät ein Problem hat - rot nur noch, wenn wirklich etwas zu tun ist.',
@@ -30550,7 +30551,7 @@ function Update-Security {
     $ui.SecScoreText.Text = 'Sicherheit wird geprüft ...'; $ui.BtnSecCheck.IsEnabled = $false
     Invoke-Bg -Script {
         $o = @{}; $rows = [System.Collections.Generic.List[object]]::new(); $pts = 0; $max = 0
-        function R([string]$Area, [bool]$Ok, [string]$State, [string]$Detail, [string]$Fix, [int]$W, [string]$Lvl = '') {
+        function Add-SecRow([string]$Area, [bool]$Ok, [string]$State, [string]$Detail, [string]$Fix, [int]$W, [string]$Lvl = '') {
             $script:max += $W; if ($Ok) { $script:pts += $W }
             $rows.Add([pscustomobject]@{ Area = $Area; State = $State; Detail = $Detail; Fix = $(if ($Ok) { '' } else { $Fix }); Level = $(if ($Lvl) { $Lvl } elseif ($Ok) { 'Good' } else { 'Warn' }); W = $W; Ok = $Ok })
         }
@@ -30561,79 +30562,91 @@ function Update-Security {
         if (-not $avs.Count) { try { $m0 = Get-MpComputerStatus -ErrorAction Stop; if ($m0.AntivirusEnabled) { $avs = @([pscustomobject]@{ Name = 'Microsoft Defender Antivirus'; On = [bool]$m0.RealTimeProtectionEnabled; Current = ($m0.AntivirusSignatureAge -le 3) }) } } catch { } }
         $o.Avs = $avs
         $act = @($avs | Where-Object On)
-        R 'Virenschutz' ([bool]$act.Count) $(if ($act.Count) { 'aktiv' } else { 'KEINER AKTIV' }) (($avs | ForEach-Object { '{0} ({1}{2})' -f $_.Name, $(if ($_.On) { 'an' } else { 'aus' }), $(if ($_.Current) { ', aktuell' } else { ', veraltet' }) }) -join '; ') 'Virenschutz einschalten (Defender unten) oder installieren.' 20 $(if (-not $act.Count) { 'Error' } else { '' })
+        Add-SecRow 'Virenschutz' ([bool]$act.Count) $(if ($act.Count) { 'aktiv' } else { 'KEINER AKTIV' }) (($avs | ForEach-Object { '{0} ({1}{2})' -f $_.Name, $(if ($_.On) { 'an' } else { 'aus' }), $(if ($_.Current) { ', aktuell' } else { ', veraltet' }) }) -join '; ') 'Virenschutz einschalten (Defender unten) oder installieren.' 20 $(if (-not $act.Count) { 'Error' } else { '' })
         $mp = $null; $pref = $null; try { $mp = Get-MpComputerStatus -ErrorAction Stop; $pref = Get-MpPreference -ErrorAction Stop } catch { }
         $o.Mp = $mp; $o.Pref = $pref
         if ($mp -and $mp.AMRunningMode -notmatch 'Passive|EDR|Not running') {
-            R 'Defender-Echtzeitschutz' ([bool]$mp.RealTimeProtectionEnabled) $(if ($mp.RealTimeProtectionEnabled) { 'an' } else { 'AUS' }) ('Modus: {0}' -f $mp.AMRunningMode) 'Echtzeitschutz unten einschalten.' 10 $(if (-not $mp.RealTimeProtectionEnabled) { 'Error' } else { '' })
-            R 'Virendefinitionen' ($mp.AntivirusSignatureAge -le 3) ('{0} Tag(e) alt' -f $mp.AntivirusSignatureAge) ('Version {0}' -f $mp.AntivirusSignatureVersion) 'Signaturen aktualisieren.' 5
-            R 'Manipulationsschutz' ([bool]$mp.IsTamperProtected) $(if ($mp.IsTamperProtected) { 'an' } else { 'aus' }) 'Verhindert, dass Schadsoftware den Schutz abschaltet.' 'In der Windows-Sicherheit > Viren- & Bedrohungsschutz einschalten.' 3
-            R 'Schutz vor unerwünschten Apps' ($pref.PUAProtection -eq 1) $(if ($pref.PUAProtection -eq 1) { 'an' } else { 'aus' }) 'Blockiert Adware, Toolbars, Krypto-Miner.' 'Unten einschalten.' 3
-            R 'Ransomware-Schutz' ($pref.EnableControlledFolderAccess -eq 1) $(if ($pref.EnableControlledFolderAccess -eq 1) { 'an' } else { 'aus' }) 'Überwachter Ordnerzugriff auf Dokumente, Bilder usw.' 'Optional unten einschalten (kann Programme blockieren).' 2 'Info'
+            Add-SecRow 'Defender-Echtzeitschutz' ([bool]$mp.RealTimeProtectionEnabled) $(if ($mp.RealTimeProtectionEnabled) { 'an' } else { 'AUS' }) ('Modus: {0}' -f $mp.AMRunningMode) 'Echtzeitschutz unten einschalten.' 10 $(if (-not $mp.RealTimeProtectionEnabled) { 'Error' } else { '' })
+            Add-SecRow 'Virendefinitionen' ($mp.AntivirusSignatureAge -le 3) ('{0} Tag(e) alt' -f $mp.AntivirusSignatureAge) ('Version {0}' -f $mp.AntivirusSignatureVersion) 'Signaturen aktualisieren.' 5
+            Add-SecRow 'Manipulationsschutz' ([bool]$mp.IsTamperProtected) $(if ($mp.IsTamperProtected) { 'an' } else { 'aus' }) 'Verhindert, dass Schadsoftware den Schutz abschaltet.' 'In der Windows-Sicherheit > Viren- & Bedrohungsschutz einschalten.' 3
+            Add-SecRow 'Schutz vor unerwünschten Apps' ($pref.PUAProtection -eq 1) $(if ($pref.PUAProtection -eq 1) { 'an' } else { 'aus' }) 'Blockiert Adware, Toolbars, Krypto-Miner.' 'Unten einschalten.' 3
+            Add-SecRow 'Ransomware-Schutz' ($pref.EnableControlledFolderAccess -eq 1) $(if ($pref.EnableControlledFolderAccess -eq 1) { 'an' } else { 'aus' }) 'Überwachter Ordnerzugriff auf Dokumente, Bilder usw.' 'Optional unten einschalten (kann Programme blockieren).' 2 'Info'
         } else { $rows.Add([pscustomobject]@{ Area = 'Microsoft Defender'; State = 'passiv'; Detail = 'Ein anderer Virenschutz ist zuständig.'; Fix = ''; Level = 'Off' }) }
         # Firewall
         $fw = @(Get-NetFirewallProfile -ErrorAction SilentlyContinue); $o.Fw = $fw
         $off = @($fw | Where-Object { -not $_.Enabled -or [string]$_.Enabled -eq 'False' })
-        R 'Firewall' (-not $off.Count -and $fw.Count) $(if ($off.Count) { 'teilweise AUS' } else { 'an' }) (($fw | ForEach-Object { '{0}: {1}' -f $_.Name, $(if ([string]$_.Enabled -eq 'True') { 'an' } else { 'aus' }) }) -join ', ') 'Firewall für alle Netzwerke einschalten.' 15 $(if ($off.Count) { 'Error' } else { '' })
+        Add-SecRow 'Firewall' (-not $off.Count -and $fw.Count) $(if ($off.Count) { 'teilweise AUS' } else { 'an' }) (($fw | ForEach-Object { '{0}: {1}' -f $_.Name, $(if ([string]$_.Enabled -eq 'True') { 'an' } else { 'aus' }) }) -join ', ') 'Firewall für alle Netzwerke einschalten.' 15 $(if ($off.Count) { 'Error' } else { '' })
         # BitLocker
         $bl = @(); try { $bl = @(Get-BitLockerVolume -ErrorAction Stop) } catch { }
         $o.Bl = @($bl | ForEach-Object { [pscustomobject]@{ Drive = $_.MountPoint; State = $(switch ([string]$_.VolumeStatus) { 'FullyEncrypted' { if ([string]$_.ProtectionStatus -eq 'On') { 'verschlüsselt, geschützt' } else { 'verschlüsselt, AUSGESETZT' } } 'FullyDecrypted' { 'nicht verschlüsselt' } 'EncryptionInProgress' { 'wird verschlüsselt' } 'DecryptionInProgress' { 'wird entschlüsselt' } default { [string]$_.VolumeStatus } }); Pct = ('{0} %' -f $_.EncryptionPercentage); Method = [string]$_.EncryptionMethod; Protectors = (@($_.KeyProtector | ForEach-Object { switch ([string]$_.KeyProtectorType) { 'Tpm' { 'TPM' } 'RecoveryPassword' { 'Wiederherstellungsschlüssel' } 'TpmPin' { 'TPM+PIN' } 'ExternalKey' { 'USB-Schlüssel' } 'Password' { 'Kennwort' } default { [string]$_ } } }) -join ', '); On = ([string]$_.ProtectionStatus -eq 'On'); VolumeType = [string]$_.VolumeType } })
         $os = $bl | Where-Object { [string]$_.VolumeType -eq 'OperatingSystem' } | Select-Object -First 1
-        if ($bl.Count) { R 'BitLocker (Laufwerk C:)' ($os -and [string]$os.ProtectionStatus -eq 'On') $(if ($os -and [string]$os.ProtectionStatus -eq 'On') { 'verschlüsselt' } else { 'nicht geschützt' }) 'Schützt die Daten bei Diebstahl.' 'Bei Laptops unbedingt verschlüsseln (unten).' 10 }
+        if ($bl.Count) { Add-SecRow 'BitLocker (Laufwerk C:)' ($os -and [string]$os.ProtectionStatus -eq 'On') $(if ($os -and [string]$os.ProtectionStatus -eq 'On') { 'verschlüsselt' } else { 'nicht geschützt' }) 'Schützt die Daten bei Diebstahl.' 'Bei Laptops unbedingt verschlüsseln (unten).' 10 }
         else { $dev = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\BitLocker' -ErrorAction SilentlyContinue); $rows.Add([pscustomobject]@{ Area = 'BitLocker'; State = 'nicht verfügbar'; Detail = 'Windows Home hat nur die Geräteverschlüsselung (Einstellungen > Datenschutz und Sicherheit).'; Fix = 'Geräteverschlüsselung einschalten oder auf Windows Pro wechseln.'; Level = 'Info' }) }
         # Secure Boot, TPM
         $sb = $false; try { $sb = Confirm-SecureBootUEFI -ErrorAction Stop } catch { }
-        R 'Secure Boot' $sb $(if ($sb) { 'an' } else { 'aus' }) 'Verhindert Schadsoftware im Startvorgang.' 'Im UEFI/BIOS einschalten (Seite Neustart und BIOS).' 6
+        Add-SecRow 'Secure Boot' $sb $(if ($sb) { 'an' } else { 'aus' }) 'Verhindert Schadsoftware im Startvorgang.' 'Im UEFI/BIOS einschalten (Seite Neustart und BIOS).' 6
         $tpm = $null; try { $tpm = Get-Tpm -ErrorAction Stop } catch { }
         $tv = try { [string](Get-CimInstance -Namespace root/cimv2/security/microsofttpm -ClassName Win32_Tpm -ErrorAction Stop).SpecVersion -replace ',.*$', '' } catch { '' }
-        R 'TPM-Sicherheitschip' ($tpm -and $tpm.TpmReady) $(if ($tpm -and $tpm.TpmReady) { 'bereit' } elseif ($tpm -and $tpm.TpmPresent) { 'vorhanden, nicht bereit' } else { 'fehlt/aus' }) ('Version {0}' -f $tv) 'Im BIOS aktivieren (Intel PTT / AMD fTPM).' 4
+        Add-SecRow 'TPM-Sicherheitschip' ($tpm -and $tpm.TpmReady) $(if ($tpm -and $tpm.TpmReady) { 'bereit' } elseif ($tpm -and $tpm.TpmPresent) { 'vorhanden, nicht bereit' } else { 'fehlt/aus' }) ('Version {0}' -f $tv) 'Im BIOS aktivieren (Intel PTT / AMD fTPM).' 4
         # UAC, SmartScreen, Kernisolierung, LSA
         $sys = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -ErrorAction SilentlyContinue
         $o.Uac = @{ Lua = [int]$sys.EnableLUA; Cp = [int]$sys.ConsentPromptBehaviorAdmin; Sd = [int]$sys.PromptOnSecureDesktop }
-        R 'Benutzerkontensteuerung' ($sys.EnableLUA -eq 1 -and $sys.ConsentPromptBehaviorAdmin -ne 0) $(if ($sys.EnableLUA -ne 1) { 'AUS' } elseif ($sys.ConsentPromptBehaviorAdmin -eq 0) { 'nie benachrichtigen' } elseif ($sys.ConsentPromptBehaviorAdmin -eq 2) { 'immer benachrichtigen' } else { 'Standard' }) 'Fragt vor Systemänderungen nach.' 'Mindestens auf Standard stellen.' 8
+        Add-SecRow 'Benutzerkontensteuerung' ($sys.EnableLUA -eq 1 -and $sys.ConsentPromptBehaviorAdmin -ne 0) $(if ($sys.EnableLUA -ne 1) { 'AUS' } elseif ($sys.ConsentPromptBehaviorAdmin -eq 0) { 'nie benachrichtigen' } elseif ($sys.ConsentPromptBehaviorAdmin -eq 2) { 'immer benachrichtigen' } else { 'Standard' }) 'Fragt vor Systemänderungen nach.' 'Mindestens auf Standard stellen.' 8
         $ssPol = (Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' -ErrorAction SilentlyContinue).EnableSmartScreen
         $ss = [string](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer' -ErrorAction SilentlyContinue).SmartScreenEnabled
         $ssOn = if ($null -ne $ssPol) { $ssPol -eq 1 } else { $ss -ne 'Off' }
         $o.SmartScreen = $ssOn
-        R 'SmartScreen' $ssOn $(if ($ssOn) { 'an' } else { 'aus' }) 'Warnt vor unbekannten Programmen aus dem Internet.' 'Einschalten.' 5
+        Add-SecRow 'SmartScreen' $ssOn $(if ($ssOn) { 'an' } else { 'aus' }) 'Warnt vor unbekannten Programmen aus dem Internet.' 'Einschalten.' 5
         $hv = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity' -ErrorAction SilentlyContinue).Enabled
         $hvRun = $false; try { $hvRun = @((Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction Stop).SecurityServicesRunning) -contains 2 } catch { }
         $o.Hvci = ($hv -eq 1)
-        R 'Speicherintegrität' ($hv -eq 1) $(if ($hvRun) { 'aktiv' } elseif ($hv -eq 1) { 'an (nach Neustart aktiv)' } else { 'aus' }) 'Kernisolierung: schützt den Windows-Kern vor Schadcode.' 'Einschalten (Neustart).' 5
+        Add-SecRow 'Speicherintegrität' ($hv -eq 1) $(if ($hvRun) { 'aktiv' } elseif ($hv -eq 1) { 'an (nach Neustart aktiv)' } else { 'aus' }) 'Kernisolierung: schützt den Windows-Kern vor Schadcode.' 'Einschalten (Neustart).' 5
         $lsa = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' -ErrorAction SilentlyContinue).RunAsPPL
         $o.Lsa = ($lsa -in 1, 2)
-        R 'LSA-Schutz' ($lsa -in 1, 2) $(if ($lsa -in 1, 2) { 'an' } else { 'aus' }) 'Schützt gespeicherte Anmeldedaten vor Auslesen.' 'Einschalten (Neustart).' 4
+        Add-SecRow 'LSA-Schutz' ($lsa -in 1, 2) $(if ($lsa -in 1, 2) { 'an' } else { 'aus' }) 'Schützt gespeicherte Anmeldedaten vor Auslesen.' 'Einschalten (Neustart).' 4
         # SMBv1, PowerShell 2
         $smb1 = $false; try { $smb1 = (Get-WindowsOptionalFeature -Online -FeatureName SMB1Protocol -ErrorAction Stop).State -eq 'Enabled' } catch { }
         $o.Smb1 = $smb1
-        R 'SMBv1' (-not $smb1) $(if ($smb1) { 'INSTALLIERT' } else { 'entfernt' }) 'Uraltes Freigabeprotokoll (WannaCry).' 'Abschalten - nur sehr alte NAS brauchen es.' 4
+        Add-SecRow 'SMBv1' (-not $smb1) $(if ($smb1) { 'INSTALLIERT' } else { 'entfernt' }) 'Uraltes Freigabeprotokoll (WannaCry).' 'Abschalten - nur sehr alte NAS brauchen es.' 4
         $ps2 = $false; try { $ps2 = (Get-WindowsOptionalFeature -Online -FeatureName MicrosoftWindowsPowerShellV2Root -ErrorAction Stop).State -eq 'Enabled' } catch { }
         $o.Ps2 = $ps2
-        R 'PowerShell 2.0' (-not $ps2) $(if ($ps2) { 'vorhanden' } else { 'entfernt' }) 'Wird von Angreifern genutzt, um Schutzfunktionen zu umgehen.' 'Entfernen.' 2
+        Add-SecRow 'PowerShell 2.0' (-not $ps2) $(if ($ps2) { 'vorhanden' } else { 'entfernt' }) 'Wird von Angreifern genutzt, um Schutzfunktionen zu umgehen.' 'Entfernen.' 2
         # Konten, Fernzugriff
         $guest = Get-LocalUser -ErrorAction SilentlyContinue | Where-Object { [string]$_.SID -like '*-501' } | Select-Object -First 1
         $o.Guest = [bool]($guest -and $guest.Enabled)
-        R 'Gastkonto' (-not $o.Guest) $(if ($o.Guest) { 'AKTIV' } else { 'deaktiviert' }) '' 'Deaktivieren.' 2
+        Add-SecRow 'Gastkonto' (-not $o.Guest) $(if ($o.Guest) { 'AKTIV' } else { 'deaktiviert' }) '' 'Deaktivieren.' 2
         $rdp = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -ErrorAction SilentlyContinue).fDenyTSConnections -eq 0
         $nla = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -ErrorAction SilentlyContinue).UserAuthentication -eq 1
         $o.Rdp = $rdp
-        R 'Remotedesktop' (-not $rdp -or $nla) $(if ($rdp) { 'erlaubt' + $(if ($nla) { ' (mit NLA)' } else { ' OHNE NLA' }) } else { 'aus' }) 'Fernzugriff auf diesen PC.' 'Nur einschalten, wenn gebraucht - dann mit Netzwerkauthentifizierung.' 2
+        Add-SecRow 'Remotedesktop' (-not $rdp -or $nla) $(if ($rdp) { 'erlaubt' + $(if ($nla) { ' (mit NLA)' } else { ' OHNE NLA' }) } else { 'aus' }) 'Fernzugriff auf diesen PC.' 'Nur einschalten, wenn gebraucht - dann mit Netzwerkauthentifizierung.' 2
         $o.RemoteAssist = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Remote Assistance' -ErrorAction SilentlyContinue).fAllowToGetHelp -eq 1
         $ar = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer' -ErrorAction SilentlyContinue).NoDriveTypeAutoRun
         $o.AutorunOff = ($ar -eq 255)
-        R 'Autostart von Datenträgern' ($ar -eq 255) $(if ($ar -eq 255) { 'aus' } else { 'an' }) 'USB-Sticks starten keine Programme selbst.' 'Abschalten.' 2
+        Add-SecRow 'Autostart von Datenträgern' ($ar -eq 255) $(if ($ar -eq 255) { 'aus' } else { 'an' }) 'USB-Sticks starten keine Programme selbst.' 'Abschalten.' 2
         $o.ExtShow = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' -ErrorAction SilentlyContinue).HideFileExt -eq 0
-        R 'Dateiendungen sichtbar' $o.ExtShow $(if ($o.ExtShow) { 'ja' } else { 'nein' }) 'Rechnung.pdf.exe fällt sofort auf.' 'Einschalten.' 2
+        Add-SecRow 'Dateiendungen sichtbar' $o.ExtShow $(if ($o.ExtShow) { 'ja' } else { 'nein' }) 'Rechnung.pdf.exe fällt sofort auf.' 'Einschalten.' 2
         # Updates
         $last = $null; try { $last = (Get-HotFix -ErrorAction Stop | Where-Object InstalledOn | Sort-Object InstalledOn -Descending | Select-Object -First 1).InstalledOn } catch { }
         $okU = $last -and ((Get-Date) - $last).TotalDays -le 45
-        R 'Windows-Updates' ([bool]$okU) $(if ($last) { 'zuletzt {0:dd.MM.yyyy}' -f $last } else { 'unbekannt' }) 'Sicherheitslücken werden nur durch Updates geschlossen.' 'Seite Updates ausführen.' 8
+        Add-SecRow 'Windows-Updates' ([bool]$okU) $(if ($last) { 'zuletzt {0:dd.MM.yyyy}' -f $last } else { 'unbekannt' }) 'Sicherheitslücken werden nur durch Updates geschlossen.' 'Seite Updates ausführen.' 8
         # Bedrohungen
+        # 16.1.2: Ein Fund ist nur offen, wenn Defender ihn danach nicht doch entfernt/blockiert hat (gleiche Bedrohung, gleiche Datei) und die Bedrohung noch aktiv ist
         $thr = @(); try { $names = @{}; foreach ($t in @(Get-MpThreat -ErrorAction Stop)) { $names[[string]$t.ThreatID] = $t }
-            $thr = @(Get-MpThreatDetection -ErrorAction Stop | Sort-Object InitialDetectionTime -Descending | Select-Object -First 50 | ForEach-Object { $n = $names[[string]$_.ThreatID]
-                [pscustomobject]@{ Time = $_.InitialDetectionTime.ToString('dd.MM.yyyy HH:mm'); Name = $(if ($n) { $n.ThreatName } else { [string]$_.ThreatID }); Severity = $(if ($n) { @{ 1 = 'niedrig'; 2 = 'mittel'; 4 = 'hoch'; 5 = 'schwer' }[[int]$n.SeverityID] } else { '' }); Action = $(if ($_.ActionSuccess) { 'entfernt/blockiert' } else { 'offen!' }); Path = (@($_.Resources) -join ', ') } }) } catch { }
+            $det = @(Get-MpThreatDetection -ErrorAction Stop | Sort-Object InitialDetectionTime -Descending | Select-Object -First 50)
+            $okKeys = @{}; foreach ($d in $det) { if ($d.ActionSuccess -and $d.ThreatStatusID -notin 102, 103, 104, 105, 107) { $okKeys[('{0}|{1}' -f $d.ThreatID, (@($d.Resources) -join ','))] = $d.InitialDetectionTime } }
+            $own = [regex]::Escape([string]$DataDir)
+            $thr = @($det | ForEach-Object { $n = $names[[string]$_.ThreatID]; $res = @($_.Resources) -join ', '
+                $key = '{0}|{1}' -f $_.ThreatID, (@($_.Resources) -join ',')
+                $ok = [bool]$_.ActionSuccess -and $_.ThreatStatusID -notin 102, 103, 104, 105, 107
+                $later = $okKeys.ContainsKey($key) -and $okKeys[$key] -ge $_.InitialDetectionTime
+                $active = $(if ($n -and $null -ne $n.IsActive) { [bool]$n.IsActive } else { $true })
+                $act = if ($ok) { 'entfernt/blockiert' } elseif ($later) { 'später blockiert' } elseif (-not $active) { 'nicht mehr aktiv' } else { 'offen!' }
+                [pscustomobject]@{ Time = $_.InitialDetectionTime.ToString('dd.MM.yyyy HH:mm'); Name = $(if ($n) { $n.ThreatName } else { [string]$_.ThreatID }); Severity = $(if ($n) { @{ 1 = 'niedrig'; 2 = 'mittel'; 4 = 'hoch'; 5 = 'schwer' }[[int]$n.SeverityID] } else { '' }); Action = $act; Path = $res
+                    Own = [bool]($own -and $res -match ('(?i)' + $own + '.*PCPflege|PC-?Tools.*\.ps1|PCPflege\.ps1')) } }) } catch { }
         $o.Threats = $thr
         if (@($thr | Where-Object { $_.Action -eq 'offen!' }).Count) { $rows.Add([pscustomobject]@{ Area = 'Gefundene Bedrohungen'; State = 'OFFEN'; Detail = 'Nicht alle Funde wurden entfernt.'; Fix = 'Vollprüfung oder Offline-Prüfung starten.'; Level = 'Error' }) }
+        $ownHit = @($thr | Where-Object { $_.Own } | Select-Object -First 1)
+        if ($ownHit.Count) { $rows.Add([pscustomobject]@{ Area = 'Defender meldet PC-Tools'; State = 'Hinweis'; Detail = ('{0} am {1} - sehr wahrscheinlich ein Fehlalarm: PC-Tools enthält Schalter für den Virenschutz und Werkzeuge zum Wechseln des Virenschutzes, das sieht für die Erkennung verdächtig aus.' -f $ownHit[0].Name, $ownHit[0].Time); Fix = 'Datei bei Microsoft als Fehlalarm melden: microsoft.com/wdsi/filesubmission (PC-Tools legt keine Ausnahmen an).'; Level = 'Info' }) }
         $o.Rows = $rows; $wMax = 0.0; $wPts = 0.0; foreach ($rw in $rows) { if ($null -ne $rw.W) { $wMax += [double]$rw.W; if ($rw.Ok) { $wPts += [double]$rw.W } } }; $o.Score = [int][math]::Round($wPts * 100.0 / [math]::Max(1.0, $wMax))
         [pscustomobject]$o
     } -Done {
@@ -35792,41 +35805,41 @@ function Set-PrnTarget([string]$Ip, [string]$Name, [string]$Model) {
 }
 function Get-PrnDiag {
     $out = [System.Collections.Generic.List[object]]::new()
-    function R($lvl, $title, $detail, $fix = '', $fixText = '', $arg = '') { $out.Add([pscustomobject]@{ Level = $lvl; StateText = @{ ok = 'in Ordnung'; warn = 'Hinweis'; bad = 'Problem' }[$lvl]; Title = $title; Detail = $detail; Fix = $fix; FixText = $fixText; Arg = $arg }) }
+    function Add-PrnRow($lvl, $title, $detail, $fix = '', $fixText = '', $arg = '') { $out.Add([pscustomobject]@{ Level = $lvl; StateText = @{ ok = 'in Ordnung'; warn = 'Hinweis'; bad = 'Problem' }[$lvl]; Title = $title; Detail = $detail; Fix = $fix; FixText = $fixText; Arg = $arg }) }
     $sp = Get-Service Spooler -ErrorAction SilentlyContinue
-    if (-not $sp -or $sp.Status -ne 'Running' -or $sp.StartType -ne 'Automatic') { R 'bad' 'Druckwarteschlange (Dienst)' ('Status {0}, Start {1}' -f $sp.Status, $sp.StartType) 'Spooler' 'Dienst starten und auf automatisch' } else { R 'ok' 'Druckwarteschlange (Dienst)' 'läuft, startet automatisch' }
+    if (-not $sp -or $sp.Status -ne 'Running' -or $sp.StartType -ne 'Automatic') { Add-PrnRow 'bad' 'Druckwarteschlange (Dienst)' ('Status {0}, Start {1}' -f $sp.Status, $sp.StartType) 'Spooler' 'Dienst starten und auf automatisch' } else { Add-PrnRow 'ok' 'Druckwarteschlange (Dienst)' 'läuft, startet automatisch' }
     $spool = Join-Path $env:SystemRoot 'System32\spool\PRINTERS'
     $stuck = @(Get-ChildItem $spool -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddMinutes(-15) })
-    if ($stuck.Count) { R 'bad' 'Hängende Druckaufträge' ('{0} alte Dateien im Druckspeicher (älter als 15 Minuten)' -f $stuck.Count) 'Clear' 'Warteschlange leeren' } else { R 'ok' 'Hängende Druckaufträge' 'keine' }
+    if ($stuck.Count) { Add-PrnRow 'bad' 'Hängende Druckaufträge' ('{0} alte Dateien im Druckspeicher (älter als 15 Minuten)' -f $stuck.Count) 'Clear' 'Warteschlange leeren' } else { Add-PrnRow 'ok' 'Hängende Druckaufträge' 'keine' }
     foreach ($p in @(Get-Printer -ErrorAction SilentlyContinue)) {
         if ($p.Name -match 'Microsoft (XPS|Print to PDF)|OneNote|Fax') { continue }
         $w = Get-CimInstance Win32_Printer -Filter ("Name='{0}'" -f ($p.Name -replace '\\', '\\' -replace "'", "\'")) -ErrorAction SilentlyContinue
-        if ($w -and $w.WorkOffline) { R 'bad' ('{0}: "Drucker offline verwenden" ist an' -f $p.Name) 'Windows schickt nichts an den Drucker.' 'Online' 'Online schalten' $p.Name }
+        if ($w -and $w.WorkOffline) { Add-PrnRow 'bad' ('{0}: "Drucker offline verwenden" ist an' -f $p.Name) 'Windows schickt nichts an den Drucker.' 'Online' 'Online schalten' $p.Name }
         $port = Get-PrinterPort -Name $p.PortName -ErrorAction SilentlyContinue
         if ($port -and $port.PrinterHostAddress) {
             $ip = [string]$port.PrinterHostAddress
             $ok = $false; try { $ok = (New-Object Net.NetworkInformation.Ping).Send($ip, 1500).Status -eq 'Success' } catch { }
             $open = @(); foreach ($pt in 9100, 631, 515, 80) { $c = New-Object Net.Sockets.TcpClient; try { if ($c.ConnectAsync($ip, $pt).Wait(900) -and $c.Connected) { $open += $pt } } catch { } finally { $c.Close() } }
-            if (-not $ok -and -not $open.Count) { R 'bad' ('{0}: nicht erreichbar ({1})' -f $p.Name, $ip) 'Drucker aus, im Energiesparmodus, im anderen WLAN - oder er hat eine neue IP-Adresse bekommen.' 'NewIp' 'Neue Adresse suchen' $p.Name }
-            elseif (-not ($open -contains 9100 -or $open -contains 631 -or $open -contains 515)) { R 'warn' ('{0}: erreichbar, aber kein Druckanschluss offen' -f $p.Name) ('{0} antwortet, Anschlüsse 9100/631/515 zu - ist das wirklich der Drucker?' -f $ip) 'NewIp' 'Neue Adresse suchen' $p.Name }
-            else { R 'ok' ('{0}: erreichbar' -f $p.Name) ('{0}, Anschlüsse {1}' -f $ip, ($open -join ', ')) }
+            if (-not $ok -and -not $open.Count) { Add-PrnRow 'bad' ('{0}: nicht erreichbar ({1})' -f $p.Name, $ip) 'Drucker aus, im Energiesparmodus, im anderen WLAN - oder er hat eine neue IP-Adresse bekommen.' 'NewIp' 'Neue Adresse suchen' $p.Name }
+            elseif (-not ($open -contains 9100 -or $open -contains 631 -or $open -contains 515)) { Add-PrnRow 'warn' ('{0}: erreichbar, aber kein Druckanschluss offen' -f $p.Name) ('{0} antwortet, Anschlüsse 9100/631/515 zu - ist das wirklich der Drucker?' -f $ip) 'NewIp' 'Neue Adresse suchen' $p.Name }
+            else { Add-PrnRow 'ok' ('{0}: erreichbar' -f $p.Name) ('{0}, Anschlüsse {1}' -f $ip, ($open -join ', ')) }
             $sn = Get-ItemProperty ('HKLM:\SYSTEM\CurrentControlSet\Control\Print\Monitors\Standard TCP/IP Port\Ports\' + $p.PortName) -ErrorAction SilentlyContinue
-            if ($sn -and $sn.'SNMP Enabled' -eq 1) { R 'warn' ('{0}: SNMP-Statusabfrage an' -f $p.Name) 'Häufigste Ursache für ein falsches "Offline", obwohl der Drucker druckt.' 'Snmp' 'SNMP-Abfrage aus' $p.PortName }
-        } elseif ($p.PortName -match '^WSD') { R 'warn' ('{0}: per WSD verbunden' -f $p.Name) 'WSD-Anschlüsse verlieren gern die Verbindung (z.B. nach IP-Wechsel). Stabiler: als TCP/IP-Drucker neu einrichten.' 'Recreate' 'Als TCP/IP-Drucker neu anlegen' $p.Name }
-        if ([string]$p.PrinterStatus -in 'Error', 'Offline' -and -not ($w -and $w.WorkOffline)) { R 'warn' ('{0}: meldet "{1}"' -f $p.Name, $p.PrinterStatus) 'Papier, Toner/Tinte, Klappen und Display am Gerät prüfen.' }
+            if ($sn -and $sn.'SNMP Enabled' -eq 1) { Add-PrnRow 'warn' ('{0}: SNMP-Statusabfrage an' -f $p.Name) 'Häufigste Ursache für ein falsches "Offline", obwohl der Drucker druckt.' 'Snmp' 'SNMP-Abfrage aus' $p.PortName }
+        } elseif ($p.PortName -match '^WSD') { Add-PrnRow 'warn' ('{0}: per WSD verbunden' -f $p.Name) 'WSD-Anschlüsse verlieren gern die Verbindung (z.B. nach IP-Wechsel). Stabiler: als TCP/IP-Drucker neu einrichten.' 'Recreate' 'Als TCP/IP-Drucker neu anlegen' $p.Name }
+        if ([string]$p.PrinterStatus -in 'Error', 'Offline' -and -not ($w -and $w.WorkOffline)) { Add-PrnRow 'warn' ('{0}: meldet "{1}"' -f $p.Name, $p.PrinterStatus) 'Papier, Toner/Tinte, Klappen und Display am Gerät prüfen.' }
         $drv = Get-PrinterDriver -Name $p.DriverName -ErrorAction SilentlyContinue
-        if (-not $drv) { R 'bad' ('{0}: Treiber fehlt' -f $p.Name) $p.DriverName 'Driver' 'Treiber neu installieren (Seite oben)' $p.Name }
+        if (-not $drv) { Add-PrnRow 'bad' ('{0}: Treiber fehlt' -f $p.Name) $p.DriverName 'Driver' 'Treiber neu installieren (Seite oben)' $p.Name }
     }
     $pnp = @(Get-PnpDevice -Class Printer, Image -ErrorAction SilentlyContinue | Where-Object { $_.Present -and $_.Status -ne 'OK' })
-    foreach ($d in $pnp) { R 'bad' ('Gerät ohne funktionierenden Treiber: {0}' -f $d.FriendlyName) ('Status {0}' -f $d.Status) 'WuDriver' 'Treiber über Windows Update suchen' }
+    foreach ($d in $pnp) { Add-PrnRow 'bad' ('Gerät ohne funktionierenden Treiber: {0}' -f $d.FriendlyName) ('Status {0}' -f $d.Status) 'WuDriver' 'Treiber über Windows Update suchen' }
     $ev = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-PrintService/Admin'; Level = 2, 3; StartTime = (Get-Date).AddDays(-7) } -MaxEvents 200 -ErrorAction SilentlyContinue)
-    if ($ev.Count) { $g = @($ev | Group-Object Id | Sort-Object Count -Descending | Select-Object -First 3 | ForEach-Object { 'Ereignis {0} ({1}x): {2}' -f $_.Name, $_.Count, (($_.Group[0].Message -split "`n")[0]).Trim() }); R 'warn' ('{0} Druck-Fehler in 7 Tagen' -f $ev.Count) ($g -join ' | ') } else { R 'ok' 'Druck-Ereignisprotokoll' 'keine Fehler in den letzten 7 Tagen' }
+    if ($ev.Count) { $g = @($ev | Group-Object Id | Sort-Object Count -Descending | Select-Object -First 3 | ForEach-Object { 'Ereignis {0} ({1}x): {2}' -f $_.Name, $_.Count, (($_.Group[0].Message -split "`n")[0]).Trim() }); Add-PrnRow 'warn' ('{0} Druck-Fehler in 7 Tagen' -f $ev.Count) ($g -join ' | ') } else { Add-PrnRow 'ok' 'Druck-Ereignisprotokoll' 'keine Fehler in den letzten 7 Tagen' }
     $shared = @(Get-Printer -ErrorAction SilentlyContinue | Where-Object { $_.Type -eq 'Connection' })
-    if ($shared.Count) { $v = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Print' -ErrorAction SilentlyContinue).RpcAuthnLevelPrivacyEnabled; R 'warn' ('{0} Drucker über einen anderen PC freigegeben' -f $shared.Count) 'Bei Fehler 0x0000011b beim Verbinden: Den freigebenden PC aktualisieren. Nur als Notlösung auf dem Druckserver die RPC-Verschlüsselung lockern.' $(if ($v -ne 0) { 'Rpc11b' } else { '' }) $(if ($v -ne 0) { 'Notlösung 0x11b (weniger sicher)' } else { '' }) }
+    if ($shared.Count) { $v = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Print' -ErrorAction SilentlyContinue).RpcAuthnLevelPrivacyEnabled; Add-PrnRow 'warn' ('{0} Drucker über einen anderen PC freigegeben' -f $shared.Count) 'Bei Fehler 0x0000011b beim Verbinden: Den freigebenden PC aktualisieren. Nur als Notlösung auf dem Druckserver die RPC-Verschlüsselung lockern.' $(if ($v -ne 0) { 'Rpc11b' } else { '' }) $(if ($v -ne 0) { 'Notlösung 0x11b (weniger sicher)' } else { '' }) }
     $st = Get-Service stisvc -ErrorAction SilentlyContinue
-    if ($st -and $st.Status -ne 'Running') { R 'warn' 'Scanner-Dienst (WIA) läuft nicht' ('Status ' + $st.Status) 'Wia' 'Scanner-Dienst starten' }
+    if ($st -and $st.Status -ne 'Running') { Add-PrnRow 'warn' 'Scanner-Dienst (WIA) läuft nicht' ('Status ' + $st.Status) 'Wia' 'Scanner-Dienst starten' }
     $fd = Get-Service FDResPub, fdPHost -ErrorAction SilentlyContinue | Where-Object { $_.Status -ne 'Running' }
-    if ($fd) { R 'warn' 'Netzwerkerkennung eingeschränkt' ('Dienste aus: ' + (($fd | ForEach-Object { $_.Name }) -join ', ') + ' - neue Drucker werden evtl. nicht gefunden') 'Discovery' 'Dienste starten' }
+    if ($fd) { Add-PrnRow 'warn' 'Netzwerkerkennung eingeschränkt' ('Dienste aus: ' + (($fd | ForEach-Object { $_.Name }) -join ', ') + ' - neue Drucker werden evtl. nicht gefunden') 'Discovery' 'Dienste starten' }
     return , $out
 }
 function Invoke-PrnFix($Row) {
@@ -41430,44 +41443,44 @@ function Start-SelfTest {
     Invoke-Bg -Arguments @($arg) -Script {
         param($a)
         $rows = [System.Collections.Generic.List[object]]::new()
-        function R([string]$Area, [string]$Level, [string]$State, [string]$Detail) { $rows.Add([pscustomobject]@{ Area = $Area; State = $State; Detail = $Detail; Level = $Level }) }
+        function Add-EnvRow([string]$Area, [string]$Level, [string]$State, [string]$Detail) { $rows.Add([pscustomobject]@{ Area = $Area; State = $State; Detail = $Detail; Level = $Level }) }
         $psv = $PSVersionTable.PSVersion
-        R 'PowerShell' $(if ($psv.Major -eq 5 -and $psv.Minor -ge 1) { 'Good' } else { 'Warn' }) ('{0}' -f $psv) $(if ($psv.Major -eq 5) { 'Windows PowerShell 5.1 - passt.' } else { 'PC-Tools ist für Windows PowerShell 5.1 gebaut.' })
+        Add-EnvRow 'PowerShell' $(if ($psv.Major -eq 5 -and $psv.Minor -ge 1) { 'Good' } else { 'Warn' }) ('{0}' -f $psv) $(if ($psv.Major -eq 5) { 'Windows PowerShell 5.1 - passt.' } else { 'PC-Tools ist für Windows PowerShell 5.1 gebaut.' })
         $rel = 0; try { $rel = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full' -ErrorAction Stop).Release } catch { }
-        R '.NET Framework' $(if ($rel -ge 461808) { 'Good' } else { 'Warn' }) $(if ($rel -ge 528040) { '4.8' } elseif ($rel -ge 461808) { '4.7.2' } else { 'alt' }) 'Wird für Oberfläche und Downloads gebraucht (ab 4.7.2).'
+        Add-EnvRow '.NET Framework' $(if ($rel -ge 461808) { 'Good' } else { 'Warn' }) $(if ($rel -ge 528040) { '4.8' } elseif ($rel -ge 461808) { '4.7.2' } else { 'alt' }) 'Wird für Oberfläche und Downloads gebraucht (ab 4.7.2).'
         $adm = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-        R 'Administratorrechte' $(if ($adm) { 'Good' } else { 'Error' }) $(if ($adm) { 'ja' } else { 'nein' }) 'Ohne Administratorrechte funktionieren die meisten Aufgaben nicht.'
+        Add-EnvRow 'Administratorrechte' $(if ($adm) { 'Good' } else { 'Error' }) $(if ($adm) { 'ja' } else { 'nein' }) 'Ohne Administratorrechte funktionieren die meisten Aufgaben nicht.'
         $wr = $false; try { $tf = Join-Path $a.DataDir ('selftest-{0}.tmp' -f $PID); Set-Content -LiteralPath $tf -Value 'x' -ErrorAction Stop; Remove-Item -LiteralPath $tf -Force; $wr = $true } catch { }
-        R 'Datenordner' $(if ($wr) { 'Good' } else { 'Error' }) $(if ($wr) { 'beschreibbar' } else { 'NICHT beschreibbar' }) $a.DataDir
-        try { $dr = New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($a.DataDir)); $gb = $dr.AvailableFreeSpace / 1GB; R 'Freier Speicher' $(if ($gb -ge 10) { 'Good' } elseif ($gb -ge 3) { 'Warn' } else { 'Error' }) ('{0:N1} GB frei auf {1}' -f $gb, $dr.Name) 'Unter 3 GB scheitern Updates und Downloads.' } catch { }
+        Add-EnvRow 'Datenordner' $(if ($wr) { 'Good' } else { 'Error' }) $(if ($wr) { 'beschreibbar' } else { 'NICHT beschreibbar' }) $a.DataDir
+        try { $dr = New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($a.DataDir)); $gb = $dr.AvailableFreeSpace / 1GB; Add-EnvRow 'Freier Speicher' $(if ($gb -ge 10) { 'Good' } elseif ($gb -ge 3) { 'Warn' } else { 'Error' }) ('{0:N1} GB frei auf {1}' -f $gb, $dr.Name) 'Unter 3 GB scheitern Updates und Downloads.' } catch { }
         $cfgOk = $false; $cfgMsg = 'fehlt (Standardwerte)'
         if (Test-Path -LiteralPath $a.ConfigFile) { try { $null = Get-Content -LiteralPath $a.ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop; $cfgOk = $true; $cfgMsg = 'gültig' } catch { $cfgMsg = 'BESCHÄDIGT' } }
-        R 'Einstellungen (config.json)' $(if ($cfgOk) { 'Good' } elseif ($cfgMsg -like 'fehlt*') { 'Warn' } else { 'Error' }) $cfgMsg $(if (Test-Path -LiteralPath ($a.ConfigFile + '.bak')) { 'Sicherungskopie config.json.bak vorhanden.' } else { 'Noch keine Sicherungskopie (entsteht beim nächsten Speichern).' })
+        Add-EnvRow 'Einstellungen (config.json)' $(if ($cfgOk) { 'Good' } elseif ($cfgMsg -like 'fehlt*') { 'Warn' } else { 'Error' }) $cfgMsg $(if (Test-Path -LiteralPath ($a.ConfigFile + '.bak')) { 'Sicherungskopie config.json.bak vorhanden.' } else { 'Noch keine Sicherungskopie (entsteht beim nächsten Speichern).' })
         $scr = Join-Path $a.DataDir 'PCPflege.ps1'; if (-not (Test-Path -LiteralPath $scr)) { $scr = $a.Script }
-        try { $t0 = $null; $e0 = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($scr, [ref]$t0, [ref]$e0); R 'Programmdatei' $(if (@($e0).Count) { 'Error' } else { 'Good' }) $(if (@($e0).Count) { '{0} Fehler' -f @($e0).Count } else { 'fehlerfrei' }) $scr } catch { R 'Programmdatei' 'Warn' 'nicht prüfbar' $_.Exception.Message }
-        if ($a.Portable) { R 'Zeitplan' 'Good' 'portabel' 'Vom Stick gibt es keinen Zeitplan.' } else {
+        try { $t0 = $null; $e0 = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($scr, [ref]$t0, [ref]$e0); Add-EnvRow 'Programmdatei' $(if (@($e0).Count) { 'Error' } else { 'Good' }) $(if (@($e0).Count) { '{0} Fehler' -f @($e0).Count } else { 'fehlerfrei' }) $scr } catch { Add-EnvRow 'Programmdatei' 'Warn' 'nicht prüfbar' $_.Exception.Message }
+        if ($a.Portable) { Add-EnvRow 'Zeitplan' 'Good' 'portabel' 'Vom Stick gibt es keinen Zeitplan.' } else {
             $tk = $null; try { $tk = Get-ScheduledTask -TaskName $a.Task -ErrorAction Stop } catch { }
-            if (-not $tk) { R 'Zeitplan' 'Warn' 'nicht eingerichtet' 'Automatische Pflege ist aus oder die Aufgabe fehlt (Einstellungen speichern richtet sie ein).' }
+            if (-not $tk) { Add-EnvRow 'Zeitplan' 'Warn' 'nicht eingerichtet' 'Automatische Pflege ist aus oder die Aufgabe fehlt (Einstellungen speichern richtet sie ein).' }
             else {
                 $argx = [string]$tk.Actions[0].Arguments; $tp = ''; if ($argx -match '-File "([^"]+)"') { $tp = $Matches[1] }
                 $info = $null; try { $info = Get-ScheduledTaskInfo -TaskName $a.Task -ErrorAction Stop } catch { }
                 $res = if ($info) { [int64]$info.LastTaskResult } else { -1 }
                 $okRes = $res -in 0, 267011, 267009
-                R 'Zeitplan' $(if ($tp -and -not (Test-Path -LiteralPath $tp)) { 'Error' } elseif ($okRes) { 'Good' } else { 'Warn' }) $(if ($info -and $info.LastRunTime -and $info.LastRunTime.Year -gt 2000) { 'zuletzt {0:dd.MM.yyyy HH:mm}' -f $info.LastRunTime } else { 'noch nicht gelaufen' }) $(if ($tp -and -not (Test-Path -LiteralPath $tp)) { 'Die Aufgabe zeigt auf eine fehlende Datei - Einstellungen einmal speichern.' } elseif (-not $okRes) { 'Letztes Ergebnis 0x{0:X} - Protokoll ansehen.' -f $res } else { 'Nächster Lauf: ' + $(if ($info -and $info.NextRunTime) { $info.NextRunTime.ToString('dd.MM.yyyy HH:mm') } else { '-' }) })
+                Add-EnvRow 'Zeitplan' $(if ($tp -and -not (Test-Path -LiteralPath $tp)) { 'Error' } elseif ($okRes) { 'Good' } else { 'Warn' }) $(if ($info -and $info.LastRunTime -and $info.LastRunTime.Year -gt 2000) { 'zuletzt {0:dd.MM.yyyy HH:mm}' -f $info.LastRunTime } else { 'noch nicht gelaufen' }) $(if ($tp -and -not (Test-Path -LiteralPath $tp)) { 'Die Aufgabe zeigt auf eine fehlende Datei - Einstellungen einmal speichern.' } elseif (-not $okRes) { 'Letztes Ergebnis 0x{0:X} - Protokoll ansehen.' -f $res } else { 'Nächster Lauf: ' + $(if ($info -and $info.NextRunTime) { $info.NextRunTime.ToString('dd.MM.yyyy HH:mm') } else { '-' }) })
             }
         }
-        R 'Update-Quelle' $(if (-not $a.SrcVer) { 'Warn' } else { 'Good' }) $(if ($a.SrcVer) { 'erreichbar, Version ' + $a.SrcVer } else { 'nicht erreichbar/nicht geprüft' }) ('Installiert: {0}' -f $a.Ver)
-        R 'Vorversion (Rückfall)' $(if ($a.Vor) { 'Good' } else { 'Warn' }) $(if ($a.Vor) { $a.Vor } else { 'keine' }) 'Wird bei jedem Update automatisch gesichert. Startet eine neue Version zweimal nicht, geht PC-Tools selbst zurück.'
+        Add-EnvRow 'Update-Quelle' $(if (-not $a.SrcVer) { 'Warn' } else { 'Good' }) $(if ($a.SrcVer) { 'erreichbar, Version ' + $a.SrcVer } else { 'nicht erreichbar/nicht geprüft' }) ('Installiert: {0}' -f $a.Ver)
+        Add-EnvRow 'Vorversion (Rückfall)' $(if ($a.Vor) { 'Good' } else { 'Warn' }) $(if ($a.Vor) { $a.Vor } else { 'keine' }) 'Wird bei jedem Update automatisch gesichert. Startet eine neue Version zweimal nicht, geht PC-Tools selbst zurück.'
         $wg = $null; try { $wg = Get-Command winget.exe -ErrorAction Stop } catch { }
         if (-not $wg) { $wg = Get-ChildItem -Path (Join-Path $env:ProgramFiles 'WindowsApps') -Filter 'winget.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 }
-        R 'winget' $(if ($wg) { 'Good' } else { 'Warn' }) $(if ($wg) { 'vorhanden' } else { 'fehlt' }) 'Für Programm-Updates und den Software-Kiosk (App-Installer aus dem Store).'
-        try { $ls = [int64]0; Get-ChildItem -LiteralPath (Join-Path $a.DataDir 'Logs') -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $ls += $_.Length }; R 'Protokolle' $(if ($ls -gt 500MB) { 'Warn' } else { 'Good' }) ('{0:N0} MB' -f ($ls / 1MB)) 'Alte Protokolle räumt die Pflege automatisch auf.' } catch { }
+        Add-EnvRow 'winget' $(if ($wg) { 'Good' } else { 'Warn' }) $(if ($wg) { 'vorhanden' } else { 'fehlt' }) 'Für Programm-Updates und den Software-Kiosk (App-Installer aus dem Store).'
+        try { $ls = [int64]0; Get-ChildItem -LiteralPath (Join-Path $a.DataDir 'Logs') -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $ls += $_.Length }; Add-EnvRow 'Protokolle' $(if ($ls -gt 500MB) { 'Warn' } else { 'Good' }) ('{0:N0} MB' -f ($ls / 1MB)) 'Alte Protokolle räumt die Pflege automatisch auf.' } catch { }
         $el = Join-Path (Join-Path $a.DataDir 'Logs') 'Oberflaeche-Fehler.log'; $ec = 0
         if (Test-Path -LiteralPath $el) { $lim = (Get-Date).AddDays(-7).ToString('yyyy-MM-dd'); $ec = @(Get-Content -LiteralPath $el -Encoding UTF8 | Where-Object { $_ -match '^(\d{4}-\d{2}-\d{2})' -and $Matches[1] -ge $lim }).Count }
-        R 'Abgefangene Fehler (7 Tage)' $(if ($ec -eq 0) { 'Good' } elseif ($ec -lt 5) { 'Warn' } else { 'Error' }) ([string]$ec) $(if ($ec) { 'Fehlerprotokoll ansehen und an den Entwickler schicken.' } else { 'keine' })
+        Add-EnvRow 'Abgefangene Fehler (7 Tage)' $(if ($ec -eq 0) { 'Good' } elseif ($ec -lt 5) { 'Warn' } else { 'Error' }) ([string]$ec) $(if ($ec) { 'Fehlerprotokoll ansehen und an den Entwickler schicken.' } else { 'keine' })
         $st = $null; try { $st = Get-Content -LiteralPath (Join-Path $a.DataDir 'start.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
-        R 'Startschutz' 'Good' $(if ($st) { 'aktiv' } else { 'aktiv (erster Start)' }) 'Überwacht jeden Start dieser Version.'
-        R 'Ansicht' 'Good' $(if ($a.Lite) { 'Lite' } else { 'Voll' }) 'Umschaltbar unter Einstellungen > Stabilität.'
+        Add-EnvRow 'Startschutz' 'Good' $(if ($st) { 'aktiv' } else { 'aktiv (erster Start)' }) 'Überwacht jeden Start dieser Version.'
+        Add-EnvRow 'Ansicht' 'Good' $(if ($a.Lite) { 'Lite' } else { 'Voll' }) 'Umschaltbar unter Einstellungen > Stabilität.'
         , $rows
     } -Done {
         param($r, $err)
