@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '16.1.2'
+$AppVersion = '16.1.3'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -23887,6 +23887,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 16.1.3: Selbst-Update: Das Herunterladen der Update-Dateien verlangte einen GitHub-Token und brach sonst mit "Kein GitHub-Token hinterlegt" ab - obwohl das Repository öffentlich ist. Jetzt lädt PC-Tools ohne Token direkt über raw.githubusercontent.com, genau wie die übrige Update-Prüfung. Updates kommen damit auch ohne eingetragenen Token an.',
     'Version 16.1.2: Seite Sicherheit: Der Sicherheitswert zeigte fälschlich 0 von 100 und nur eine Zeile - ein interner Hilfsbefehl kollidierte mit einem eingebauten PowerShell-Kürzel. Jetzt erscheinen wieder alle rund 20 Prüfungen mit richtigem Wert (derselbe Fehler auch in der Drucker-Diagnose und der Umgebungsprüfung behoben). Bedrohungsverlauf: Ein Fund gilt nur noch als offen, wenn Defender ihn nicht kurz danach doch blockiert oder entfernt hat ("später blockiert"). Meldet Defender PC-Tools selbst, zeigt PC-Tools einen Hinweis mit dem Link zur Fehlalarm-Meldung bei Microsoft.',
     'Version 16.1.1: Dunkles Design: Alle Texte sind wieder lesbar. Häkchen, Optionsfelder und Symbole in Zusatzfenstern (z.B. BitLocker-Assistent) waren schwarz auf dunklem Grund - jetzt hell, die Prüf-Symbole grün/rot/gelb. Auch einige Hinweiskästen mit dunkler Schrift sind korrigiert. Seite BIOS: Der Firmware-Modus (UEFI) wird jetzt auch auf PCs erkannt, die bisher "unbekannt" zeigten.',
     'Version 16.1: Programme installieren: Die Ninite-Liste ist auf dem neuesten Stand - rund 100 Programme mehr, z.B. Claude, ChatGPT, Microsoft Copilot, Bitwarden, KeePassXC, 1Password, OBS Studio, PowerToys, Slack, Telegram, WhatsApp, Tailscale, WireGuard, VeraCrypt, Dell Command Update, Lenovo System Update, Logi Options+, Bambu Studio, PrusaSlicer und viele Entwickler-Werkzeuge - sortiert nach den Ninite-Kategorien. Neu: Ohne Ninite Pro installiert PC-Tools dieselben Programme kostenlos über winget (269 von 385, jede Kennung gegen den offiziellen winget-Katalog geprüft) und hält sie bei jedem Update-Lauf aktuell. Jede Karte zeigt, ob ein Programm über winget geht oder nur mit Ninite Pro. RustDesk wird direkt von GitHub geladen, weil es kein winget-Paket mehr gibt.',
@@ -32242,7 +32243,12 @@ function Show-UpdateProgress($Manifest, [string]$Source) {
         if ($UpdateFiles -notcontains $name) { throw ('Unerwartete Datei im Update: {0}' -f $name) }
         $cur = Join-Path $DataDir $name; $est = if (Test-Path -LiteralPath $cur) { (Get-Item -LiteralPath $cur).Length } else { 300KB }
         $it = @{ Name = $name; Sha = ([string]$f.Sha256).ToUpper(); Est = [int64][math]::Max(1KB, $est); Url = ''; Headers = @{}; Src = '' }
-        if ($gh) { $it.Url = 'https://api.github.com/repos/{0}/contents/{1}?ref={2}' -f $gh.Repo, $name, $gh.Branch; $it.Headers = Get-GitHubHeaders 'application/vnd.github.raw' }
+        if ($gh) {
+            # 16.1.3: Öffentliches Repository (pc-tools) geht ohne Token. Fehlt der Token, direkt über raw.githubusercontent.com laden, statt abzubrechen.
+            $uh = $null; try { $uh = Get-GitHubHeaders 'application/vnd.github.raw' } catch { }
+            if ($uh) { $it.Url = 'https://api.github.com/repos/{0}/contents/{1}?ref={2}' -f $gh.Repo, $name, $gh.Branch; $it.Headers = $uh }
+            else { $it.Url = 'https://raw.githubusercontent.com/{0}/{1}/{2}' -f $gh.Repo, $gh.Branch, $name; $it.Headers = @{ 'User-Agent' = 'PC-Tools'; 'Cache-Control' = 'no-cache' } }
+        }
         elseif ($Source -match '^https?://') { $it.Url = $Source.TrimEnd('/') + '/' + $name }
         else { $it.Src = Join-Path $Source $name }
         $it
