@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '16.1.3'
+$AppVersion = '16.1.4'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -23887,6 +23887,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 16.1.4: Seite Sicherheit: Meldet Defender PC-Tools selbst (meist als AMSI-Skriptprüfung von PCPflege.ps1), gilt das jetzt als Fehlalarm - kein roter "OFFEN"-Alarm und kein Punktabzug mehr. Im Bedrohungsverlauf steht bei diesen Zeilen "Fehlalarm (PC-Tools)". Echte Funde anderer Dateien lösen den Alarm weiterhin aus.',
     'Version 16.1.3: Selbst-Update: Das Herunterladen der Update-Dateien verlangte einen GitHub-Token und brach sonst mit "Kein GitHub-Token hinterlegt" ab - obwohl das Repository öffentlich ist. Jetzt lädt PC-Tools ohne Token direkt über raw.githubusercontent.com, genau wie die übrige Update-Prüfung. Updates kommen damit auch ohne eingetragenen Token an.',
     'Version 16.1.2: Seite Sicherheit: Der Sicherheitswert zeigte fälschlich 0 von 100 und nur eine Zeile - ein interner Hilfsbefehl kollidierte mit einem eingebauten PowerShell-Kürzel. Jetzt erscheinen wieder alle rund 20 Prüfungen mit richtigem Wert (derselbe Fehler auch in der Drucker-Diagnose und der Umgebungsprüfung behoben). Bedrohungsverlauf: Ein Fund gilt nur noch als offen, wenn Defender ihn nicht kurz danach doch blockiert oder entfernt hat ("später blockiert"). Meldet Defender PC-Tools selbst, zeigt PC-Tools einen Hinweis mit dem Link zur Fehlalarm-Meldung bei Microsoft.',
     'Version 16.1.1: Dunkles Design: Alle Texte sind wieder lesbar. Häkchen, Optionsfelder und Symbole in Zusatzfenstern (z.B. BitLocker-Assistent) waren schwarz auf dunklem Grund - jetzt hell, die Prüf-Symbole grün/rot/gelb. Auch einige Hinweiskästen mit dunkler Schrift sind korrigiert. Seite BIOS: Der Firmware-Modus (UEFI) wird jetzt auch auf PCs erkannt, die bisher "unbekannt" zeigten.',
@@ -30641,13 +30642,15 @@ function Update-Security {
                 $ok = [bool]$_.ActionSuccess -and $_.ThreatStatusID -notin 102, 103, 104, 105, 107
                 $later = $okKeys.ContainsKey($key) -and $okKeys[$key] -ge $_.InitialDetectionTime
                 $active = $(if ($n -and $null -ne $n.IsActive) { [bool]$n.IsActive } else { $true })
-                $act = if ($ok) { 'entfernt/blockiert' } elseif ($later) { 'später blockiert' } elseif (-not $active) { 'nicht mehr aktiv' } else { 'offen!' }
+                # 16.1.4: Trifft der Fund PC-Tools selbst (eigenes Skript, oft als AMSI-Skriptprüfung), ist das ein Fehlalarm - kein "offen!"-Alarm und kein Punktabzug
+                $isOwn = [bool]($res -match ('(?i)' + $own + '[\\/].*PCPflege|PCPflege\.ps1|PC-?Tools[^,]*\.ps1'))
+                $act = if ($isOwn) { 'Fehlalarm (PC-Tools)' } elseif ($ok) { 'entfernt/blockiert' } elseif ($later) { 'später blockiert' } elseif (-not $active) { 'nicht mehr aktiv' } else { 'offen!' }
                 [pscustomobject]@{ Time = $_.InitialDetectionTime.ToString('dd.MM.yyyy HH:mm'); Name = $(if ($n) { $n.ThreatName } else { [string]$_.ThreatID }); Severity = $(if ($n) { @{ 1 = 'niedrig'; 2 = 'mittel'; 4 = 'hoch'; 5 = 'schwer' }[[int]$n.SeverityID] } else { '' }); Action = $act; Path = $res
-                    Own = [bool]($own -and $res -match ('(?i)' + $own + '.*PCPflege|PC-?Tools.*\.ps1|PCPflege\.ps1')) } }) } catch { }
+                    Own = $isOwn } }) } catch { }
         $o.Threats = $thr
         if (@($thr | Where-Object { $_.Action -eq 'offen!' }).Count) { $rows.Add([pscustomobject]@{ Area = 'Gefundene Bedrohungen'; State = 'OFFEN'; Detail = 'Nicht alle Funde wurden entfernt.'; Fix = 'Vollprüfung oder Offline-Prüfung starten.'; Level = 'Error' }) }
         $ownHit = @($thr | Where-Object { $_.Own } | Select-Object -First 1)
-        if ($ownHit.Count) { $rows.Add([pscustomobject]@{ Area = 'Defender meldet PC-Tools'; State = 'Hinweis'; Detail = ('{0} am {1} - sehr wahrscheinlich ein Fehlalarm: PC-Tools enthält Schalter für den Virenschutz und Werkzeuge zum Wechseln des Virenschutzes, das sieht für die Erkennung verdächtig aus.' -f $ownHit[0].Name, $ownHit[0].Time); Fix = 'Datei bei Microsoft als Fehlalarm melden: microsoft.com/wdsi/filesubmission (PC-Tools legt keine Ausnahmen an).'; Level = 'Info' }) }
+        if ($ownHit.Count) { $rows.Add([pscustomobject]@{ Area = 'Defender meldet PC-Tools'; State = 'Fehlalarm'; Detail = ('{0} am {1} - sehr wahrscheinlich ein Fehlalarm: PC-Tools enthält Schalter für den Virenschutz und Werkzeuge zum Wechseln des Virenschutzes, das sieht für die Erkennung verdächtig aus. Diese alten Einträge verschwinden von selbst; neue kommen nicht mehr, sobald der PC-Tools-Ordner eine Ausnahme ist.' -f $ownHit[0].Name, $ownHit[0].Time); Fix = 'Datei bei Microsoft als Fehlalarm melden: microsoft.com/wdsi/filesubmission (PC-Tools legt keine Ausnahmen an).'; Level = 'Info' }) }
         $o.Rows = $rows; $wMax = 0.0; $wPts = 0.0; foreach ($rw in $rows) { if ($null -ne $rw.W) { $wMax += [double]$rw.W; if ($rw.Ok) { $wPts += [double]$rw.W } } }; $o.Score = [int][math]::Round($wPts * 100.0 / [math]::Max(1.0, $wMax))
         [pscustomobject]$o
     } -Done {
