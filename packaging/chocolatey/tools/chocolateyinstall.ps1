@@ -2,8 +2,8 @@
 $packageArgs = @{
   packageName    = $env:ChocolateyPackageName
   fileType       = 'exe'
-  url64bit       = 'https://github.com/rhedv42-sudo/pc-tools/releases/download/v16.1.0/PC-Tools-Setup-16.1.0.exe'
-  checksum64     = '25A0DA7C803616E67C726D48F6AF289841CC4316D2EE9329056B79A4180FD72C'
+  url64bit       = 'https://github.com/rhedv42-sudo/pc-tools/releases/download/v16.1.1/PC-Tools-Setup-16.1.1.exe'
+  checksum64     = 'A8392D48B959BEF1480D24AC08284E2304C19A555E615FA3615E7C2E8EE2E552'
   checksumType64 = 'sha256'
   silentArgs     = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-'
   validExitCodes = @(0)
