@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '16.1.0'
+$AppVersion = '16.1.1'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -22689,6 +22689,8 @@ $ThemeMap = @{
     '#FAFBFD' = '#1C2027'; '#F7F9FC' = '#1C2027'; '#F5F9FF' = '#1B2638'; '#DCE8FF' = '#1F3B66'; '#D3DBEA' = '#363D4A'; '#C5CEDD' = '#4B5363'
     '#AFC4EA' = '#3E5C92'; '#E6F0FF' = '#1E3050'; '#EDE9FE' = '#2E2752'; '#FFEDD5' = '#47331C'; '#DCFCE7' = '#173A26'; '#475569' = '#AEB7C6'
     '#1F2A44' = '#E4E8EF'; 'WHITE' = '#1D2129'
+    # 16.1.1: dunkle Schriftfarben in hellen Hinweiskästen (im dunklen Design sonst dunkel auf dunkel)
+    '#164E63' = '#67E8F9'; '#7C2D12' = '#FDBA74'; '#065F46' = '#6EE7B7'; '#047857' = '#6EE7B7'; '#1E3A8A' = '#93C5FD'
     # Helle Flaechen/Infoboxen, die bisher fehlten (sonst heller Text auf hellem Grund im Dunkelmodus)
     '#F6F8FC' = '#1C2027'; '#D8DEEA' = '#363D4A'; '#E6EAF2' = '#262B34'; '#D5DCE8' = '#363D4A'; '#D6DEEA' = '#363D4A'
     '#FFF7ED' = '#33281B'; '#FED7AA' = '#4A3A24'; '#FEF2F2' = '#331D1D'; '#FEE2E2' = '#3A2020'; '#FCA5A5' = '#7A3B3B'
@@ -22751,7 +22753,20 @@ function Convert-ThemeXaml([string]$X) {
     $dark = '<Style TargetType="TextBox"><Setter Property="Background" Value="#232833"/><Setter Property="Foreground" Value="#E4E8EF"/><Setter Property="BorderBrush" Value="#3A4150"/><Setter Property="CaretBrush" Value="#E4E8EF"/></Style>' +
             '<Style TargetType="PasswordBox"><Setter Property="Background" Value="#232833"/><Setter Property="Foreground" Value="#E4E8EF"/><Setter Property="BorderBrush" Value="#3A4150"/><Setter Property="CaretBrush" Value="#E4E8EF"/></Style>' +
             '<Style TargetType="ToolTip"><Setter Property="Background" Value="#232833"/><Setter Property="Foreground" Value="#E4E8EF"/><Setter Property="BorderBrush" Value="#3A4150"/></Style>' + $DarkComboXaml
-    $i = $X.IndexOf('</Window.Resources>'); if ($i -gt 0) { $X = $X.Insert($i, $dark) }
+    # 16.1.1: Häkchen, Optionsfelder usw. ohne eigene Schriftfarbe blieben im dunklen Design schwarz auf dunkel - hell machen
+    foreach ($t in 'CheckBox', 'RadioButton', 'Label', 'GroupBox', 'Expander') {
+        if ($X -notmatch ('TargetType="(\{{x:Type )?{0}\}}?"' -f $t)) { $dark += ('<Style TargetType="{0}"><Setter Property="Foreground" Value="#E4E8EF"/></Style>' -f $t) }
+    }
+    $i = $X.IndexOf('</Window.Resources>')
+    if ($i -gt 0) { $X = $X.Insert($i, $dark) }
+    else {
+        # Fenster ohne eigene Ressourcen (z.B. BitLocker-Assistent): Ressourcen-Block direkt nach dem Fenster-Tag anlegen
+        $w = $X.IndexOf('<Window ')
+        if ($w -ge 0) { $e = $X.IndexOf('>', $w); if ($e -gt $w) { $X = $X.Insert($e + 1, '<Window.Resources>' + $dark + '</Window.Resources>') } }
+    }
+    # Grundschrift des Fensters hell, damit Texte ohne eigene Farbe (auch in Vorlagen) lesbar sind
+    $w = $X.IndexOf('<Window ')
+    if ($w -ge 0) { $e = $X.IndexOf('>', $w); if ($e -gt $w -and $X.Substring($w, $e - $w) -notmatch '\sForeground=') { $X = $X.Insert($w + 8, 'Foreground="#E4E8EF" ') } }
     return $X
 }
 Add-CachedType -Name Dwm -Namespace PCPflege -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(System.IntPtr h, int attr, ref int val, int size);' -ErrorAction SilentlyContinue
@@ -23872,6 +23887,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 16.1.1: Dunkles Design: Alle Texte sind wieder lesbar. Häkchen, Optionsfelder und Symbole in Zusatzfenstern (z.B. BitLocker-Assistent) waren schwarz auf dunklem Grund - jetzt hell, die Prüf-Symbole grün/rot/gelb. Auch einige Hinweiskästen mit dunkler Schrift sind korrigiert. Seite BIOS: Der Firmware-Modus (UEFI) wird jetzt auch auf PCs erkannt, die bisher "unbekannt" zeigten.',
     'Version 16.1: Programme installieren: Die Ninite-Liste ist auf dem neuesten Stand - rund 100 Programme mehr, z.B. Claude, ChatGPT, Microsoft Copilot, Bitwarden, KeePassXC, 1Password, OBS Studio, PowerToys, Slack, Telegram, WhatsApp, Tailscale, WireGuard, VeraCrypt, Dell Command Update, Lenovo System Update, Logi Options+, Bambu Studio, PrusaSlicer und viele Entwickler-Werkzeuge - sortiert nach den Ninite-Kategorien. Neu: Ohne Ninite Pro installiert PC-Tools dieselben Programme kostenlos über winget (269 von 385, jede Kennung gegen den offiziellen winget-Katalog geprüft) und hält sie bei jedem Update-Lauf aktuell. Jede Karte zeigt, ob ein Programm über winget geht oder nur mit Ninite Pro. RustDesk wird direkt von GitHub geladen, weil es kein winget-Paket mehr gibt.',
     'Version 16.0.5: Seite Treiber: Die Kachel "Geräte mit Problem" und die Karte "Treiber-Problem beheben" sind jetzt grün, wenn kein Gerät ein Problem hat - rot nur noch, wenn wirklich etwas zu tun ist.',
     'Version 16.0.4: Akku im Detail zeigt zusätzlich Nennspannung, Smart-Battery-Version, die Energie jetzt im Akku (Wh, mit Zeit bis voll bzw. bis leer) und die Kapazitäten auch in mAh (zum Vergleich mit Ersatzakkus); die Kachel "Leistungsaufnahme" zeigt am Netzteil 0 W statt "-", Warnstufen mit einer Nachkommastelle.',
@@ -30247,6 +30263,8 @@ function Get-BiosInfo {
     $vendor = if ($mk -match 'Lenovo') { 'Lenovo' } elseif ($mk -match 'HP|Hewlett') { 'HP' } elseif ($mk -match 'Dell') { 'Dell' } elseif ($mk -match 'Microsoft') { 'Microsoft' } elseif ($mk -match 'ASUS') { 'ASUS' } elseif ($mk -match 'Acer') { 'Acer' } elseif ($mk -match 'Micro-Star|MSI') { 'MSI' } elseif ($mk -match 'Gigabyte') { 'Gigabyte' } elseif ($mk -match 'Fujitsu') { 'Fujitsu' } elseif ($mk -match 'Medion') { 'Medion' } else { $mk }
     $model = if ($vendor -eq 'Lenovo' -and $csp.Version) { '{0} ({1})' -f $csp.Version, $cs.Model } else { [string]$cs.Model }
     $fw = 'unbekannt'; try { $t = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control' -Name PEFirmwareType -ErrorAction Stop).PEFirmwareType; $fw = @{ 1 = 'Legacy-BIOS (CSM)'; 2 = 'UEFI' }[[int]$t] } catch { }
+    # 16.1.1: Manche PCs haben PEFirmwareType nicht - dann am Secure-Boot-Zweig erkennen (gibt es nur bei UEFI)
+    if (-not $fw -or $fw -eq 'unbekannt') { $fw = $(if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State') { 'UEFI' } elseif ($env:firmware_type) { [string]$env:firmware_type } else { 'unbekannt' }) }
     $sb = 'nicht unterstützt'; try { $sb = if (Confirm-SecureBootUEFI -ErrorAction Stop) { 'an' } else { 'aus' } } catch { }
     $tpm = 'nicht gefunden'; try { $tp = Get-CimInstance -Namespace root\cimv2\security\microsofttpm -ClassName Win32_Tpm -ErrorAction Stop; if ($tp) { $tpm = 'TPM {0}{1}' -f (([string]$tp.SpecVersion -split ',')[0]), $(if ($tp.IsEnabled_InitialValue) { ', aktiv' } else { ', inaktiv' }) } } catch { }
     $iface = 'keine'; $pw = 'nicht auslesbar'
@@ -46379,7 +46397,7 @@ $Script:StartDetail.Add([pscustomobject]@{ Z = 45329; T = 'BitLocker-Assistent (
 # ---- BitLocker-Assistent (14.3)
 function Get-BlWizChecks {
     $c = [System.Collections.Generic.List[object]]::new()
-    $add = { param($ok, $t, $d) $c.Add([pscustomobject]@{ Ok = $ok; Icon = $(if ($ok -eq $true) { '✓' } elseif ($ok -eq $false) { '✗' } else { '!' }); Text = $t; Detail = $d }) }
+    $add = { param($ok, $t, $d) $c.Add([pscustomobject]@{ Ok = $ok; Icon = $(if ($ok -eq $true) { '✓' } elseif ($ok -eq $false) { '✗' } else { '!' }); Col = $(if ($ok -eq $true) { $(if ($Script:Dark) { '#4ADE80' } else { '#15803D' }) } elseif ($ok -eq $false) { $(if ($Script:Dark) { '#F87171' } else { '#C81E1E' }) } else { $(if ($Script:Dark) { '#FBBF24' } else { '#B45309' }) }); Text = $t; Detail = $d }) }
     $v = $null; $edOk = $true; try { $v = Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop } catch { $edOk = $false }
     $ed = ''; try { $ed = [string](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').EditionID } catch { }
     if (-not $edOk -or $ed -match '^Core') { & $add $false 'Windows-Edition' ('{0}: BitLocker gibt es erst ab Windows Pro. Viele Geräte haben stattdessen die Geräteverschlüsselung (Einstellungen > Datenschutz und Sicherheit > Geräteverschlüsselung).' -f $(if ($ed) { $ed } else { 'Home' })) }
@@ -46424,7 +46442,7 @@ function Show-BlWizard {
     <TextBlock Text="BitLocker-Assistent" FontSize="22" FontWeight="SemiBold" Foreground="#1F2A44"/>
     <TextBlock Text="Verschlüsselt das Windows-Laufwerk, damit bei Diebstahl niemand an die Daten kommt. Wichtig ist der Wiederherstellungsschlüssel: Er wird an mehreren Orten abgelegt - mindestens einer davon außerhalb des PCs." TextWrapping="Wrap" Foreground="#475569" Margin="0,6,0,14"/>
     <TextBlock Text="1. Prüfung" FontWeight="SemiBold" FontSize="15" Foreground="#1F2A44"/>
-    <Border Background="White" CornerRadius="10" Padding="12,8" Margin="0,6,0,14" BorderBrush="#E2E7F0" BorderThickness="1"><ItemsControl x:Name="WzChecks"><ItemsControl.ItemTemplate><DataTemplate><Grid Margin="0,3"><Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Icon}" FontWeight="Bold" FontSize="15"/><TextBlock Grid.Column="1" Text="{Binding Text}" FontWeight="SemiBold" Foreground="#1F2A44"/><TextBlock Grid.Column="2" Text="{Binding Detail}" TextWrapping="Wrap" Foreground="#475569"/></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></Border>
+    <Border Background="White" CornerRadius="10" Padding="12,8" Margin="0,6,0,14" BorderBrush="#E2E7F0" BorderThickness="1"><ItemsControl x:Name="WzChecks"><ItemsControl.ItemTemplate><DataTemplate><Grid Margin="0,3"><Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Icon}" Foreground="{Binding Col}" FontWeight="Bold" FontSize="15"/><TextBlock Grid.Column="1" Text="{Binding Text}" FontWeight="SemiBold" Foreground="#1F2A44"/><TextBlock Grid.Column="2" Text="{Binding Detail}" TextWrapping="Wrap" Foreground="#475569"/></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></Border>
     <TextBlock Text="2. Wohin mit dem Schlüssel? (mindestens zwei Orte empfohlen)" FontWeight="SemiBold" FontSize="15" Foreground="#1F2A44"/>
     <Border Background="White" CornerRadius="10" Padding="12,10" Margin="0,6,0,14" BorderBrush="#E2E7F0" BorderThickness="1">
       <StackPanel>
