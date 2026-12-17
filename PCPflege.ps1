@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '16.0.5'
+$AppVersion = '16.1.0'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -914,12 +914,30 @@ function Write-NiniteReport {
     if ($Script:CheckOnly) { Write-PLog ('Ninite: {0} Programm(e) mit Update' -f $upd) }
     else { Write-PLog ('Ninite: {0} erfolgreich, {1} fehlgeschlagen - Bericht: {2}' -f $ok, $bad, $Report) $(if ($bad) { 'WARN' } else { 'OK' }) }
 }
+# 16.1: Ninite-Namen in winget-Kennungen umsetzen (Rest = nur mit Ninite Pro)
+function Split-NiniteApps([string[]]$Apps) {
+    $wg = [System.Collections.Generic.List[string]]::new(); $miss = [System.Collections.Generic.List[string]]::new()
+    foreach ($a in @($Apps)) {
+        $id = [string]$NiniteWinget[[string]$a]
+        if ($id) { if (-not $wg.Contains($id)) { $wg.Add($id) } } else { $miss.Add([string]$a) }
+    }
+    [pscustomobject]@{ Winget = $wg.ToArray(); Missing = $miss.ToArray() }
+}
 function Invoke-NiniteInstall {
     $apps = @($Script:NiniteApps | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
     if ($apps -contains 'Firefox') { $apps = @($apps | Where-Object { $_ -notlike 'Firefox ESR*' }) }
     if (-not $apps.Count) { Write-PLog 'Keine Programme zur Installation ausgewählt' 'WARN'; return }
     $exe = Find-Ninite
-    if (-not $exe) { Write-PLog 'NinitePro.exe nicht gefunden - Programm-Updates laufen trotzdem ueber winget (kostenlos, in Windows enthalten). NinitePro Pro ist optional (mehr Programme): ninite.com/pro, Pfad dann unter Updates eintragen.' 'WARN'; return }
+    if (-not $exe) {
+        # 16.1: ohne Ninite Pro dieselben Programme über winget installieren (winget hält sie danach bei jedem Update-Lauf aktuell)
+        $sp = Split-NiniteApps $apps
+        if ($sp.Missing.Count) { Write-PLog ('Ohne Ninite Pro nicht automatisch installierbar (kein winget-Paket): {0}' -f ($sp.Missing -join ', ')) 'WARN' }
+        if (-not $sp.Winget.Count) { Write-PLog 'NinitePro.exe nicht gefunden und für die Auswahl gibt es kein winget-Paket.' 'WARN'; return }
+        Write-PLog ('NinitePro.exe nicht gefunden - installiere {0} Programm(e) kostenlos über winget' -f $sp.Winget.Count)
+        $keepWg = $Script:WingetApps
+        try { $Script:WingetApps = @($sp.Winget); Invoke-WingetInstall } finally { $Script:WingetApps = $keepWg }
+        return
+    }
     $dir = Join-Path $Script:DataDir 'Ninite'
     New-Item $dir -ItemType Directory -Force | Out-Null
     $report = Join-Path $dir ('Ninite_Install_{0:yyyyMMdd_HHmmss}.txt' -f (Get-Date))
@@ -1045,6 +1063,54 @@ function Install-OfficeDefault {
     } catch { Write-PLog ('   Office: {0}' -f $_.Exception.Message) 'WARN'; return $false }
     finally { $Script:JobOpts = $keep }
 }
+# 16.1: Gleiches Programm über winget (kostenlos, hält PC-Tools auch aktuell) - für PCs ohne Ninite Pro. Kennungen gegen den offiziellen winget-Katalog geprüft (Stand 12/2026).
+$NiniteWinget = @{
+    '.NET 4.8' = 'Microsoft.DotNet.Framework.DeveloperPack_4'; '.NET 4.8.1' = 'Microsoft.DotNet.Framework.DeveloperPack_4'; '.NET Desktop Runtime 10' = 'Microsoft.DotNet.DesktopRuntime.10'; '.NET Desktop Runtime 5' = 'Microsoft.DotNet.DesktopRuntime.5'; '.NET Desktop Runtime 6' = 'Microsoft.DotNet.DesktopRuntime.6'; '.NET Desktop Runtime 7' = 'Microsoft.DotNet.DesktopRuntime.7'
+    '.NET Desktop Runtime 8' = 'Microsoft.DotNet.DesktopRuntime.8'; '.NET Desktop Runtime 9' = 'Microsoft.DotNet.DesktopRuntime.9'; '.NET Desktop Runtime arm64 10' = 'Microsoft.DotNet.DesktopRuntime.10'; '.NET Desktop Runtime arm64 5' = 'Microsoft.DotNet.DesktopRuntime.5'; '.NET Desktop Runtime arm64 6' = 'Microsoft.DotNet.DesktopRuntime.6'; '.NET Desktop Runtime arm64 7' = 'Microsoft.DotNet.DesktopRuntime.7'
+    '.NET Desktop Runtime arm64 8' = 'Microsoft.DotNet.DesktopRuntime.8'; '.NET Desktop Runtime arm64 9' = 'Microsoft.DotNet.DesktopRuntime.9'; '.NET Desktop Runtime x64 10' = 'Microsoft.DotNet.DesktopRuntime.10'; '.NET Desktop Runtime x64 5' = 'Microsoft.DotNet.DesktopRuntime.5'; '.NET Desktop Runtime x64 6' = 'Microsoft.DotNet.DesktopRuntime.6'; '.NET Desktop Runtime x64 7' = 'Microsoft.DotNet.DesktopRuntime.7'
+    '.NET Desktop Runtime x64 8' = 'Microsoft.DotNet.DesktopRuntime.8'; '.NET Desktop Runtime x64 9' = 'Microsoft.DotNet.DesktopRuntime.9'; '1Password' = 'AgileBits.1Password'; '7-Zip' = '7zip.7zip'; 'Access Database Engine 2016' = 'Microsoft.AccessDatabaseEngine.2016'; 'Access Database Engine x64 2016' = 'Microsoft.AccessDatabaseEngine.2016'
+    'Acrobat' = 'Adobe.Acrobat.Pro'; 'Acrobat Reader DC x64' = 'Adobe.Acrobat.Reader.64-bit'; 'Acrobat x64' = 'Adobe.Acrobat.Pro'; 'Advanced IP Scanner' = 'Famatech.AdvancedIPScanner'; 'AIMP' = 'AIMP.AIMP'; 'AnyDesk' = 'AnyDesk.AnyDesk'
+    'Arduino IDE 2' = 'ArduinoSA.IDE.stable'; 'ASP.NET Core Runtime 10' = 'Microsoft.DotNet.AspNetCore.10'; 'ASP.NET Core Runtime 8' = 'Microsoft.DotNet.AspNetCore.8'; 'ASP.NET Core Runtime 9' = 'Microsoft.DotNet.AspNetCore.9'; 'ASP.NET Core Runtime arm64 10' = 'Microsoft.DotNet.AspNetCore.10'; 'ASP.NET Core Runtime arm64 8' = 'Microsoft.DotNet.AspNetCore.8'
+    'ASP.NET Core Runtime arm64 9' = 'Microsoft.DotNet.AspNetCore.9'; 'ASP.NET Core Runtime x64 10' = 'Microsoft.DotNet.AspNetCore.10'; 'ASP.NET Core Runtime x64 8' = 'Microsoft.DotNet.AspNetCore.8'; 'ASP.NET Core Runtime x64 9' = 'Microsoft.DotNet.AspNetCore.9'; 'Audacity' = 'Audacity.Audacity'; 'Auslogics' = 'Auslogics.BoostSpeed'
+    'AutoHotkey 2' = 'AutoHotkey.AutoHotkey'; 'AWS CLI 2' = 'Amazon.AWSCLI'; 'Azure CLI' = 'Microsoft.AzureCLI'; 'Azure Storage Explorer' = 'Microsoft.Azure.StorageExplorer'; 'balenaEtcher' = 'Balena.Etcher'; 'Bambu Studio' = 'Bambulab.Bambustudio'
+    'Bitwarden' = 'Bitwarden.Bitwarden'; 'Blender' = 'BlenderFoundation.Blender'; 'Brave' = 'Brave.Brave'; 'Calibre' = 'calibre.calibre'; 'CCleaner' = 'Piriform.CCleaner'; 'ChatGPT' = '9NT1R1C2HH7J'
+    'Chrome' = 'Google.Chrome'; 'Chrome Remote Desktop Host' = 'Google.ChromeRemoteDesktopHost'; 'Citrix Workspace' = 'Citrix.Workspace'; 'Claude' = 'Anthropic.Claude'; 'CMake' = 'Kitware.CMake'; 'Company Portal' = '9WZDNCRFJ3PZ'
+    'CPU-Z' = 'CPUID.CPU-Z'; 'Cryptomator' = 'Cryptomator.Cryptomator'; 'Cursor' = 'Anysphere.Cursor'; 'CutePDF' = 'AcroSoftware.CutePDFWriter'; 'Dell Command Update' = 'Dell.CommandUpdate'; 'Dell Display and Peripheral Manager' = 'Dell.DisplayAndPeripheralManager'
+    'Discord' = 'Discord.Discord'; 'DisplayLink Graphics' = 'DisplayLink.GraphicsDriver'; 'Docker Desktop' = 'Docker.DockerDesktop'; 'draw.io' = 'JGraph.Draw'; 'Dropbox' = 'Dropbox.Dropbox'; 'Eclipse' = 'EclipseFoundation.Eclipse.Java'
+    'Edge' = 'Microsoft.Edge'; 'Edge WebView2' = 'Microsoft.EdgeWebView2Runtime'; 'eMule' = 'eMule.eMule'; 'Epic Games Launcher' = 'EpicGames.EpicGamesLauncher'; 'Evernote' = 'Evernote.Evernote'; 'Everything' = 'voidtools.Everything'
+    'FastStone' = 'FastStone.Viewer'; 'Firefox' = 'Mozilla.Firefox'; 'Firefox ESR' = 'Mozilla.Firefox.ESR'; 'Flameshot' = 'Flameshot.Flameshot'; 'foobar2000' = 'PeterPawlowski.foobar2000'; 'Foxit PDF Editor' = 'Foxit.PhantomPDF'
+    'Foxit Reader' = 'Foxit.FoxitReader'; 'FreeCAD' = 'FreeCAD.FreeCAD'; 'GIMP' = 'GIMP.GIMP.3'; 'Git' = 'Git.Git'; 'GitHub CLI' = 'GitHub.cli'; 'GitHub Desktop' = 'GitHub.GitHubDesktop'
+    'Glary' = 'Glarysoft.GlaryUtilities'; 'GOM' = 'GOMLab.GOMPlayer'; 'Google Drive' = 'Google.GoogleDrive'; 'Google Drive for Desktop' = 'Google.GoogleDrive'; 'Google Earth' = 'Google.EarthPro'; 'GoToMeeting' = 'GoTo.GoToMeeting'
+    'Grammarly' = 'Grammarly.Grammarly'; 'Greenshot' = 'Greenshot.Greenshot'; 'HandBrake' = 'HandBrake.HandBrake'; 'HeidiSQL' = 'HeidiSQL.HeidiSQL'; 'ImageGlass' = 'DuongDieuPhap.ImageGlass'; 'ImgBurn' = 'LIGHTNINGUK.ImgBurn'
+    'Inkscape' = 'Inkscape.Inkscape'; 'Intel Driver & Support Assistant' = 'Intel.IntelDriverAndSupportAssistant'; 'IrfanView' = 'IrfanSkiljan.IrfanView'; 'iTunes' = 'Apple.iTunes'; 'Jabra Direct' = 'Jabra.Direct'; 'Java' = 'Oracle.JavaRuntimeEnvironment'
+    'Java (AdoptOpenJDK)' = 'EclipseAdoptium.Temurin.25.JRE'; 'Java (AdoptOpenJDK) 8' = 'EclipseAdoptium.Temurin.8.JRE'; 'Java (AdoptOpenJDK) x64' = 'EclipseAdoptium.Temurin.25.JRE'; 'Java (AdoptOpenJDK) x64 11' = 'EclipseAdoptium.Temurin.11.JRE'; 'Java (AdoptOpenJDK) x64 17' = 'EclipseAdoptium.Temurin.17.JRE'; 'Java (AdoptOpenJDK) x64 21' = 'EclipseAdoptium.Temurin.21.JRE'
+    'Java (AdoptOpenJDK) x64 25' = 'EclipseAdoptium.Temurin.25.JRE'; 'Java (AdoptOpenJDK) x64 8' = 'EclipseAdoptium.Temurin.8.JRE'; 'Java (Oracle) 8' = 'Oracle.JavaRuntimeEnvironment'; 'Java (Oracle) x64 8' = 'Oracle.JavaRuntimeEnvironment'; 'Java 8' = 'Oracle.JavaRuntimeEnvironment'; 'Java x64' = 'Oracle.JavaRuntimeEnvironment'
+    'Java x64 8' = 'Oracle.JavaRuntimeEnvironment'; 'JDK (AdoptOpenJDK)' = 'EclipseAdoptium.Temurin.25.JDK'; 'JDK (AdoptOpenJDK) 8' = 'EclipseAdoptium.Temurin.8.JDK'; 'JDK (AdoptOpenJDK) x64' = 'EclipseAdoptium.Temurin.25.JDK'; 'JDK (AdoptOpenJDK) x64 11' = 'EclipseAdoptium.Temurin.11.JDK'; 'JDK (AdoptOpenJDK) x64 17' = 'EclipseAdoptium.Temurin.17.JDK'
+    'JDK (AdoptOpenJDK) x64 21' = 'EclipseAdoptium.Temurin.21.JDK'; 'JDK (AdoptOpenJDK) x64 25' = 'EclipseAdoptium.Temurin.25.JDK'; 'JDK (AdoptOpenJDK) x64 8' = 'EclipseAdoptium.Temurin.8.JDK'; 'JDK (Amazon Corretto)' = 'Amazon.Corretto.25.JDK'; 'JDK (Amazon Corretto) 8' = 'Amazon.Corretto.8.JDK'; 'JDK (Amazon Corretto) x64' = 'Amazon.Corretto.25.JDK'
+    'JDK (Amazon Corretto) x64 11' = 'Amazon.Corretto.11.JDK'; 'JDK (Amazon Corretto) x64 17' = 'Amazon.Corretto.17.JDK'; 'JDK (Amazon Corretto) x64 21' = 'Amazon.Corretto.21.JDK'; 'JDK (Amazon Corretto) x64 25' = 'Amazon.Corretto.25.JDK'; 'JDK (Amazon Corretto) x64 8' = 'Amazon.Corretto.8.JDK'; 'JRE (Amazon Corretto) 8' = 'Amazon.Corretto.8.JRE'
+    'JRE (Amazon Corretto) x64 8' = 'Amazon.Corretto.8.JRE'; 'K-Lite Codecs' = 'CodecGuide.K-LiteCodecPack.Standard'; 'K-Lite Codecs x64' = 'CodecGuide.K-LiteCodecPack.Standard'; 'KeePass' = 'DominikReichl.KeePass'; 'KeePass 1' = 'DominikReichl.KeePass.Classic'; 'KeePass 2' = 'DominikReichl.KeePass'
+    'KeePassXC' = 'KeePassXCTeam.KeePassXC'; 'KiCad 10' = 'KiCad.KiCad'; 'Krita' = 'KDE.Krita'; 'Launchy' = 'CodeJelly.Launchy'; 'LAV Filters' = 'Nevcairiel.LAVFilters'; 'Lenovo Commercial Vantage' = '9NR5B8GVVM13'
+    'Lenovo System Update' = 'Lenovo.SystemUpdate'; 'LibreOffice' = 'TheDocumentFoundation.LibreOffice'; 'Logi Options+' = 'Logitech.OptionsPlus'; 'Logitech Unifying Software' = 'Logitech.UnifyingSoftware'; 'Malwarebytes' = 'Malwarebytes.Malwarebytes'; 'MediaMonkey' = 'VentisMedia.MediaMonkey'
+    'Microsoft Copilot' = '9NHT9RB2F4HD'; 'Microsoft Remote Help' = 'Microsoft.RemoteHelp'; 'MiKTeX' = 'MiKTeX.MiKTeX'; 'mRemoteNG' = 'mRemoteNG.mRemoteNG'; 'MuseScore Studio 4' = 'Musescore.Musescore'; 'Nextcloud Desktop' = 'Nextcloud.NextcloudDesktop'
+    'Node.js 22' = 'OpenJS.NodeJS.22'; 'Node.js 24' = 'OpenJS.NodeJS.LTS'; 'Node.js 26' = 'OpenJS.NodeJS'; 'Notepad++' = 'Notepad++.Notepad++'; 'NVDA' = 'NVAccess.NVDA'; 'OBS Studio' = 'OBSProject.OBSStudio'
+    'ODBC Driver for SQL Server 17' = 'Microsoft.msodbcsql.17'; 'ODBC Driver for SQL Server 18' = 'Microsoft.msodbcsql.18'; 'OLE DB Driver for SQL Server 19' = 'Microsoft.SQLServer.OLEDBDriver'; 'Omnissa Horizon Client' = 'Omnissa.HorizonClient'; 'OneDrive' = 'Microsoft.OneDrive'; 'Open-Shell' = 'Open-Shell.Open-Shell-Menu'
+    'OpenOffice' = 'Apache.OpenOffice'; 'OpenSSL' = 'ShiningLight.OpenSSL.Light'; 'OpenVPN' = 'OpenVPNTechnologies.OpenVPN'; 'OpenVPN Connect' = 'OpenVPNTechnologies.OpenVPNConnect'; 'Opera' = 'Opera.Opera'; 'Opera Chromium' = 'Opera.Opera'
+    'Oracle VirtualBox' = 'Oracle.VirtualBox'; 'Paint.NET' = 'dotPDN.PaintDotNet'; 'Parsec' = 'Parsec.Parsec'; 'PDF-XChange Editor' = 'TrackerSoftware.PDF-XChangeEditor'; 'PDF24 Creator' = 'geeksoftwareGmbH.PDF24Creator'; 'PDF24 Creator 9' = 'geeksoftwareGmbH.PDF24Creator'
+    'PDFCreator' = 'Avanquestpdfforge.PDFCreator-Free'; 'PDFgear' = 'PDFgear.PDFgear'; 'PeaZip' = 'Giorgiotani.Peazip'; 'pgAdmin 4' = 'PostgreSQL.pgAdmin'; 'Pidgin' = 'Pidgin.Pidgin'; 'Power BI Desktop' = 'Microsoft.PowerBI'
+    'PowerShell 7' = 'Microsoft.PowerShell'; 'PowerToys' = 'Microsoft.PowerToys'; 'PrusaSlicer' = 'Prusa3D.PrusaSlicer'; 'PuTTY' = 'PuTTY.PuTTY'; 'Python' = 'Python.Python.3.13'; 'Python 3' = 'Python.Python.3.13'
+    'Python arm64 3' = 'Python.Python.3.13'; 'Python x64 3' = 'Python.Python.3.13'; 'qBittorrent' = 'qBittorrent.qBittorrent'; 'R' = 'RProject.R'; 'Reader' = 'Adobe.Acrobat.Reader.32-bit'; 'Reader DC' = 'Adobe.Acrobat.Reader.32-bit'
+    'RealVNC Server' = 'RealVNC.VNCServer'; 'Remote Desktop Manager' = 'Devolutions.RemoteDesktopManager'; 'Revo' = 'RevoUninstaller.RevoUninstaller'; 'RStudio' = 'Posit.RStudio'; 'RustDesk' = 'RustDesk.RustDesk'; 'ScreenToGif' = 'NickeManarin.ScreenToGif'
+    'ShareX' = 'ShareX.ShareX'; 'Shotcut' = 'Meltytech.Shotcut'; 'Slack' = 'SlackTechnologies.Slack'; 'Spotify' = 'Spotify.Spotify'; 'Spybot 2' = 'SaferNetworking.SpybotAntiBeacon'; 'SQL Server Management Studio 20' = 'Microsoft.SQLServerManagementStudio'
+    'SQL Server Management Studio 22' = 'Microsoft.SQLServerManagementStudio.22'; 'Steam' = 'Valve.Steam'; 'Sublime Text 4' = 'SublimeHQ.SublimeText.4'; 'SumatraPDF' = 'SumatraPDF.SumatraPDF'; 'Super' = 'SUPERAntiSpyware.SUPERAntiSpyware'; 'Tailscale' = 'tailscale.tailscale'
+    'Teams' = 'Microsoft.Teams'; 'TeamViewer' = 'TeamViewer.TeamViewer'; 'TeamViewer 15' = 'TeamViewer.TeamViewer'; 'Telegram' = 'Telegram.TelegramDesktop'; 'TeraCopy' = 'CodeSector.TeraCopy'; 'Thunderbird' = 'Mozilla.Thunderbird'
+    'Thunderbird ESR' = 'Mozilla.Thunderbird.ESR'; 'TightVNC' = 'GlavSoft.TightVNC'; 'TortoiseGit' = 'TortoiseGit.TortoiseGit'; 'TortoiseSVN' = 'TortoiseSVN.TortoiseSVN'; 'Trillian' = 'CeruleanStudios.Trillian'; 'UltiMaker Cura' = 'Ultimaker.Cura'
+    'UltraVNC' = 'uvncbvba.UltraVnc'; 'VC Redist arm64 2015+' = 'Microsoft.VCRedist.2015+.arm64'; 'VC Redist x64 2005' = 'Microsoft.VCRedist.2005.x64'; 'VC Redist x64 2008' = 'Microsoft.VCRedist.2008.x64'; 'VC Redist x64 2010' = 'Microsoft.VCRedist.2010.x64'; 'VC Redist x64 2012' = 'Microsoft.VCRedist.2012.x64'
+    'VC Redist x64 2013' = 'Microsoft.VCRedist.2013.x64'; 'VC Redist x64 2015+' = 'Microsoft.VCRedist.2015+.x64'; 'VC Redist x86 2005' = 'Microsoft.VCRedist.2005.x86'; 'VC Redist x86 2008' = 'Microsoft.VCRedist.2008.x86'; 'VC Redist x86 2010' = 'Microsoft.VCRedist.2010.x86'; 'VC Redist x86 2012' = 'Microsoft.VCRedist.2012.x86'
+    'VC Redist x86 2013' = 'Microsoft.VCRedist.2013.x86'; 'VC Redist x86 2015+' = 'Microsoft.VCRedist.2015+.x86'; 'VeraCrypt' = 'IDRIX.VeraCrypt'; 'Visual Studio Code' = 'Microsoft.VisualStudioCode'; 'Vivaldi' = 'Vivaldi.Vivaldi'; 'VLC' = 'VideoLAN.VLC'
+    'VSTO Runtime' = 'Microsoft.VSTOR'; 'WebEx' = 'Cisco.Webex'; 'WhatsApp' = '9NKSQGP7F2NH'; 'Winamp' = 'Winamp.Winamp'; 'WinDirStat' = 'WinDirStat.WinDirStat'; 'Windows App' = '9N1F85V9T8BN'
+    'WinMerge' = 'WinMerge.WinMerge'; 'WinRAR' = 'RARLab.WinRAR'; 'WinSCP' = 'WinSCP.WinSCP'; 'WireGuard' = 'WireGuard.WireGuard'; 'Wireshark' = 'WiresharkFoundation.Wireshark'; 'WizTree' = 'AntibodySoftware.WizTree'
+    'XnView' = 'XnSoft.XnViewMP'; 'Yubico Authenticator' = 'Yubico.Authenticator'; 'ZeroTier One' = 'ZeroTier.ZeroTierOne'; 'Zoom' = 'Zoom.Zoom'; 'Zotero' = 'DigitalScholar.Zotero'
+}
 # Programme, die es weder bei winget noch bei Ninite gibt (oder deren winget-Link tot ist): offizieller Download des Herstellers
 $Script:DirectSources = @{
     'AnycubicSlicerNext' = @{
@@ -1064,6 +1130,16 @@ $Script:DirectSources = @{
         Signer   = 'Panda|WatchGuard'
         ArpName  = 'Panda'
         Manual   = 'https://www.pandasecurity.com/de/homeusers/free-antivirus/'
+    }
+    'RustDesk' = @{
+        Name     = 'RustDesk'
+        WingetId = 'RustDesk.RustDesk'
+        Pages    = @('https://api.github.com/repos/rustdesk/rustdesk/releases/latest')
+        Pattern  = 'https://github\.com/rustdesk/rustdesk/releases/download/[\w\.\-]+/rustdesk-[\d\.]+-x86_64\.exe'
+        Args     = '--silent-install'
+        Signer   = 'PURSLANE|RustDesk'
+        ArpName  = 'RustDesk'
+        Manual   = 'https://github.com/rustdesk/rustdesk/releases/latest'
     }
     'HWiNFO' = @{
         Name     = 'HWiNFO'
@@ -22812,177 +22888,243 @@ function New-TabHeader([string]$Glyph, [string]$Text) {
 $Script:StartDetail.Add([pscustomobject]@{ Z = 22354; T = 'Ninite-Katalog (Kategorie|/select-Name|Beschreibung)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Ninite-Katalog (Kategorie|/select-Name|Beschreibung)
 $NiniteCatalog = @'
-Browser|Brave|Privacy Browser
 Browser|Chrome|Fast Browser by Google
-Browser|Edge|Microsoft Edge Browser
+Browser|Safari|Alternative Browser by Apple
+Browser|Opera Chromium|Alternative Browser
 Browser|Firefox|Extensible Browser
 Browser|Firefox ESR|Extended Support Release
-Browser|Firefox ESR 10|Extended Support Release
-Browser|Firefox ESR 17|Extended Support Release
-Browser|Firefox ESR 24|Extended Support Release
-Browser|Firefox ESR 31|Extended Support Release
-Browser|Firefox ESR 38|Extended Support Release
-Browser|Firefox ESR 45|Extended Support Release
-Browser|Firefox ESR 52|Extended Support Release
-Browser|Firefox ESR 60|Extended Support Release
-Browser|Firefox ESR 68|Extended Support Release
-Browser|Firefox ESR 78|Extended Support Release
-Browser|Firefox ESR 91|Extended Support Release
-Browser|Firefox ESR 102|Extended Support Release
-Browser|Firefox ESR 115|Extended Support Release
-Browser|Firefox ESR 128|Extended Support Release
-Browser|Firefox ESR 140|Extended Support Release
-Browser|Firefox ESR 153|Extended Support Release
-Browser|Opera|Alternative Browser
-Browser|Opera 12|Alternative Browser
-Browser|Opera Chromium|Alternative Browser
-Browser|Safari|Alternative Browser by Apple
+Browser|Edge|Microsoft Edge Browser
+Browser|Brave|Privacy Browser
 Browser|Vivaldi|Vivaldi Browser
-Kommunikation|AIM|AOL Instant Messenger
-Kommunikation|Digsby|Multi-IM Client
+Browser|Opera|Alternative Browser
+Browser|Opera 12|Alter Opera-Browser
+Kommunikation|Zoom|Video Conference
 Kommunikation|Discord|Voice and Text Chat
-Kommunikation|Google Talk|Google Talk IM Client
-Kommunikation|Messenger|Windows Live IM Client
-Kommunikation|Pidgin|Multi-IM Client
 Kommunikation|Skype|Internet Telephone
 Kommunikation|Teams|Video Conferencing, Meetings, Calling
+Kommunikation|Jabra Direct|Software für Jabra-Headsets
+Kommunikation|RingCentral|Geschäftstelefonie und Video
+Kommunikation|Slack|Team-Chat
+Kommunikation|Telegram|Messenger
+Kommunikation|WhatsApp|Messenger
+Kommunikation|Messenger|Windows Live IM Client
+Kommunikation|Pidgin|Multi-IM Client
+Kommunikation|Digsby|Multi-IM Client
 Kommunikation|Thunderbird|Email Reader by Mozilla
 Kommunikation|Thunderbird ESR|Email Reader by Mozilla (ESR)
-Kommunikation|Thunderbird ESR 17|Email Reader by Mozilla (ESR)
-Kommunikation|Thunderbird ESR 128|Email Reader by Mozilla (ESR)
-Kommunikation|Thunderbird ESR 140|Email Reader by Mozilla (ESR)
 Kommunikation|Trillian|Trillian IM
+Kommunikation|AIM|AOL Instant Messenger
+Kommunikation|Google Talk|Google Talk IM Client
 Kommunikation|TweetDeck|Twitter Client
-Fernwartung & Meetings|AnyDesk|Remote Desktop
-Fernwartung & Meetings|Citrix Receiver|Citrix Receiver
-Fernwartung & Meetings|Citrix Workspace|Citrix Workspace
-Fernwartung & Meetings|GoToMeeting|Online Meeting
-Fernwartung & Meetings|LogMeIn|Remote Access Free/Pro
-Fernwartung & Meetings|TeamViewer|Remote Access Tool
-Fernwartung & Meetings|TeamViewer 7|Remote Access Tool
-Fernwartung & Meetings|TeamViewer 8|Remote Access Tool
-Fernwartung & Meetings|TeamViewer 9|Remote Access Tool
-Fernwartung & Meetings|TeamViewer 10|Remote Access Tool
-Fernwartung & Meetings|TeamViewer 11|Remote Access Tool
-Fernwartung & Meetings|TeamViewer 12|Remote Access Tool
-Fernwartung & Meetings|TeamViewer 13|Remote Access Tool
-Fernwartung & Meetings|TeamViewer 14|Remote Access Tool
-Fernwartung & Meetings|TeamViewer 15|Remote Access Tool
-Fernwartung & Meetings|TightVNC|TightVNC Remote Desktop Software
-Fernwartung & Meetings|WebEx|Cisco WebEx
-Fernwartung & Meetings|Zoom|Video Conference
-Cloud & Synchronisation|Dropbox|Online Backup/File Sync
-Cloud & Synchronisation|Google Backup and Sync|Online Backup/File Sync
-Cloud & Synchronisation|Google Drive|Online Backup/File Sync
-Cloud & Synchronisation|Google Drive File Stream|(requires G Suite)
-Cloud & Synchronisation|Google Drive for Desktop|Online File Sync
-Cloud & Synchronisation|Mozy|MozyHome Online Backup
-Cloud & Synchronisation|OneDrive|Online File Sync by Microsoft
-Cloud & Synchronisation|SkyDrive|Online File Sync by Microsoft
-Cloud & Synchronisation|SugarSync|Online Backup/File Sync
-Cloud & Synchronisation|BitTorrent Sync|File Synchronization
-Büro & PDF|LibreOffice|Free Office Suite (JRE recommended)
-Büro & PDF|OpenOffice|Free Office Suite (JRE recommended)
-Büro & PDF|Evernote|Online Notes
-Büro & PDF|Acrobat|Acrobat Std/Pro Updates
-Büro & PDF|Acrobat Reader DC x64|Adobe PDF Reader (64-bit)
-Büro & PDF|Acrobat x64|Adobe PDF Editor (64-bit)
-Büro & PDF|CutePDF|Print Documents as PDF Files
-Büro & PDF|Foxit Reader|Alternative PDF Reader
-Büro & PDF|PDFCreator|Print Documents as PDF Files
-Büro & PDF|Reader|Adobe PDF Reader
-Büro & PDF|Reader 9|Adobe PDF Reader
-Büro & PDF|Reader 10|Adobe PDF Reader
-Büro & PDF|Reader 11|Adobe PDF Reader
-Büro & PDF|Reader DC|Adobe PDF Reader
-Büro & PDF|Reader Classic|Adobe PDF Reader
-Büro & PDF|Reader Classic 2015|Adobe PDF Reader
-Büro & PDF|Reader Classic 2017|Adobe PDF Reader
-Büro & PDF|Reader Classic 2020|Adobe PDF Reader
-Büro & PDF|SumatraPDF|Lightweight PDF Reader
+Musik & Video|iTunes|Music/Media Manager
+Musik & Video|Songbird|Music Manager
+Musik & Video|VLC|Great Video Player
 Musik & Video|AIMP|Music Player
 Musik & Video|foobar2000|Music Player
-Musik & Video|GOM|Video Player
-Musik & Video|KMPlayer|Video Player
-Musik & Video|MediaMonkey|Music Organizer
-Musik & Video|MusicBee|Music Manager & Player
-Musik & Video|QuickTime|Video Player
-Musik & Video|Songbird|Music Manager
-Musik & Video|Spotify|Online Music Service
 Musik & Video|Winamp|Music Player
-Musik & Video|iTunes|Music/Media Manager
+Musik & Video|MusicBee|Music Manager & Player
 Musik & Video|Audacity|Audio Editor
-Musik & Video|CCCP|Video decoders plus MPC
-Musik & Video|HandBrake|Convert Videos (requires .NET 5)
 Musik & Video|K-Lite Codecs|Video decoders plus Media Player Classic
 Musik & Video|K-Lite Codecs x64|Supplemental 64-bit video decoders
-Musik & Video|VLC|Great Video Player
+Musik & Video|LAV Filters|DirectShow-Splitter und Decoder
+Musik & Video|Spotify|Online Music Service
+Musik & Video|CCCP|Video decoders plus MPC
+Musik & Video|MediaMonkey|Music Organizer
+Musik & Video|QuickTime|Video Player
+Musik & Video|HandBrake|Convert Videos (requires .NET 5)
+Musik & Video|OBS Studio|Bildschirmaufnahme und Livestream
+Musik & Video|MuseScore Studio 4|Notensatz
+Musik & Video|Shotcut|Videoschnitt
+Musik & Video|KMPlayer|Video Player
+Musik & Video|GOM|Video Player
 Musik & Video|Hulu|Internet TV
-Bild & Grafik|Blender|3D Creation Suite
-Bild & Grafik|FastStone|FastStone Image Viewer
-Bild & Grafik|GIMP|Open Source Image Editor
-Bild & Grafik|Inkscape|Vector Graphics Editor
-Bild & Grafik|IrfanView|Image Viewer
 Bild & Grafik|Krita|Painting Program
+Bild & Grafik|Blender|3D Creation Suite
 Bild & Grafik|Paint.NET|Image Editor (requires .NET 4.5)
 Bild & Grafik|Picasa|Photo Manager by Google
+Bild & Grafik|GIMP|Open Source Image Editor
+Bild & Grafik|IrfanView|Image Viewer
 Bild & Grafik|XnView|Image Viewer
+Bild & Grafik|Inkscape|Vector Graphics Editor
+Bild & Grafik|FastStone|FastStone Image Viewer
 Bild & Grafik|Greenshot|Screenshot Tool
 Bild & Grafik|ShareX|Screenshot Uploader
-Bild & Grafik|Google Earth|Online Atlas by Google
-Dateien & Werkzeuge|7-Zip|Great Compression App
-Dateien & Werkzeuge|PeaZip|File Compression Tool
-Dateien & Werkzeuge|WinRAR|Another Compression Tool (Trial)
-Dateien & Werkzeuge|Everything|Local File Search Engine
-Dateien & Werkzeuge|FileZilla|FTP Client
-Dateien & Werkzeuge|TeraCopy|Better File Copy
-Dateien & Werkzeuge|WinDirStat|Directory Statistics
-Dateien & Werkzeuge|WinMerge|Compare and Merge Files
-Dateien & Werkzeuge|WinSCP|SCP Client
-Dateien & Werkzeuge|WizTree|Directory Statistics
-Dateien & Werkzeuge|PuTTY|SSH client
-Dateien & Werkzeuge|CDBurnerXP|Disc Burner (requires .NET)
-Dateien & Werkzeuge|ImgBurn|Disc Burner
-Dateien & Werkzeuge|InfraRecorder|Disc Burner
-Dateien & Werkzeuge|eMule|File Sharing Client
-Dateien & Werkzeuge|qBittorrent|Free Bittorrent Client
-Dateien & Werkzeuge|uTorrent|BitTorrent Client
-System|Auslogics|Disk Defrag
-System|CCleaner|PC Crap Remover
-System|Glary|System Utilities
-System|Revo|App Uninstaller
-System|Classic Start|Classic Shell Win8 Start Menu
-System|Open-Shell|Old-Style Start Menu
-System|Launchy|Hotkey Launcher
-System|TrueCrypt|Disk Encryption Tool
-System|NVDA|Screen Reader
-System|Global Secure Access Client|Microsoft Entra Zero Trust Network Client
-Sicherheit|Ad-Aware|Antivirus Free Trial
-Sicherheit|Avast|Avast Free Antivirus
-Sicherheit|AVG|AVG Free Antivirus
-Sicherheit|Avira|Avira Free Antivirus
+Bild & Grafik|ImageGlass|Schneller Bildbetrachter
+Bild & Grafik|ScreenToGif|Bildschirm als GIF aufnehmen
+Bild & Grafik|Flameshot|Bildschirmfotos mit Markierungen
+Bild & Grafik|Snagit 2026|Bildschirmfotos und -videos
+3D-Druck & CAD|Bambu Studio|3D-Druck-Slicer von Bambu Lab
+3D-Druck & CAD|UltiMaker Cura|3D-Druck-Slicer
+3D-Druck & CAD|FreeCAD|Parametrisches 3D-CAD
+3D-Druck & CAD|PrusaSlicer|3D-Druck-Slicer
+3D-Druck & CAD|KiCad 10|Elektronik- und Platinen-Design
+Büro & PDF|OpenOffice|Free Office Suite (JRE recommended)
+Büro & PDF|Acrobat Reader DC x64|Adobe PDF Reader (64-bit)
+Büro & PDF|Acrobat x64|Adobe PDF Editor (64-bit)
+Büro & PDF|Reader|Adobe PDF Reader
+Büro & PDF|Reader Classic|Adobe Reader Classic
+Büro & PDF|Acrobat|Acrobat Std/Pro Updates
+Büro & PDF|SumatraPDF|Lightweight PDF Reader
+Büro & PDF|Foxit Reader|Alternative PDF Reader
+Büro & PDF|Foxit PDF Editor|PDF-Editor (kostenpflichtig)
+Büro & PDF|PDF-XChange Editor|PDF-Betrachter und -Editor
+Büro & PDF|CutePDF|Print Documents as PDF Files
+Büro & PDF|PDF24 Creator|Kostenlose PDF-Werkzeuge
+Büro & PDF|PDF24 Creator 9|PDF24 Creator (ältere Version)
+Büro & PDF|LibreOffice|Free Office Suite (JRE recommended)
+Büro & PDF|Power BI Desktop|Datenauswertung von Microsoft
+Büro & PDF|Ghostscript|PostScript- und PDF-Interpreter
+Büro & PDF|Nitro PDF Pro|PDF-Editor (Abo)
+Büro & PDF|Nitro PDF Pro 14|PDF-Editor (Lizenz)
+Büro & PDF|Bluebeam Revu 21|PDF-Markup für Bau und Planung
+Büro & PDF|draw.io|Diagramme und Flussdiagramme
+Büro & PDF|Calibre|E-Book-Verwaltung
+Büro & PDF|PDFgear|Kostenloser PDF-Editor
+Büro & PDF|Zotero|Literaturverwaltung
+Büro & PDF|MiKTeX|TeX/LaTeX-Distribution
+Büro & PDF|PDFCreator|Print Documents as PDF Files
+Büro & PDF|Reader DC|Adobe PDF Reader
+Büro & PDF|Evernote|Online Notes
 Sicherheit|Essentials|Microsoft Security Essentials
 Sicherheit|Malwarebytes|Malware Remover
+Sicherheit|Avast|Avast Free Antivirus
+Sicherheit|AVG|AVG Free Antivirus
+Sicherheit|Spybot 2|Spyware Remover
+Sicherheit|Avira|Avira Free Antivirus
+Sicherheit|Super|SUPERAntiSpyware Free
+Sicherheit|Global Secure Access Client|Microsoft Entra Zero Trust Network Client
+Sicherheit|Okta Verify|Okta-Mehrfaktor-Anmeldung
+Sicherheit|Yubico Authenticator|YubiKey-Anmeldecodes
+Sicherheit|Cryptomator|Verschlüsselung für Cloud-Speicher
+Sicherheit|VeraCrypt|Laufwerksverschlüsselung
+Sicherheit|Ad-Aware|Antivirus Free Trial
 Sicherheit|Spybot|Spyware Remover
 Sicherheit|Spybot 1|Spyware Remover
-Sicherheit|Spybot 2|Spyware Remover
-Sicherheit|Super|SUPERAntiSpyware Free
-Spiele|Epic Games Launcher|Epic Games Store
+Sicherheit|TrueCrypt|Disk Encryption Tool
+Passwörter & KI|KeePass|Passwort-Manager
+Passwörter & KI|KeePass 2|Passwort-Manager
+Passwörter & KI|KeePass 1|Passwort-Manager (klassisch)
+Passwörter & KI|KeePassXC|Plattformübergreifender Passwort-Manager
+Passwörter & KI|1Password|Passwort-Manager
+Passwörter & KI|Bitwarden|Open-Source-Passwort-Manager
+Passwörter & KI|Sticky Password|Passwort-Manager
+Passwörter & KI|Keeper Password Manager|Passwort-Manager (Testversion)
+Passwörter & KI|ChatGPT|KI-Assistent von OpenAI
+Passwörter & KI|Claude|KI-Assistent von Anthropic
+Passwörter & KI|Microsoft Copilot|KI-Assistent von Microsoft
+Passwörter & KI|Grammarly|Schreibassistent (englisch)
+Dateien teilen|qBittorrent|Free Bittorrent Client
+Dateien teilen|uTorrent|BitTorrent Client
+Dateien teilen|eMule|File Sharing Client
+Cloud & Synchronisation|Dropbox|Online Backup/File Sync
+Cloud & Synchronisation|Google Drive for Desktop|Online File Sync
+Cloud & Synchronisation|OneDrive|Online File Sync by Microsoft
+Cloud & Synchronisation|SugarSync|Online Backup/File Sync
+Cloud & Synchronisation|Nextcloud Desktop|Nextcloud-Synchronisation
+Cloud & Synchronisation|Google Drive|Online Backup/File Sync
+Cloud & Synchronisation|Google Drive File Stream|(requires G Suite)
+Cloud & Synchronisation|Google Backup and Sync|Online Backup/File Sync
+Cloud & Synchronisation|SkyDrive|Online File Sync by Microsoft
+Cloud & Synchronisation|Mozy|MozyHome Online Backup
+Cloud & Synchronisation|BitTorrent Sync|File Synchronization
+Fernwartung & Netzwerk|AnyDesk|Remote Desktop
+Fernwartung & Netzwerk|TeamViewer|Remote Access Tool
+Fernwartung & Netzwerk|Chrome Remote Desktop Host|Fernzugriff über Chrome
+Fernwartung & Netzwerk|Advanced IP Scanner|Netzwerk-Scanner
+Fernwartung & Netzwerk|Wireshark|Netzwerk-Analyse
+Fernwartung & Netzwerk|Windows App|Remote-Desktop und Windows 365
+Fernwartung & Netzwerk|Omnissa Horizon Client|Virtueller Desktop (früher VMware Horizon)
+Fernwartung & Netzwerk|Company Portal|Intune-Unternehmensportal
+Fernwartung & Netzwerk|RealVNC Server|VNC-Fernzugriff
+Fernwartung & Netzwerk|TightVNC|TightVNC Remote Desktop Software
+Fernwartung & Netzwerk|UltraVNC|VNC-Fernzugriff
+Fernwartung & Netzwerk|Tailscale|Mesh-VPN auf WireGuard-Basis
+Fernwartung & Netzwerk|WireGuard|VPN
+Fernwartung & Netzwerk|ZeroTier One|Virtuelles Netzwerk
+Fernwartung & Netzwerk|OpenVPN Connect|VPN für OpenVPN-Server
+Fernwartung & Netzwerk|OpenVPN|Open-Source-VPN
+Fernwartung & Netzwerk|RustDesk|Open-Source-Fernwartung
+Fernwartung & Netzwerk|Remote Desktop Manager|Fernverbindungen verwalten
+Fernwartung & Netzwerk|mRemoteNG|Fernverbindungen verwalten (RDP, SSH, VNC)
+Fernwartung & Netzwerk|Microsoft Remote Help|Intune-Fernhilfe
+Fernwartung & Netzwerk|Parsec|Fernzugriff mit geringer Verzögerung
+Fernwartung & Netzwerk|Citrix Workspace|Citrix Workspace
+Fernwartung & Netzwerk|Citrix Receiver|Citrix Receiver
+Fernwartung & Netzwerk|WebEx|Cisco WebEx
+Fernwartung & Netzwerk|GoToMeeting|Online Meeting
+Fernwartung & Netzwerk|LogMeIn|Remote Access Free/Pro
+Hersteller & Hardware|Dell Command Update|Dell-Treiber und BIOS-Updates
+Hersteller & Hardware|Dell Display and Peripheral Manager|Dell-Monitore und Zubehör
+Hersteller & Hardware|Lenovo System Update|Lenovo-Treiber und BIOS-Updates
+Hersteller & Hardware|Lenovo Commercial Vantage|Lenovo-Treiber und BIOS-Updates
+Hersteller & Hardware|Intel Driver & Support Assistant|Intel-Treiber-Updates
+Hersteller & Hardware|Brother iPrint&Scan|Drucken und Scannen mit Brother-Geräten
+Hersteller & Hardware|Logi Options+|Logitech-Maus und -Tastatur
+Hersteller & Hardware|Logitech Unifying Software|Logitech-Empfänger koppeln
+Hersteller & Hardware|DisplayLink Graphics|Treiber für DisplayLink-Docks
+Hersteller & Hardware|Poly Studio|Software für Poly-Headsets
+Hersteller & Hardware|Yealink USB Connect|Software für Yealink-Headsets
+Hersteller & Hardware|CPU-Z|Prozessor- und Hardware-Infos
+Werkzeuge|PowerToys|Windows-Zusatzwerkzeuge
+Werkzeuge|Everything|Local File Search Engine
+Werkzeuge|Google Earth|Online Atlas by Google
+Werkzeuge|NVDA|Screen Reader
+Werkzeuge|TeraCopy|Better File Copy
+Werkzeuge|CDBurnerXP|Disc Burner (requires .NET)
+Werkzeuge|ImgBurn|Disc Burner
+Werkzeuge|InfraRecorder|Disc Burner
+Werkzeuge|Revo|App Uninstaller
+Werkzeuge|Launchy|Hotkey Launcher
+Werkzeuge|WinDirStat|Directory Statistics
+Werkzeuge|WizTree|Directory Statistics
+Werkzeuge|Glary|System Utilities
+Werkzeuge|Open-Shell|Old-Style Start Menu
+Werkzeuge|Classic Start|Klassisches Startmenü
+Werkzeuge|AutoHotkey 2|Tastenkürzel und Automatisierung
+Werkzeuge|balenaEtcher|Images auf USB-Sticks schreiben
+Werkzeuge|Oracle VirtualBox|Virtuelle Maschinen
+Werkzeuge|CCleaner|PC Crap Remover
+Werkzeuge|Auslogics|Disk Defrag
 Spiele|Steam|App Store for Games
-Entwicklung|Visual Studio Code|Programmer's Editor
-Entwicklung|Cursor|Programmer's Editor
-Entwicklung|Notepad++|Programmer's Editor
-Entwicklung|Git|Version Control System
-Entwicklung|Eclipse|IDE for Java (requires Java)
-Entwicklung|Python|Python 2.7
-Entwicklung|Python 3|Python 3 (32-bit)
+Spiele|Epic Games Launcher|Spiele-Plattform von Epic
+Packprogramme|7-Zip|Great Compression App
+Packprogramme|PeaZip|File Compression Tool
+Packprogramme|WinRAR|Another Compression Tool (Trial)
 Entwicklung|Python x64 3|Python 3 (64-bit)
 Entwicklung|Python arm64 3|Python 3 (ARM64)
-Plugins (veraltet)|Air|Adobe Air
-Plugins (veraltet)|Flash|Flash Player for other browsers
-Plugins (veraltet)|Flash (IE)|Flash Player for Internet Explorer
-Plugins (veraltet)|Flash (PPAPI)|Flash Player for Opera and Chromium
-Plugins (veraltet)|Silverlight|Microsoft Silverlight
+Entwicklung|Python 3|Python 3 (32-bit)
+Entwicklung|Python|Python 2.7
+Entwicklung|Git|Version Control System
+Entwicklung|TortoiseGit|Git im Explorer
+Entwicklung|GitHub Desktop|Git-Programm für GitHub
+Entwicklung|Node.js 22|JavaScript-Laufzeit (LTS)
+Entwicklung|Node.js 24|JavaScript-Laufzeit (LTS)
+Entwicklung|Node.js 26|JavaScript-Laufzeit
+Entwicklung|GitHub CLI|GitHub auf der Kommandozeile
+Entwicklung|AWS CLI 2|Amazon Web Services Kommandozeile
+Entwicklung|Azure CLI|Microsoft Azure Kommandozeile
+Entwicklung|PowerShell 7|Plattformübergreifende Kommandozeile
+Entwicklung|FileZilla|FTP Client
+Entwicklung|Notepad++|Programmer's Editor
+Entwicklung|WinSCP|SCP Client
+Entwicklung|PuTTY|SSH client
+Entwicklung|WinMerge|Compare and Merge Files
+Entwicklung|Eclipse|IDE for Java (requires Java)
+Entwicklung|Visual Studio Code|Programmer's Editor
+Entwicklung|Cursor|Programmer's Editor
+Entwicklung|R|Statistik-Umgebung
+Entwicklung|Arduino IDE 2|Entwicklungsumgebung für Arduino
+Entwicklung|Sublime Text 4|Texteditor für Code
+Entwicklung|Docker Desktop|Container-Entwicklung
+Entwicklung|SQL Server Management Studio 22|SQL Server verwalten
+Entwicklung|SQL Server Management Studio 20|SQL Server verwalten
+Entwicklung|Azure Storage Explorer|Azure-Speicher verwalten
+Entwicklung|TortoiseSVN|Subversion im Explorer
+Entwicklung|OpenSSL|Kryptografie-Bibliothek
+Entwicklung|pgAdmin 4|PostgreSQL verwalten
+Entwicklung|CMake|Build-System
+Entwicklung|HeidiSQL|MySQL, MariaDB, PostgreSQL, SQL Server
+Entwicklung|RStudio|Entwicklungsumgebung für R
 Laufzeiten: .NET Framework|.NET|Microsoft .NET Framework 3.5 SP1
 Laufzeiten: .NET Framework|.NET 4|Microsoft .NET Framework 4
 Laufzeiten: .NET Framework|.NET 3.5|Microsoft .NET Framework 3.5
@@ -23082,7 +23224,58 @@ Laufzeiten: Java|JDK (Amazon Corretto) x64 8|Amazon Corretto JDK 8, 64-bit
 Laufzeiten: Java|JDK (Amazon Corretto) x64 11|Amazon Corretto JDK 11, 64-bit
 Laufzeiten: Java|JDK (Amazon Corretto) x64 17|Amazon Corretto JDK 17, 64-bit
 Laufzeiten: Java|JDK (Amazon Corretto) x64 21|Amazon Corretto JDK 21, 64-bit
+Laufzeiten: Java|JDK (Amazon Corretto) x64 25|64-Bit Corretto JDK 25
+Laufzeiten: Datenbank & Office|VSTO Runtime|Visual Studio Tools für Office
+Laufzeiten: Datenbank & Office|Edge WebView2|Microsoft Edge WebView2 Laufzeit
+Laufzeiten: Datenbank & Office|ODBC Driver for SQL Server 18|SQL-Server-ODBC-Treiber
+Laufzeiten: Datenbank & Office|ODBC Driver for SQL Server 17|SQL-Server-ODBC-Treiber
+Laufzeiten: Datenbank & Office|OLE DB Driver for SQL Server 19|SQL-Server-OLE-DB-Treiber
+Laufzeiten: Datenbank & Office|Access Database Engine 2016|Access-Datenbanktreiber (32 Bit)
+Laufzeiten: Datenbank & Office|Access Database Engine x64 2016|Access-Datenbanktreiber (64 Bit)
+Plugins (veraltet)|Flash|Flash Player for other browsers
+Plugins (veraltet)|Flash (IE)|Flash Player for Internet Explorer
+Plugins (veraltet)|Flash (PPAPI)|Flash Player for Opera and Chromium
+Plugins (veraltet)|Air|Adobe Air
+Plugins (veraltet)|Shockwave|Shockwave Player (veraltet)
+Plugins (veraltet)|Silverlight|Microsoft Silverlight
+Ältere Versionen|Firefox ESR 10|Extended Support Release
+Ältere Versionen|Firefox ESR 17|Extended Support Release
+Ältere Versionen|Firefox ESR 24|Extended Support Release
+Ältere Versionen|Firefox ESR 31|Extended Support Release
+Ältere Versionen|Firefox ESR 38|Extended Support Release
+Ältere Versionen|Firefox ESR 45|Extended Support Release
+Ältere Versionen|Firefox ESR 52|Extended Support Release
+Ältere Versionen|Firefox ESR 60|Extended Support Release
+Ältere Versionen|Firefox ESR 68|Extended Support Release
+Ältere Versionen|Firefox ESR 78|Extended Support Release
+Ältere Versionen|Firefox ESR 91|Extended Support Release
+Ältere Versionen|Firefox ESR 102|Extended Support Release
+Ältere Versionen|Firefox ESR 115|Extended Support Release
+Ältere Versionen|Firefox ESR 128|Extended Support Release
+Ältere Versionen|Firefox ESR 140|Extended Support Release
+Ältere Versionen|Firefox ESR 153|Extended Support Release
+Ältere Versionen|Thunderbird ESR 17|Email Reader by Mozilla (ESR)
+Ältere Versionen|Thunderbird ESR 128|Email Reader by Mozilla (ESR)
+Ältere Versionen|Thunderbird ESR 140|Email Reader by Mozilla (ESR)
+Ältere Versionen|TeamViewer 7|Remote Access Tool
+Ältere Versionen|TeamViewer 8|Remote Access Tool
+Ältere Versionen|TeamViewer 9|Remote Access Tool
+Ältere Versionen|TeamViewer 10|Remote Access Tool
+Ältere Versionen|TeamViewer 11|Remote Access Tool
+Ältere Versionen|TeamViewer 12|Remote Access Tool
+Ältere Versionen|TeamViewer 13|Remote Access Tool
+Ältere Versionen|TeamViewer 14|Remote Access Tool
+Ältere Versionen|TeamViewer 15|Remote Access Tool
+Ältere Versionen|Reader 9|Adobe PDF Reader
+Ältere Versionen|Reader 10|Adobe PDF Reader
+Ältere Versionen|Reader 11|Adobe PDF Reader
+Ältere Versionen|Reader Classic 2015|Adobe PDF Reader
+Ältere Versionen|Reader Classic 2017|Adobe PDF Reader
+Ältere Versionen|Reader Classic 2020|Adobe PDF Reader
+Ältere Versionen|Thunderbird ESR 153|Thunderbird ESR 153
 '@
+# 16.1: winget-Zuordnung und Split-NiniteApps stehen im Engine-Teil - hier einmal für die Oberfläche übernehmen (eine Quelle, keine doppelte Liste)
+foreach ($k in '$NiniteWinget = @{', 'function Split-NiniteApps') { $i = $EngineText.IndexOf($k); if ($i -ge 0) { . ([scriptblock]::Create($EngineText.Substring($i, $EngineText.IndexOf("`n}`n", $i) + 2 - $i))) } }
 
 
 $Script:StartDetail.Add([pscustomobject]@{ Z = 22629; T = 'Geräteprofile (n: = Ninite, w: = winget-ID|Anzeigename, führ'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
@@ -23679,6 +23872,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 16.1: Programme installieren: Die Ninite-Liste ist auf dem neuesten Stand - rund 100 Programme mehr, z.B. Claude, ChatGPT, Microsoft Copilot, Bitwarden, KeePassXC, 1Password, OBS Studio, PowerToys, Slack, Telegram, WhatsApp, Tailscale, WireGuard, VeraCrypt, Dell Command Update, Lenovo System Update, Logi Options+, Bambu Studio, PrusaSlicer und viele Entwickler-Werkzeuge - sortiert nach den Ninite-Kategorien. Neu: Ohne Ninite Pro installiert PC-Tools dieselben Programme kostenlos über winget (269 von 385, jede Kennung gegen den offiziellen winget-Katalog geprüft) und hält sie bei jedem Update-Lauf aktuell. Jede Karte zeigt, ob ein Programm über winget geht oder nur mit Ninite Pro. RustDesk wird direkt von GitHub geladen, weil es kein winget-Paket mehr gibt.',
     'Version 16.0.5: Seite Treiber: Die Kachel "Geräte mit Problem" und die Karte "Treiber-Problem beheben" sind jetzt grün, wenn kein Gerät ein Problem hat - rot nur noch, wenn wirklich etwas zu tun ist.',
     'Version 16.0.4: Akku im Detail zeigt zusätzlich Nennspannung, Smart-Battery-Version, die Energie jetzt im Akku (Wh, mit Zeit bis voll bzw. bis leer) und die Kapazitäten auch in mAh (zum Vergleich mit Ersatzakkus); die Kachel "Leistungsaufnahme" zeigt am Netzteil 0 W statt "-", Warnstufen mit einer Nachkommastelle.',
     'Version 16.0.3: Seite Akku und Energie > Akku im Detail > "Alle Rohdaten vom Akku und von Hersteller-Werkzeugen": liest alles aus, was Windows und installierte Hersteller-Werkzeuge (Lenovo, Dell Command | Monitor, HP u.a.) über den Akku bereitstellen - die Klassen werden auf dem Gerät gesucht, nicht geraten. Mit Knopf zum Kopieren.',
@@ -32437,6 +32631,7 @@ function Get-NinitePathGui {
 function New-UiBrush([string]$hex) { if ($Script:Dark) { $k = $hex.ToUpper(); if ($ThemeMap.ContainsKey($k)) { $hex = $ThemeMap[$k] } }; (New-Object Windows.Media.BrushConverter).ConvertFromString($hex) }
 
 function Build-NiniteList {
+    $noNin = $true; try { $noNin = -not (Get-NinitePathGui) } catch { }
     $cats = [System.Collections.Generic.List[string]]::new()
     $groups = [ordered]@{}
     foreach ($line in ($NiniteCatalog -split "`r?`n")) {
@@ -32462,6 +32657,12 @@ function Build-NiniteList {
         $st = New-Object Windows.Controls.TextBlock
         $st.FontSize = 11; $st.Margin = '21,3,0,0'; $st.Visibility = 'Collapsed'
         [void]$sp.Children.Add($cb); [void]$sp.Children.Add($d); [void]$sp.Children.Add($st)
+        if ($noNin) {
+            $src = New-Object Windows.Controls.TextBlock; $src.FontSize = 10.5; $src.Margin = '21,2,0,0'
+            if ($NiniteWinget[$name]) { $src.Text = 'ohne Ninite Pro: über winget'; $src.Foreground = (New-UiBrush '#15803D'); $src.ToolTip = 'winget-Paket: ' + $NiniteWinget[$name] }
+            else { $src.Text = 'nur mit Ninite Pro'; $src.Foreground = (New-UiBrush '#B45309') }
+            [void]$sp.Children.Add($src)
+        }
         $card.Child = $sp
         [void]$groups[$cat].Wrap.Children.Add($card)
         $cb.Add_Checked({ Update-NinSelection }); $cb.Add_Unchecked({ Update-NinSelection })
@@ -33009,7 +33210,14 @@ Add-LateWire { $ui.BtnNinInstall.Add_Click({
     $sel = @($script:NinApps | Where-Object { $_.Check.IsChecked } | ForEach-Object { $_.Name })
     if ($script:NinAudit) { [Windows.MessageBox]::Show((T ('Die Prüfung der installierten Programme läuft noch - bitte kurz warten.')), (T ('PC-Tools')), 'OK', 'Information') | Out-Null; return }
     if (-not $sel.Count) { [Windows.MessageBox]::Show((T ('Bitte zuerst Programme auswählen.')), (T ('PC-Tools')), 'OK', 'Information') | Out-Null; return }
-    if (-not (Get-NinitePathGui)) { [Windows.MessageBox]::Show((T ('NinitePro.exe nicht gefunden.' + [char]10 + [char]10 + 'Tipp: Oben bei "Quelle" auf "Online: alle Quellen" umschalten - dann kannst du dieselben Programme kostenlos über winget und Chocolatey installieren.' + [char]10 + [char]10 + 'NinitePro Pro (mehr Programme, Zwischenspeicher) gibt es unter ninite.com/pro - danach den Pfad unter Updates eintragen.')), (T ('PC-Tools')), 'OK', 'Information') | Out-Null; return }
+    if (-not (Get-NinitePathGui)) {
+        $sp = Split-NiniteApps $sel
+        if (-not $sp.Winget.Count) { [Windows.MessageBox]::Show((T ('NinitePro.exe nicht gefunden - und für diese Auswahl gibt es kein kostenloses winget-Paket:' + [char]10 + [char]10 + ($sp.Missing -join ', ') + [char]10 + [char]10 + 'Mit Ninite Pro (ninite.com/pro, Pfad unter Updates eintragen) geht es.')), (T ('PC-Tools')), 'OK', 'Information') | Out-Null; return }
+        $msg = "Ninite Pro ist nicht eingerichtet - kein Problem: PC-Tools installiert {0} von {1} Programm(en) kostenlos über winget und hält sie bei jedem Update-Lauf aktuell.`n`n{2}" -f $sp.Winget.Count, $sel.Count, (($sel | Where-Object { $sp.Missing -notcontains $_ }) -join "`n")
+        if ($sp.Missing.Count) { $msg += "`n`nNur mit Ninite Pro (wird übersprungen):`n" + ($sp.Missing -join ', ') }
+        if ([Windows.MessageBox]::Show((T ($msg + "`n`nJetzt installieren?")), (T ('PC-Tools - Installieren')), 'YesNo', 'Question') -eq 'Yes') { Start-Run -Parts 'NiniteInstall' -Apps $sel }
+        return
+    }
     $r = [Windows.MessageBox]::Show((T (("Folgende {0} Programm(e) installieren?`n`n{1}" -f $sel.Count, ($sel -join "`n")))), (T ('PC-Tools - Installieren')), 'YesNo', 'Question')
     if ($r -eq 'Yes') { Start-Run -Parts 'NiniteInstall' -Apps $sel }
 }) }
@@ -34643,7 +34851,10 @@ function Start-Wizard {
     $co = $s.Job.Wizard.Company
     if ($co -and $co.Domain -and (-not $co.DomUser -or -not $co.DomPwd)) { Show-UiError 'Für den Domänenbeitritt bitte Beitritts-Konto und Kennwort angeben.'; return }
     if ($co -and $co.Domain) { try { $null = [Net.Dns]::GetHostAddresses([string]$co.Domain) } catch { if (-not (Confirm-Ui ('Die Domäne {0} ist von hier aus nicht auflösbar (DNS-Server = Domänencontroller?). Trotzdem starten?' -f $co.Domain) 'Warning')) { return } } }
-    if ($s.Parts -contains 'NiniteInstall' -and -not (Get-NinitePathGui)) { if (-not (Confirm-Ui 'NinitePro.exe fehlt - Ninite-Programme werden übersprungen. Trotzdem starten?')) { return }; $s.NiniteApps = @(); $s.Parts = @($s.Parts | Where-Object { $_ -ne 'NiniteInstall' }) }
+    if ($s.Parts -contains 'NiniteInstall' -and -not (Get-NinitePathGui)) {
+        $sp = Split-NiniteApps @($s.NiniteApps)
+        if ($sp.Missing.Count -and -not (Confirm-Ui ("Ninite Pro ist nicht eingerichtet. {0} Programm(e) installiert PC-Tools kostenlos über winget.`n`nNur mit Ninite Pro (wird übersprungen): {1}`n`nTrotzdem starten?" -f $sp.Winget.Count, ($sp.Missing -join ', ')))) { return }
+    }
     $q = "Einrichtung starten?`n`n{0}`n`nDu kannst währenddessen weiterarbeiten. {1}" -f $ui.WizSummary.Text, $(if ($s.Job.Wizard.AllowReboot) { 'Der PC startet zwischendurch neu - danach einfach anmelden, es geht nach einer Minute automatisch weiter.' } else { 'Neustarts machst du selbst - danach geht es nach der Anmeldung automatisch weiter.' })
     if (-not (Confirm-Ui $q)) { return }
     New-Item $WizardDir -ItemType Directory -Force | Out-Null
