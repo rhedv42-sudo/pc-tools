@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '16.2.1'
+$AppVersion = '16.2.2'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -23887,6 +23887,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 16.2.2: Hersteller-Werkzeuge: Das Installieren fehlender Werkzeuge (z.B. Dell Command | Configure, Logitech Options+) brach mit "Get-WingetPath wurde nicht erkannt" ab. Ursache war eine Hilfsfunktion, die im Hintergrund-Thread nicht verfügbar war. PC-Tools findet winget jetzt selbstständig - die Installation im Hintergrund läuft wieder.',
     'Version 16.2.1: Behebt den Fehler "Es ist nicht möglich, eine Methode für einen Ausdruck aufzurufen, der NULL hat" unten auf der Seite Tuning. Der neue App-Starter und die Leistungsmodus-Knöpfe sind jetzt gegen fehlende Steuerelemente abgesichert und funktionieren auch, wenn ein Hersteller-Werkzeug erkannt wird.',
     'Version 16.2: Hersteller-Bereich auf der Seite Tuning deutlich erweitert. Neu: Leistungsmodus mit vier Knöpfen (Leise, Ausgewogen, Leistung, Höchstleistung) - wirkt sofort über den Windows-Energiemodus, bei Dell wird zusätzlich die BIOS-Thermik gesetzt, bei Lenovo Legion der Lüfter. Neuer App-Starter: Dell Display and Peripheral Manager, Dell Command | Configure, Logitech Options+, HP Support Assistant, Lenovo Vantage/System Update und die Surface-App lassen sich direkt installieren (im Hintergrund über winget/Store) und öffnen - PC-Tools erkennt, was zum Hersteller passt. Tastatur, Touchpad und Maus stellt man weiterhin auf der Seite "Laptop / PC individualisieren" ein.',
     'Version 16.1.4: Seite Sicherheit: Meldet Defender PC-Tools selbst (meist als AMSI-Skriptprüfung von PCPflege.ps1), gilt das jetzt als Fehlalarm - kein roter "OFFEN"-Alarm und kein Punktabzug mehr. Im Bedrohungsverlauf steht bei diesen Zeilen "Fehlalarm (PC-Tools)". Echte Funde anderer Dateien lösen den Alarm weiterhin aus.',
@@ -47470,9 +47471,17 @@ function Get-OemToolState {
     [pscustomobject]$o
 }
 function Install-OemTool($Tool) {
+    # 16.2.2: winget selbst finden - Get-WingetPath liegt im Engine-Teil und steht im Hintergrund-Thread nicht zur Verfügung
+    $findWg = {
+        $c = Get-Command winget.exe -ErrorAction SilentlyContinue; if ($c) { return $c.Source }
+        $cand = Get-ChildItem (Join-Path $env:ProgramFiles 'WindowsApps\Microsoft.DesktopAppInstaller_*_x64__8wekyb3d8bbwe\winget.exe') -ErrorAction SilentlyContinue |
+            Sort-Object { try { [version](($_.Directory.Name -split '_')[1]) } catch { [version]'0.0' } } -Descending | Select-Object -First 1
+        if ($cand) { return $cand.FullName }
+        return $null
+    }
     switch ($Tool.Kind) {
-        'winget' { $wg = Get-WingetPath; if (-not $wg) { throw 'winget fehlt (App-Installer aus dem Microsoft Store installieren).' }; $r = Invoke-OemProc $wg ('install --id {0} -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity' -f $Tool.Id) 30; return ('{0}: winget Code {1}' -f $Tool.Name, $r.Exit) }
-        'msstore' { $wg = Get-WingetPath; if (-not $wg) { throw 'winget fehlt.' }; $r = Invoke-OemProc $wg ('install --id {0} -s msstore --accept-package-agreements --accept-source-agreements --disable-interactivity' -f $Tool.Id) 30; return ('{0}: Microsoft Store Code {1}' -f $Tool.Name, $r.Exit) }
+        'winget' { $wg = & $findWg; if (-not $wg) { throw 'winget fehlt (App-Installer aus dem Microsoft Store installieren).' }; $r = Invoke-OemProc $wg ('install --id {0} -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity' -f $Tool.Id) 30; return ('{0}: winget Code {1}' -f $Tool.Name, $r.Exit) }
+        'msstore' { $wg = & $findWg; if (-not $wg) { throw 'winget fehlt.' }; $r = Invoke-OemProc $wg ('install --id {0} -s msstore --accept-package-agreements --accept-source-agreements --disable-interactivity' -f $Tool.Id) 30; return ('{0}: Microsoft Store Code {1}' -f $Tool.Name, $r.Exit) }
         'psgallery' {
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
             if (-not (Get-PackageProvider -ListAvailable -Name NuGet -ErrorAction SilentlyContinue | Where-Object { $_.Version -ge [version]'2.8.5.201' })) { $null = Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope AllUsers }
@@ -47755,7 +47764,7 @@ function Start-OemInstall([switch]$NoAsk) {
     if (-not $NoAsk -and -not (Confirm-Ui ("Diese Hersteller-Werkzeuge installieren?`n`n{0}`n`nQuelle: winget, Microsoft Store bzw. PowerShell Gallery (offizielle Pakete der Hersteller)." -f ((@($x.Missing) | ForEach-Object { '- ' + $_.Name }) -join "`n")))) { return }
     $ui.OemInfo.Text = 'Wird installiert ... (kann einige Minuten dauern)'; $ui.BtnOemInstall.IsEnabled = $false
     $a = New-Object object[] 1; $a[0] = @($x.Missing)
-    Invoke-Bg -Script { param($t) foreach ($i in $t) { try { Install-OemTool $i } catch { '{0}: {1}' -f $i.Name, $_.Exception.Message } } } -Arguments $a -Functions @('Install-OemTool', 'Get-WingetPath', 'Invoke-OemProc') -Done {
+    Invoke-Bg -Script { param($t) foreach ($i in $t) { try { Install-OemTool $i } catch { '{0}: {1}' -f $i.Name, $_.Exception.Message } } } -Arguments $a -Functions @('Install-OemTool', 'Invoke-OemProc') -Done {
         param($r, $err)
         $m = (@($r) -join "`n"); if ($err) { $m += "`n" + $err.Message }
         [Windows.MessageBox]::Show((T $m), (T 'Hersteller-Werkzeuge'), 'OK', 'Information') | Out-Null
