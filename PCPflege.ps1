@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '16.1.4'
+$AppVersion = '16.2.0'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -23887,6 +23887,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 16.2: Hersteller-Bereich auf der Seite Tuning deutlich erweitert. Neu: Leistungsmodus mit vier Knöpfen (Leise, Ausgewogen, Leistung, Höchstleistung) - wirkt sofort über den Windows-Energiemodus, bei Dell wird zusätzlich die BIOS-Thermik gesetzt, bei Lenovo Legion der Lüfter. Neuer App-Starter: Dell Display and Peripheral Manager, Dell Command | Configure, Logitech Options+, HP Support Assistant, Lenovo Vantage/System Update und die Surface-App lassen sich direkt installieren (im Hintergrund über winget/Store) und öffnen - PC-Tools erkennt, was zum Hersteller passt. Tastatur, Touchpad und Maus stellt man weiterhin auf der Seite "Laptop / PC individualisieren" ein.',
     'Version 16.1.4: Seite Sicherheit: Meldet Defender PC-Tools selbst (meist als AMSI-Skriptprüfung von PCPflege.ps1), gilt das jetzt als Fehlalarm - kein roter "OFFEN"-Alarm und kein Punktabzug mehr. Im Bedrohungsverlauf steht bei diesen Zeilen "Fehlalarm (PC-Tools)". Echte Funde anderer Dateien lösen den Alarm weiterhin aus.',
     'Version 16.1.3: Selbst-Update: Das Herunterladen der Update-Dateien verlangte einen GitHub-Token und brach sonst mit "Kein GitHub-Token hinterlegt" ab - obwohl das Repository öffentlich ist. Jetzt lädt PC-Tools ohne Token direkt über raw.githubusercontent.com, genau wie die übrige Update-Prüfung. Updates kommen damit auch ohne eingetragenen Token an.',
     'Version 16.1.2: Seite Sicherheit: Der Sicherheitswert zeigte fälschlich 0 von 100 und nur eine Zeile - ein interner Hilfsbefehl kollidierte mit einem eingebauten PowerShell-Kürzel. Jetzt erscheinen wieder alle rund 20 Prüfungen mit richtigem Wert (derselbe Fehler auch in der Drucker-Diagnose und der Umgebungsprüfung behoben). Bedrohungsverlauf: Ein Fund gilt nur noch als offen, wenn Defender ihn nicht kurz danach doch blockiert oder entfernt hat ("später blockiert"). Meldet Defender PC-Tools selbst, zeigt PC-Tools einen Hinweis mit dem Link zur Fehlalarm-Meldung bei Microsoft.',
@@ -24889,6 +24890,9 @@ $pageTune = @"
           <TextBlock Text="Dell, HP und Lenovo bieten eigene Werkzeuge, die Treiber, BIOS und Firmware passend zum genauen Modell holen - oft aktueller als Windows Update. PC-Tools erkennt sie, bietet die Installation an (nur nach Rückfrage, aus winget, Microsoft Store bzw. PowerShell Gallery) und steuert sie ohne deren Oberfläche." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,8"/>
           <WrapPanel><Button x:Name="BtnOemCheck" Content="Prüfen" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8"/><Button x:Name="BtnOemInstall" Content="Empfohlene Werkzeuge installieren ..." Padding="14,7" Margin="0,0,8,8" IsEnabled="False"/><Button x:Name="BtnOemScan" Content="Nach Updates suchen" Style="{StaticResource Sec}" Padding="14,7" Margin="0,0,8,8" IsEnabled="False"/><Button x:Name="BtnOemUpdate" Content="Treiber und BIOS installieren" Padding="14,7" Margin="0,0,8,8" IsEnabled="False"/></WrapPanel>
           <WrapPanel x:Name="LegionRow" Visibility="Collapsed"><TextBlock Text="Legion-Leistungsmodus (experimentell):" VerticalAlignment="Center" Margin="0,0,8,8"/><Button x:Name="BtnLegion1" Content="Leise" Style="{StaticResource Sec}" Padding="12,6" Margin="0,0,6,8"/><Button x:Name="BtnLegion2" Content="Ausgewogen" Style="{StaticResource Sec}" Padding="12,6" Margin="0,0,6,8"/><Button x:Name="BtnLegion3" Content="Leistung" Style="{StaticResource Sec}" Padding="12,6" Margin="0,0,6,8"/></WrapPanel>
+          <WrapPanel Margin="0,2,0,2"><TextBlock Text="Leistungsmodus (Lüfter/Thermik):" VerticalAlignment="Center" Margin="0,0,8,8"/><Button x:Name="BtnTherm1" Content="Leise" Style="{StaticResource Sec}" Padding="12,6" Margin="0,0,6,8"/><Button x:Name="BtnTherm2" Content="Ausgewogen" Style="{StaticResource Sec}" Padding="12,6" Margin="0,0,6,8"/><Button x:Name="BtnTherm3" Content="Leistung" Style="{StaticResource Sec}" Padding="12,6" Margin="0,0,6,8"/><Button x:Name="BtnTherm4" Content="Höchstleistung" Style="{StaticResource Sec}" Padding="12,6" Margin="0,0,6,8"/></WrapPanel>
+          <TextBlock Text="Wirkt sofort über den Windows-Energiemodus; bei Dell wird zusätzlich die BIOS-Thermik gesetzt (nach Neustart), bei Lenovo Legion der Lüfter." Foreground="#6B7890" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
+          <WrapPanel x:Name="OemOpenRow" Visibility="Collapsed" Margin="0,2,0,6"><TextBlock Text="Hersteller-App öffnen:" VerticalAlignment="Center" Margin="0,0,8,8"/><ComboBox x:Name="OemOpenBox" Width="300" Margin="0,0,6,8"/><Button x:Name="BtnOemOpen" Content="Öffnen" Style="{StaticResource Sec}" Padding="12,6" Margin="0,0,6,8"/></WrapPanel>
           <TextBlock x:Name="OemInfo" Text="" Foreground="#1F2A44" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>
@@ -47413,6 +47417,7 @@ function Invoke-OemProc([string]$Exe, [string]$ArgLine, [int]$TimeoutMin = 90) {
     [pscustomobject]@{ Exit = $p.ExitCode; Out = $txt }
 }
 function Get-OemDcu { foreach ($p in (Join-Path $env:ProgramFiles 'Dell\CommandUpdate\dcu-cli.exe'), (Join-Path ${env:ProgramFiles(x86)} 'Dell\CommandUpdate\dcu-cli.exe')) { if (Test-Path -LiteralPath $p) { return $p } }; return '' }
+function Get-DellCctk { foreach ($p in (Join-Path $env:ProgramFiles 'Dell\Command Configure\X86_64\cctk.exe'), (Join-Path ${env:ProgramFiles(x86)} 'Dell\Command Configure\X86\cctk.exe')) { if (Test-Path -LiteralPath $p) { return $p } }; return '' }
 function Get-OemTvsu { foreach ($p in (Join-Path ${env:ProgramFiles(x86)} 'Lenovo\System Update\tvsu.exe'), (Join-Path $env:ProgramFiles 'Lenovo\System Update\tvsu.exe')) { if (Test-Path -LiteralPath $p) { return $p } }; return '' }
 function Get-OemToolState {
     $d = Get-BcVendor
@@ -47433,6 +47438,32 @@ function Get-OemToolState {
             $o.Tools += [pscustomobject]@{ Name = 'Lenovo Vantage'; Present = $va; Id = '9WZDNCRFJ4MV'; Kind = 'msstore'; Why = 'Akku-Schutzmodus (IdeaPad/Legion), Akkuanzeige zurücksetzen, Lüfter-/Leistungsmodi, Garantie' }
             try { $g = Get-WmiObject -Namespace root\WMI -Class LENOVO_GAMEZONE_DATA -ErrorAction Stop; if ($g) { $o.Legion = $true; try { $o.LegionMode = [int]@($g)[0].GetSmartFanMode().Data } catch { } } } catch { }
         }
+    }
+    # 16.2: Öffnen-Infos und zusätzliche Hersteller-Apps (Peripherie, Energie, Surface, Logitech)
+    $pf = $env:ProgramFiles; $pf86 = ${env:ProgramFiles(x86)}
+    $extra = @()
+    switch ($d.Vendor) {
+        'Dell' {
+            $ddpm = Join-Path $pf 'Dell\Dell Display and Peripheral Manager\DDPM.exe'
+            $extra += [pscustomobject]@{ Name = 'Dell Display and Peripheral Manager'; Present = (Test-Path -LiteralPath $ddpm); Id = 'Dell.DisplayAndPeripheralManager'; Kind = 'winget'; Why = 'stellt Dell-Monitore, -Mäuse und -Tastaturen ein (Tasten, Empfindlichkeit, Beleuchtung)'; OpenExe = @($ddpm); OpenAppx = ''; Store = '' }
+            $extra += [pscustomobject]@{ Name = 'Dell Command | Configure'; Present = [bool](Get-DellCctk); Id = 'Dell.CommandConfigure'; Kind = 'winget'; Why = 'stellt BIOS, Tastaturlicht, Thermik und Akku-Ladegrenze per Befehl ein'; OpenExe = @(); OpenAppx = ''; Store = '' }
+        }
+        'HP' {
+            $hpsf = @((Join-Path $pf86 'HP\HP Support Framework\HPSF.exe'), (Join-Path $pf 'HP\HP Support Framework\HPSF.exe'))
+            $extra += [pscustomobject]@{ Name = 'HP Support Assistant'; Present = [bool]@($hpsf | Where-Object { Test-Path -LiteralPath $_ }).Count; Id = 'HP.SupportAssistant'; Kind = 'winget'; Why = 'HP-Treiber, Diagnose und Support in einer App'; OpenExe = $hpsf; OpenAppx = ''; Store = '' }
+        }
+        'Microsoft' {
+            $extra += [pscustomobject]@{ Name = 'Surface-App'; Present = [bool](Get-AppxPackage -AllUsers -Name 'Microsoft.SurfaceApp' -ErrorAction SilentlyContinue); Id = '9WZDNCRFJ3PV'; Kind = 'msstore'; Why = 'Surface-Einstellungen: Touchpad, Stift, Akku-Begrenzung, Firmware-Infos'; OpenExe = @(); OpenAppx = 'Surface'; Store = '9WZDNCRFJ3PV' }
+        }
+    }
+    $logi = Join-Path $pf 'LogiOptionsPlus\logioptionsplus.exe'
+    $extra += [pscustomobject]@{ Name = 'Logitech Options+'; Present = (Test-Path -LiteralPath $logi); Id = 'Logitech.OptionsPlus'; Kind = 'winget'; Why = 'stellt Logitech-Mäuse und -Tastaturen ein (Tasten, Gesten, Scrollen)'; OpenExe = @($logi); OpenAppx = ''; Store = '' }
+    $o.Tools = @(@($o.Tools) + $extra)
+    foreach ($t in $o.Tools) {
+        foreach ($pn in 'OpenExe', 'OpenAppx', 'Store') { if (-not $t.PSObject.Properties[$pn]) { $t | Add-Member -NotePropertyName $pn -NotePropertyValue $(if ($pn -eq 'OpenExe') { @() } else { '' }) -Force } }
+        if ($t.Name -match 'Vantage') { $t.OpenAppx = 'Vantage'; if (-not $t.Store) { $t.Store = $t.Id } }
+        if ($t.Name -match 'System Update') { $t.OpenExe = @((Join-Path ${env:ProgramFiles(x86)} 'Lenovo\System Update\tvsu.exe'), (Join-Path $env:ProgramFiles 'Lenovo\System Update\tvsu.exe')) }
+        if ($t.Name -match 'Command \| Update') { $t.OpenExe = @((Join-Path ${env:ProgramFiles(x86)} 'Dell\CommandUpdate\DellCommandUpdate.exe'), (Join-Path $env:ProgramFiles 'Dell\CommandUpdate\DellCommandUpdate.exe')) }
     }
     $o.Missing = @($o.Tools | Where-Object { -not $_.Present })
     [pscustomobject]$o
@@ -47530,6 +47561,36 @@ function Set-CoolingPerformance([string]$Pwd = '') {
     $res = @(Set-OemBiosSettings $chg $Pwd)
     try { Add-Content -LiteralPath (Join-Path $DataDir 'BIOS-Aenderungen.log') -Value (($res | ForEach-Object { '{0:yyyy-MM-dd HH:mm}  {1} = {2}  {3}' -f (Get-Date), $_.Name, $_.Value, $(if ($_.Ok) { 'OK (Kühlung auf Leistung)' } else { 'FEHLER ' + $_.Msg }) }) -join "`r`n") -Encoding UTF8 } catch { }
     return (($res | ForEach-Object { '{0} = {1}: {2}' -f $_.Name, $_.Value, $(if ($_.Ok) { 'OK' } else { 'abgelehnt (' + $_.Msg + ')' }) }) -join "`n") + "`nWirkt nach dem nächsten Neustart."
+}
+
+# 16.2: Leistungsmodus (Lüfter/Thermik) je Hersteller - Windows-Energiemodus (sofort) plus Dell-BIOS-Thermik bzw. Legion-Lüfter
+function Set-VendorThermal([string]$Preset, [string]$Pwd = '') {
+    $out = [System.Collections.Generic.List[string]]::new()
+    $ov = @{ 'Leise' = '961cc777-2547-4f9d-8174-7d86181b8a7a'; 'Ausgewogen' = '00000000-0000-0000-0000-000000000000'; 'Leistung' = '3af9b8d9-7c97-431d-ad78-34a8bfea439f'; 'Hoechstleistung' = 'ded574b5-45a0-4f42-8737-46345c09c238' }
+    $g = $ov[$Preset]
+    if ($g) { try { $null = Get-EnSysPower; $r = [PCPflegeEn.Pwr]::SetOverlay($g); $out.Add($(if ($r -eq 0) { 'Windows-Energiemodus auf "{0}" gesetzt (sofort aktiv).' -f $Preset } else { 'Windows-Energiemodus nicht gesetzt (Code {0}).' -f $r })) } catch { $out.Add('Windows-Energiemodus: ' + $_.Exception.Message) } }
+    $d = Get-BcVendor
+    if ($d.Vendor -eq 'Dell') {
+        $t = $null; try { $t = @(Get-BiosFull | Where-Object { $_.Name -eq 'ThermalManagement' })[0] } catch { }
+        if ($t) {
+            $pref = switch ($Preset) { 'Leise' { 'Quiet' } 'Ausgewogen' { 'Optimized' } 'Leistung' { 'Optimized' } 'Hoechstleistung' { 'UltraPerf' } default { '' } }
+            $val = @($t.Options | Where-Object { $_ -match ('^' + [regex]::Escape($pref)) })[0]
+            if ($val -and $val -ne $t.Current) { $res = @(Set-OemBiosSettings @([pscustomobject]@{ Vendor = 'Dell'; Name = 'ThermalManagement'; Value = $val }) $Pwd); $out.Add('Dell-Thermik -> {0}: {1}' -f $val, $(if ($res[0].Ok) { 'OK (wirkt nach Neustart)' } else { 'abgelehnt (' + $res[0].Msg + ')' })) }
+            elseif ($val) { $out.Add('Dell-Thermik steht schon auf {0}.' -f $val) }
+        }
+    }
+    if ($d.Vendor -eq 'Lenovo') {
+        try { $z = @(Get-WmiObject -Namespace root\WMI -Class LENOVO_GAMEZONE_DATA -ErrorAction Stop)[0]; if ($z) { $m = switch ($Preset) { 'Leise' { 1 } 'Ausgewogen' { 2 } 'Leistung' { 3 } 'Hoechstleistung' { 3 } default { 2 } }; $null = $z.SetSmartFanMode($m); $out.Add('Lenovo-Lüfter -> {0}' -f $(switch ($m) { 1 { 'Leise' } 2 { 'Ausgewogen' } 3 { 'Leistung' } })) } } catch { }
+    }
+    if (-not $out.Count) { $out.Add('Kein Leistungsmodus gesetzt.') }
+    return ($out -join "`n")
+}
+# Hersteller-App öffnen: erst bekannte Programmpfade, dann als Store-App über Get-StartApps, sonst Store-Seite
+function Open-VendorApp($App) {
+    foreach ($pth in @($App.OpenExe)) { if ($pth -and (Test-Path -LiteralPath $pth)) { Start-Process -FilePath $pth; return ('{0} geöffnet.' -f $App.Name) } }
+    if ($App.OpenAppx) { try { $a = @(Get-StartApps -ErrorAction Stop | Where-Object { $_.Name -match $App.OpenAppx })[0]; if ($a) { Start-Process ('shell:appsFolder\' + $a.AppID); return ('{0} geöffnet.' -f $App.Name) } } catch { } }
+    if ($App.Store) { Start-Process ('ms-windows-store://pdp/?productid=' + $App.Store); return ('{0} ist nicht installiert - Microsoft Store wurde geöffnet.' -f $App.Name) }
+    throw ('{0} wurde nicht gefunden - bitte zuerst installieren.' -f $App.Name)
 }
 $Script:StartDetail.Add([pscustomobject]@{ Z = 46434; T = '15.9: Startzeit-Verlauf mit Bremsen-Erkennung'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---- 15.9: Startzeit-Verlauf mit Bremsen-Erkennung
@@ -47670,6 +47731,9 @@ function Update-OemCard {
         $can = [bool]@($x.Tools | Where-Object { $_.Present -and $_.Kind -ne 'msstore' }).Count
         $ui.BtnOemScan.IsEnabled = $can; $ui.BtnOemUpdate.IsEnabled = $can
         $ui.LegionRow.Visibility = $(if ($x.Legion) { 'Visible' } else { 'Collapsed' })
+        $script:OemOpen = @($x.Tools | Where-Object { $_.Present -and (@($_.OpenExe).Count -or $_.OpenAppx -or $_.Store) })
+        $ui.OemOpenBox.Items.Clear(); foreach ($t in $script:OemOpen) { [void]$ui.OemOpenBox.Items.Add($t.Name) }
+        if ($script:OemOpen.Count) { $ui.OemOpenBox.SelectedIndex = 0; $ui.OemOpenRow.Visibility = 'Visible' } else { $ui.OemOpenRow.Visibility = 'Collapsed' }
         if ($x.Legion -and $x.LegionMode -gt 0) { $ui.OemInfo.Text += "`nLegion-Leistungsmodus jetzt: " + $(switch ($x.LegionMode) { 1 { 'Leise' } 2 { 'Ausgewogen' } 3 { 'Leistung' } 224 { 'Extrem' } 255 { 'Benutzerdefiniert' } default { $x.LegionMode } }) }
         # einmal pro Gerät nachfragen, ob fehlende Hersteller-Werkzeuge installiert werden sollen
         $ask = Join-Path $DataDir 'hersteller-werkzeuge-gefragt.txt'
@@ -47712,6 +47776,21 @@ Add-LateWire { $ui.BtnOemInstall.Add_Click({ Start-OemInstall }) }
 Add-LateWire { $ui.BtnOemScan.Add_Click({ Start-OemUpdate -ScanOnly }) }
 Add-LateWire { $ui.BtnOemUpdate.Add_Click({ Start-OemUpdate }) }
 Add-LateWire { $ui.BtnLegion1.Add_Click({ Set-UiLegion 1 }) }
+Add-LateWire { foreach ($bt in @(@($ui.BtnTherm1, 'Leise'), @($ui.BtnTherm2, 'Ausgewogen'), @($ui.BtnTherm3, 'Leistung'), @($ui.BtnTherm4, 'Hoechstleistung'))) {
+    $b = $bt[0]; $pr = $bt[1]
+    $b.Add_Click({
+        $ui.OemInfo.Text = 'Leistungsmodus wird gesetzt ...'
+        $a = New-Object object[] 1; $a[0] = [string]$pr
+        Invoke-Bg -Script { param($pp) Set-VendorThermal $pp } -Arguments $a -Functions @('Set-VendorThermal', 'Get-BcVendor', 'Get-BiosFull', 'Set-OemBiosSettings', 'Get-EnSysPower') -Done {
+            param($r, $err); $ui.OemInfo.Text = $(if ($err) { 'Fehler: ' + $err.Message } else { [string]@($r)[-1] })
+        }
+    }.GetNewClosure())
+} }
+Add-LateWire { $ui.BtnOemOpen.Add_Click({
+    $i = $ui.OemOpenBox.SelectedIndex; if ($i -lt 0 -or -not $script:OemOpen -or $i -ge $script:OemOpen.Count) { return }
+    $app = $script:OemOpen[$i]
+    try { $ui.OemInfo.Text = Open-VendorApp $app } catch { $ui.OemInfo.Text = $_.Exception.Message }
+}) }
 Add-LateWire { $ui.BtnLegion2.Add_Click({ Set-UiLegion 2 }) }
 Add-LateWire { $ui.BtnLegion3.Add_Click({ Set-UiLegion 3 }) }
 Add-LateWire { $ui.BtnThrottleCheck.Add_Click({
