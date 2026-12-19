@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$Auto, [switch]$Run, [string]$Parts = '', [switch]$Analyze, [switch]$CheckOnly, [string]$RunId = '', [string]$AppsFile = '', [string]$WingetFile = '', [string]$DirectFile = '', [string]$Monitor = '', [switch]$DeskArrange, [string]$Topology = '', [int]$Delay = 0, [switch]$Silent, [switch]$Install, [string]$JobFile = '', [switch]$Backup, [switch]$FleetPoll, [string]$FirstLogon = '', [switch]$NetDiag, [switch]$TbSync, [switch]$WinRepair, [switch]$NetDeep, [string]$DeepOpts = '', [switch]$FullBackup, [switch]$FullRepair, [switch]$NetDoc, [switch]$Sign, [string]$SignOpts = '', [string]$ChocoFile = '')
 
-$AppVersion = '16.2.0'
+$AppVersion = '16.2.1'
 # Windows 7/8/8.1: diese Version braucht Windows 10/11 -> automatisch PC-Tools Classic starten
 if ([Environment]::OSVersion.Version.Major -lt 10 -and -not $env:PCTOOLS_UITEST) {
     $cl = Join-Path $PSScriptRoot 'PCToolsClassic.ps1'
@@ -23887,6 +23887,7 @@ $pageSecurity = New-Page 'Sicherheit' 'Alle Schutzfunktionen dieses PCs auf eine
 $Script:StartDetail.Add([pscustomobject]@{ Z = 23207; T = 'Handbuch (wird mit jeder Version gepflegt)'; Ms = [int]$Script:StartSw.ElapsedMilliseconds })
 # ---------------------------------------------------------------- Handbuch (wird mit jeder Version gepflegt)
 $ManualNews = @(
+    'Version 16.2.1: Behebt den Fehler "Es ist nicht möglich, eine Methode für einen Ausdruck aufzurufen, der NULL hat" unten auf der Seite Tuning. Der neue App-Starter und die Leistungsmodus-Knöpfe sind jetzt gegen fehlende Steuerelemente abgesichert und funktionieren auch, wenn ein Hersteller-Werkzeug erkannt wird.',
     'Version 16.2: Hersteller-Bereich auf der Seite Tuning deutlich erweitert. Neu: Leistungsmodus mit vier Knöpfen (Leise, Ausgewogen, Leistung, Höchstleistung) - wirkt sofort über den Windows-Energiemodus, bei Dell wird zusätzlich die BIOS-Thermik gesetzt, bei Lenovo Legion der Lüfter. Neuer App-Starter: Dell Display and Peripheral Manager, Dell Command | Configure, Logitech Options+, HP Support Assistant, Lenovo Vantage/System Update und die Surface-App lassen sich direkt installieren (im Hintergrund über winget/Store) und öffnen - PC-Tools erkennt, was zum Hersteller passt. Tastatur, Touchpad und Maus stellt man weiterhin auf der Seite "Laptop / PC individualisieren" ein.',
     'Version 16.1.4: Seite Sicherheit: Meldet Defender PC-Tools selbst (meist als AMSI-Skriptprüfung von PCPflege.ps1), gilt das jetzt als Fehlalarm - kein roter "OFFEN"-Alarm und kein Punktabzug mehr. Im Bedrohungsverlauf steht bei diesen Zeilen "Fehlalarm (PC-Tools)". Echte Funde anderer Dateien lösen den Alarm weiterhin aus.',
     'Version 16.1.3: Selbst-Update: Das Herunterladen der Update-Dateien verlangte einen GitHub-Token und brach sonst mit "Kein GitHub-Token hinterlegt" ab - obwohl das Repository öffentlich ist. Jetzt lädt PC-Tools ohne Token direkt über raw.githubusercontent.com, genau wie die übrige Update-Prüfung. Updates kommen damit auch ohne eingetragenen Token an.',
@@ -47730,10 +47731,16 @@ function Update-OemCard {
         $ui.BtnOemInstall.IsEnabled = [bool]@($x.Missing).Count
         $can = [bool]@($x.Tools | Where-Object { $_.Present -and $_.Kind -ne 'msstore' }).Count
         $ui.BtnOemScan.IsEnabled = $can; $ui.BtnOemUpdate.IsEnabled = $can
-        $ui.LegionRow.Visibility = $(if ($x.Legion) { 'Visible' } else { 'Collapsed' })
-        $script:OemOpen = @($x.Tools | Where-Object { $_.Present -and (@($_.OpenExe).Count -or $_.OpenAppx -or $_.Store) })
-        $ui.OemOpenBox.Items.Clear(); foreach ($t in $script:OemOpen) { [void]$ui.OemOpenBox.Items.Add($t.Name) }
-        if ($script:OemOpen.Count) { $ui.OemOpenBox.SelectedIndex = 0; $ui.OemOpenRow.Visibility = 'Visible' } else { $ui.OemOpenRow.Visibility = 'Collapsed' }
+        if ($ui.LegionRow) { $ui.LegionRow.Visibility = $(if ($x.Legion) { 'Visible' } else { 'Collapsed' }) }
+        try {
+            $ob = $ui.OemOpenBox; if (-not $ob) { try { $ob = $window.FindName('OemOpenBox') } catch { } }
+            $orow = $ui.OemOpenRow; if (-not $orow) { try { $orow = $window.FindName('OemOpenRow') } catch { } }
+            if ($ob) {
+                $script:OemOpen = @($x.Tools | Where-Object { $_.Present -and (@($_.OpenExe).Count -or $_.OpenAppx -or $_.Store) })
+                $ob.Items.Clear(); foreach ($t in $script:OemOpen) { [void]$ob.Items.Add([string]$t.Name) }
+                if ($script:OemOpen.Count) { $ob.SelectedIndex = 0; if ($orow) { $orow.Visibility = 'Visible' } } elseif ($orow) { $orow.Visibility = 'Collapsed' }
+            }
+        } catch { try { Add-Content -LiteralPath $script:GuiErrLog -Value ('OemOpen: ' + $_.Exception.Message) -Encoding UTF8 } catch { } }
         if ($x.Legion -and $x.LegionMode -gt 0) { $ui.OemInfo.Text += "`nLegion-Leistungsmodus jetzt: " + $(switch ($x.LegionMode) { 1 { 'Leise' } 2 { 'Ausgewogen' } 3 { 'Leistung' } 224 { 'Extrem' } 255 { 'Benutzerdefiniert' } default { $x.LegionMode } }) }
         # einmal pro Gerät nachfragen, ob fehlende Hersteller-Werkzeuge installiert werden sollen
         $ask = Join-Path $DataDir 'hersteller-werkzeuge-gefragt.txt'
@@ -47776,8 +47783,9 @@ Add-LateWire { $ui.BtnOemInstall.Add_Click({ Start-OemInstall }) }
 Add-LateWire { $ui.BtnOemScan.Add_Click({ Start-OemUpdate -ScanOnly }) }
 Add-LateWire { $ui.BtnOemUpdate.Add_Click({ Start-OemUpdate }) }
 Add-LateWire { $ui.BtnLegion1.Add_Click({ Set-UiLegion 1 }) }
-Add-LateWire { foreach ($bt in @(@($ui.BtnTherm1, 'Leise'), @($ui.BtnTherm2, 'Ausgewogen'), @($ui.BtnTherm3, 'Leistung'), @($ui.BtnTherm4, 'Hoechstleistung'))) {
-    $b = $bt[0]; $pr = $bt[1]
+Add-LateWire { foreach ($bt in @(@('BtnTherm1', 'Leise'), @('BtnTherm2', 'Ausgewogen'), @('BtnTherm3', 'Leistung'), @('BtnTherm4', 'Hoechstleistung'))) {
+    $b = $ui[$bt[0]]; if (-not $b) { try { $b = $window.FindName($bt[0]) } catch { } }; $pr = $bt[1]
+    if (-not $b) { continue }
     $b.Add_Click({
         $ui.OemInfo.Text = 'Leistungsmodus wird gesetzt ...'
         $a = New-Object object[] 1; $a[0] = [string]$pr
@@ -47786,11 +47794,11 @@ Add-LateWire { foreach ($bt in @(@($ui.BtnTherm1, 'Leise'), @($ui.BtnTherm2, 'Au
         }
     }.GetNewClosure())
 } }
-Add-LateWire { $ui.BtnOemOpen.Add_Click({
-    $i = $ui.OemOpenBox.SelectedIndex; if ($i -lt 0 -or -not $script:OemOpen -or $i -ge $script:OemOpen.Count) { return }
-    $app = $script:OemOpen[$i]
+Add-LateWire { if ($ui.BtnOemOpen) { $ui.BtnOemOpen.Add_Click({
+    $i = $ui.OemOpenBox.SelectedIndex; if ($i -lt 0 -or -not $script:OemOpen -or $i -ge @($script:OemOpen).Count) { return }
+    $app = @($script:OemOpen)[$i]
     try { $ui.OemInfo.Text = Open-VendorApp $app } catch { $ui.OemInfo.Text = $_.Exception.Message }
-}) }
+}) } }
 Add-LateWire { $ui.BtnLegion2.Add_Click({ Set-UiLegion 2 }) }
 Add-LateWire { $ui.BtnLegion3.Add_Click({ Set-UiLegion 3 }) }
 Add-LateWire { $ui.BtnThrottleCheck.Add_Click({
